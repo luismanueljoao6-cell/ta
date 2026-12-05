@@ -15,6 +15,7 @@ use Modules\Core\Models\NotificationAttempt;
 use Modules\Core\Models\NotificationOutbox;
 use Modules\Core\Notifications\Contracts\NotificationChannel;
 use Modules\Core\Notifications\DTO\NotificationSendResult;
+use Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException;
 use Modules\Core\Notifications\NotificationChannelRegistry;
 use Modules\Core\Notifications\NotificationDispatcher;
 use Modules\Core\Notifications\NotificationProcessor;
@@ -525,7 +526,7 @@ class NotificationProcessorTest extends TestCase
         $segredo = 'resposta-com-dados-pessoais-NAO-PERSISTIR';
 
         $this->canal->aoEnviar = function () use ($segredo): NotificationSendResult {
-            throw new \Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException($segredo);
+            throw new ResultadoIndeterminadoException($segredo);
         };
 
         $this->processar($notificacao);
