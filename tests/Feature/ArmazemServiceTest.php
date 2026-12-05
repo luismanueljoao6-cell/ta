@@ -159,6 +159,4 @@ class ArmazemServiceTest extends TestCase
 
             $this->assertTrue($armazem->fresh()->ativo);
         }
-    }
-
-}
+    }}
