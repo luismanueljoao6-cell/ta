@@ -105,7 +105,7 @@ class ReconciliarPagamentosCommand extends Command
                     } catch (Throwable $e) {
                         Log::error('Reconciliação: falha ao descartar pagamento sem referência', [
                             'pagamento_id' => $pagamento->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => class_basename($e),
                         ]);
                     }
                 }
@@ -153,7 +153,7 @@ class ReconciliarPagamentosCommand extends Command
                     } catch (Throwable $e) {
                         $evento->update([
                             'estado' => WebhookEvento::ILEGIVEL,
-                            'motivo_falha' => mb_substr($e->getMessage(), 0, 1000),
+                            'motivo_falha' => 'Notificação não interpretável durante a reconciliação.',
                         ]);
 
                         continue;
@@ -174,7 +174,7 @@ class ReconciliarPagamentosCommand extends Command
                     } catch (Throwable $e) {
                         Log::error('Reconciliação: falha ao reprocessar webhook', [
                             'evento_id' => $evento->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => class_basename($e),
                         ]);
                     }
                 }
@@ -209,7 +209,7 @@ class ReconciliarPagamentosCommand extends Command
                     } catch (Throwable $e) {
                         $pagamento->update([
                             'cancelamento_remoto_tentativas' => $pagamento->cancelamento_remoto_tentativas + 1,
-                            'cancelamento_remoto_erro' => mb_substr($e->getMessage(), 0, 500),
+                            'cancelamento_remoto_erro' => 'Falha interna ao cancelar a referência no gateway.',
                         ]);
                     }
                 }
@@ -237,7 +237,7 @@ class ReconciliarPagamentosCommand extends Command
             ->each(function (WebhookEvento $e) use (&$linhas) {
                 $linhas[] = [
                     "evento {$e->estado}",
-                    "#{$e->id} ref={$e->referencia_externa} valor={$e->valor} — {$e->motivo_falha}",
+                    "Evento #{$e->id} requer revisão manual; consultar o registo protegido.",
                 ];
             });
 
@@ -265,7 +265,7 @@ class ReconciliarPagamentosCommand extends Command
             ->limit(200)
             ->get()
             ->each(function (Pagamento $p) use (&$linhas) {
-                $linhas[] = ['referência não cancelada', "pagamento #{$p->id} ref={$p->referencia_externa} — {$p->cancelamento_remoto_erro}"];
+                $linhas[] = ['referência não cancelada', "Pagamento #{$p->id} requer reconciliação manual do cancelamento remoto."];
             });
 
         return $linhas;

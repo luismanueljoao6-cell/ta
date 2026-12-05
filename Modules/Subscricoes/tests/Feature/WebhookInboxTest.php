@@ -8,12 +8,14 @@ use Illuminate\Support\Facades\Artisan;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Subscricoes\Exceptions\GatewayPagamentoException;
+use Modules\Subscricoes\Jobs\ProcessarPagamentoConfirmadoJob;
 use Modules\Subscricoes\Models\Pagamento;
 use Modules\Subscricoes\Models\Plano;
 use Modules\Subscricoes\Models\Subscricao;
 use Modules\Subscricoes\Models\WebhookEvento;
 use Modules\Subscricoes\Services\Gateways\Contracts\GatewayPagamentoInterface;
 use Modules\Subscricoes\Services\Gateways\ProxyPayGateway;
+use Modules\Subscricoes\Services\PagamentoService;
 use Modules\Subscricoes\Services\SubscricaoService;
 use Tests\TestCase;
 
@@ -37,6 +39,14 @@ class GatewayRenovacaoFalso implements GatewayPagamentoInterface
     public function interpretarNotificacao(Request $request): array
     {
         return ['referencia_externa' => 'x', 'estado' => 'confirmado', 'payload' => []];
+    }
+}
+
+class GatewayWebhookErroFalso extends GatewayRenovacaoFalso
+{
+    public function interpretarNotificacao(Request $request): array
+    {
+        throw new \RuntimeException('gateway-secret-response-body');
     }
 }
 
@@ -139,6 +149,38 @@ class WebhookInboxTest extends TestCase
         $this->assertStringContainsString('sem_referencia', $evento->corpo_bruto);
     }
 
+    public function test_webhook_ilegivel_persiste_motivo_generico_sem_expor_excecao(): void
+    {
+        $this->app->singleton(GatewayPagamentoInterface::class, fn () => new GatewayWebhookErroFalso);
+
+        $this->enviar('{"reference_id":"evento-com-erro"}')->assertOk();
+
+        $evento = WebhookEvento::query()->firstOrFail();
+        $this->assertSame(WebhookEvento::ILEGIVEL, $evento->estado);
+        $this->assertSame('Notificação não interpretável pelo gateway.', $evento->motivo_falha);
+        $this->assertStringNotContainsString('gateway-secret-response-body', $evento->motivo_falha);
+    }
+
+    public function test_reconciliacao_nao_persiste_mensagem_de_excecao_do_gateway(): void
+    {
+        $this->app->singleton(GatewayPagamentoInterface::class, fn () => new GatewayWebhookErroFalso);
+
+        $evento = WebhookEvento::query()->create([
+            'gateway' => 'proxypay',
+            'chave_evento' => hash('sha256', 'evento-reconciliacao-ilegivel'),
+            'corpo_bruto' => '{"payload":"sensitive"}',
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+        WebhookEvento::query()->whereKey($evento->id)->update(['updated_at' => now()->subHour()]);
+
+        Artisan::call('subscricoes:reconciliar');
+
+        $evento->refresh();
+        $this->assertSame(WebhookEvento::ILEGIVEL, $evento->estado);
+        $this->assertSame('Notificação não interpretável durante a reconciliação.', $evento->motivo_falha);
+        $this->assertStringNotContainsString('gateway-secret-response-body', $evento->motivo_falha);
+    }
+
     public function test_webhook_com_assinatura_invalida_e_rejeitado_e_nao_e_guardado(): void
     {
         $this->enviar('{"reference_id":"1"}', str_repeat('0', 64))->assertStatus(401);
@@ -162,6 +204,49 @@ class WebhookInboxTest extends TestCase
 
         $this->assertSame('confirmado', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
         $this->assertSame(WebhookEvento::PROCESSADO, $evento->fresh()->estado);
+    }
+
+    public function test_excecao_do_webhook_nao_e_persistida_nem_exposta_nos_logs(): void
+    {
+        $segredo = 'token-e-dados-internos-NAO-PERSISTIR';
+        $evento = WebhookEvento::query()->create([
+            'gateway' => 'proxypay',
+            'chave_evento' => hash('sha256', 'webhook-erro-sensivel'),
+            'corpo_bruto' => '{"reference_id":"ref-webhook"}',
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+
+        $pagamentoService = \Mockery::mock(PagamentoService::class);
+        $pagamentoService->shouldReceive('localizarPorReferencia')
+            ->once()
+            ->with('ref-webhook')
+            ->andThrow(new \RuntimeException($segredo));
+
+        $job = new ProcessarPagamentoConfirmadoJob(
+            'proxypay',
+            'ref-webhook',
+            ['resposta' => $segredo],
+            '9900.00',
+            $evento->id,
+        );
+
+        try {
+            $job->handle($pagamentoService);
+            $this->fail('O erro original deve continuar a permitir retry da queue.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame($segredo, $exception->getMessage());
+        }
+
+        $evento->refresh();
+        $this->assertSame(WebhookEvento::FALHADO, $evento->estado);
+        $this->assertSame('Falha interna ao processar a notificação de pagamento.', $evento->motivo_falha);
+        $this->assertStringNotContainsString($segredo, (string) $evento->motivo_falha);
+
+        $job->failed(new \RuntimeException($segredo));
+        $this->assertSame(
+            'Falha interna ao processar a notificação de pagamento.',
+            $evento->fresh()->motivo_falha,
+        );
     }
 
     public function test_gateway_proxypay_exige_entidade_configurada_antes_de_cobrar(): void
