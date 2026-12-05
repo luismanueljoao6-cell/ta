@@ -6,10 +6,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Mail;
 use Modules\Core\Models\NotificationOutbox;
+use Modules\Core\Events\NotificationStateChanged;
 use Modules\Core\Services\TenantManager;
 use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
 use Modules\EstudioMusica\Notifications\Outbox\EstudioEmailOutboxChannel;
 use Modules\EstudioMusica\Services\CampanhaMarketingService;
+use Modules\EstudioMusica\Listeners\SincronizarEstadoCampanhaMarketingOutbox;
 use Modules\EstudioMusica\Models\CampanhaEnviada;
 use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
@@ -175,6 +177,54 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
 
         $this->assertFalse($resultado->accepted);
         $this->assertSame('consent_revoked', $resultado->errorCode);
+    }
+
+
+    public function test_evento_da_outbox_atualiza_estado_do_canal_e_da_campanha(): void
+    {
+        $admin = $this->registarEstudio('510000909');
+        $this->noTenantDe($admin);
+
+        $cliente = Cliente::create([
+            'empresa_id' => $admin->empresa_id,
+            'nome' => 'Artista',
+            'email' => 'artista@example.test',
+            'aceita_marketing' => true,
+        ]);
+
+        $campanha = CampanhaEnviada::create([
+            'empresa_id' => $admin->empresa_id,
+            'cliente_id' => $cliente->id,
+            'tipo' => 'data_comemorativa',
+            'referencia' => 'evento-2026',
+            'enviada_em' => now(),
+            'estado' => 'pendente',
+        ]);
+
+        $outbox = $this->outbox((int) $admin->empresa_id, (int) $cliente->id, [
+            'subject' => 'Campanha',
+            'message' => 'Mensagem',
+        ]);
+        $canal = CampanhaEnviadaCanal::create([
+            'campanha_enviada_id' => $campanha->id,
+            'canal' => 'estudio.email',
+            'notification_outbox_id' => $outbox->id,
+            'estado' => 'pendente',
+        ]);
+
+        $outbox->update(['status' => NotificationOutbox::STATUS_ACCEPTED]);
+
+        app(SincronizarEstadoCampanhaMarketingOutbox::class)->handle(
+            new NotificationStateChanged(
+                (int) $outbox->id,
+                (int) $admin->empresa_id,
+                NotificationOutbox::STATUS_ACCEPTED,
+            ),
+        );
+
+        $this->assertSame('aceite', $canal->fresh()->estado);
+        $this->assertSame('aceite', $campanha->fresh()->estado);
+        $this->assertNotNull($campanha->fresh()->concluida_em);
     }
 
     private function outbox(int $empresaId, ?int $clienteId, array $payload = ['message' => 'Campanha']): NotificationOutbox
