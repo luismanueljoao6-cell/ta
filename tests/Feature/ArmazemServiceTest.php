@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Armazem\Models\Armazem;
 use Modules\Armazem\Services\ArmazemService;
 use Modules\Core\Models\Empresa;
