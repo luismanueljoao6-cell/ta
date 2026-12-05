@@ -24,8 +24,8 @@ class EnviarFollowUpPosLancamentoJob implements ShouldQueue
 
     public function handle(TenantManager $tenantManager, CampanhaMarketingService $campanhas): void
     {
-        $enviados = $campanhas->enviarFollowUpsPosLancamento($tenantManager);
+        $enfileirados = $campanhas->enviarFollowUpsPosLancamento($tenantManager);
 
-        Log::info('EstudioMusica: follow-up pós-lançamento processado', ['enviados' => $enviados]);
+        Log::info('EstudioMusica: follow-up pós-lançamento processado', ['enfileirados' => $enfileirados]);
     }
 }
