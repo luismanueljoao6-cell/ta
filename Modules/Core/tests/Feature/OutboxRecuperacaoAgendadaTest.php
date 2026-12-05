@@ -121,6 +121,42 @@ class OutboxRecuperacaoAgendadaTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_processing_sem_locked_at_e_marcado_como_resultado_desconhecido_sem_reenvio(): void
+    {
+        $notificacao = $this->novaNotificacao('lease-sem-lock');
+
+        $this->empresa->id;
+        app(TenantManager::class)->comEmpresa((int) $this->empresa->id, function () use ($notificacao): void {
+            $notificacao->forceFill([
+                'status' => NotificationOutbox::STATUS_PROCESSING,
+                'locked_at' => null,
+                'lock_token' => null,
+            ])->save();
+
+            NotificationAttempt::create([
+                'empresa_id' => $this->empresa->id,
+                'notification_outbox_id' => $notificacao->id,
+                'attempt_number' => 1,
+                'status' => 'processing',
+                'started_at' => now()->subMinutes(10),
+            ]);
+        });
+
+        Queue::fake();
+
+        Artisan::call('notifications:recover');
+
+        $this->assertSame(
+            NotificationOutbox::STATUS_UNKNOWN_RESULT,
+            $notificacao->fresh()->status,
+            'Um estado processing sem lease deve ser tratado como abandonado.'
+        );
+        $this->assertSame('abandoned', NotificationAttempt::withoutGlobalScopes()
+            ->where('notification_outbox_id', $notificacao->id)
+            ->value('status'));
+        Queue::assertNothingPushed();
+    }
+
     private function novaNotificacao(string $chave): NotificationOutbox
     {
         return app(TenantManager::class)->semTenant(fn () => app(NotificationDispatcher::class)->dispatch(
