@@ -133,7 +133,7 @@ class CampanhaReconciliador
                         Log::warning('Atelier: falha ao reconciliar uma campanha', [
                             'campanha_id' => $campanhaId,
                             'empresa_id' => $empresaId,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => get_class($e),
                         ]);
                     } finally {
                         $lock->release();
