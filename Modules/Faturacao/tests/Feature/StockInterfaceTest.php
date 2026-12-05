@@ -4,10 +4,10 @@ namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Armazem\Models\ArmazemStockMovimento;
 use Modules\Armazem\Services\ArmazemService;
 use Modules\Armazem\Services\ArmazemStockService;
-use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
 use Modules\Core\Services\TenantManager;
