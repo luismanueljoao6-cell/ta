@@ -82,7 +82,7 @@ class UtilizadorController extends Controller
         } catch (DomainException $e) {
             return back()->withInput()->with('erro', $e->getMessage());
         } catch (Throwable $e) {
-            Log::error('Falha ao enviar convite', ['empresa_id' => $admin->empresa_id, 'erro' => $e->getMessage()]);
+            Log::error('Falha ao enviar convite', ['empresa_id' => $admin->empresa_id, 'erro_tipo' => $e::class]);
 
             return back()->withInput()->with(
                 'erro',
@@ -230,7 +230,7 @@ class UtilizadorController extends Controller
             Log::error('Falha ao alterar estado do utilizador', [
                 'empresa_id' => $admin->empresa_id,
                 'utilizador_id' => $utilizador->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             return back()->with('erro', 'Não foi possível alterar o estado do utilizador. Tenta novamente.');
