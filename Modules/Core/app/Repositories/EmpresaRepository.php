@@ -29,7 +29,7 @@ class EmpresaRepository implements EmpresaRepositoryInterface
         } catch (Throwable $e) {
             Log::error('Falha ao atualizar dados da empresa', [
                 'empresa_id' => $empresa->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw $e;
