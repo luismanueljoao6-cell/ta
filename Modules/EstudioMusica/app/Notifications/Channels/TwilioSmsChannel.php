@@ -78,6 +78,17 @@ class TwilioSmsChannel implements CanalSmsInterface
                 'corpo' => mb_substr((string) $e->response?->body(), 0, 300),
             ]);
 
+            $status = $e->response?->status();
+
+            if ($status === null || $status >= 500) {
+                throw new ResultadoIndeterminadoException(
+                    'Twilio SMS respondeu com erro de servidor; a aceitação da mensagem não pode ser excluída.',
+                    0,
+                    $e,
+                );
+            }
+
+            // Resposta 4xx: rejeição explícita do fornecedor.
             return false;
         } catch (ConnectionException $e) {
             Log::error('Twilio SMS: falha de ligação ao enviar mensagem', [
@@ -97,7 +108,11 @@ class TwilioSmsChannel implements CanalSmsInterface
                 'erro' => $e->getMessage(),
             ]);
 
-            return false;
+            throw new ResultadoIndeterminadoException(
+                'Erro inesperado no Twilio SMS; não é possível determinar se a mensagem foi aceite.',
+                0,
+                $e,
+            );
         }
     }
 }
