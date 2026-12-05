@@ -225,7 +225,7 @@ class PedidoController extends Controller
             // a mensagem é para o utilizador, não um erro transitório.
             return back()->with('erro', $e->getMessage());
         } catch (Throwable $e) {
-            Log::error('Falha ao registar sinal do Atelier', ['pedido_id' => $pedido->id, 'erro' => $e->getMessage()]);
+            Log::error('Falha ao registar sinal do Atelier', ['pedido_id' => $pedido->id, 'erro_tipo' => $e::class]);
 
             return back()->with('erro', 'Ocorreu um erro ao registar o sinal. Tenta novamente.');
         }
@@ -262,7 +262,7 @@ class PedidoController extends Controller
 
             return back()->with('erro', $e->getMessage());
         } catch (Throwable $e) {
-            Log::error('Falha ao registar pagamento final do Atelier', ['pedido_id' => $pedido->id, 'erro' => $e->getMessage()]);
+            Log::error('Falha ao registar pagamento final do Atelier', ['pedido_id' => $pedido->id, 'erro_tipo' => $e::class]);
 
             return back()->with('erro', 'Ocorreu um erro ao registar o pagamento. Tenta novamente.');
         }
