@@ -86,6 +86,17 @@ class WhatsAppCloudApiChannel implements CanalWhatsAppInterface
                 'corpo' => mb_substr((string) $e->response?->body(), 0, 300),
             ]);
 
+            $status = $e->response?->status();
+
+            if ($status === null || $status >= 500) {
+                throw new ResultadoIndeterminadoException(
+                    'WhatsApp Cloud API respondeu com erro de servidor; a aceitação da mensagem não pode ser excluída.',
+                    0,
+                    $e,
+                );
+            }
+
+            // Resposta 4xx: rejeição explícita do fornecedor; fallback é seguro.
             return false;
         } catch (ConnectionException $e) {
             Log::error('WhatsApp Cloud API: falha de ligação ao enviar mensagem', [
@@ -105,7 +116,11 @@ class WhatsAppCloudApiChannel implements CanalWhatsAppInterface
                 'erro' => $e->getMessage(),
             ]);
 
-            return false;
+            throw new ResultadoIndeterminadoException(
+                'Erro inesperado no WhatsApp Cloud API; não é possível determinar se a mensagem foi aceite.',
+                0,
+                $e,
+            );
         }
     }
 }
