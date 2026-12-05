@@ -30,7 +30,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $admin = $this->registarEstudio('510000901');
         $this->noTenantDe($admin);
 
-        $cliente = Cliente::create([
+        $cliente = $this->criarCliente([
             'empresa_id' => $admin->empresa_id,
             'nome' => 'Artista',
             'email' => 'artista@example.test',
@@ -53,7 +53,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $admin = $this->registarEstudio('510000902');
         $this->noTenantDe($admin);
 
-        $cliente = Cliente::create([
+        $cliente = $this->criarCliente([
             'empresa_id' => $admin->empresa_id,
             'nome' => 'Artista',
             'email' => 'artista@example.test',
@@ -73,7 +73,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $empresaB = $this->registarEstudio('510000904');
         $this->noTenantDe($empresaA);
 
-        $cliente = Cliente::create([
+        $cliente = $this->criarCliente([
             'empresa_id' => $empresaA->empresa_id,
             'nome' => 'Artista de A',
             'email' => 'artista@example.test',
@@ -128,7 +128,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $admin = $this->registarEstudio('510000907');
         $this->noTenantDe($admin);
 
-        Cliente::create([
+        $this->criarCliente([
             'empresa_id' => $admin->empresa_id,
             'nome' => 'Artista com email',
             'email' => 'artista@example.test',
@@ -161,7 +161,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $admin = $this->registarEstudio('510000908');
         $this->noTenantDe($admin);
 
-        $cliente = Cliente::create([
+        $cliente = $this->criarCliente([
             'empresa_id' => $admin->empresa_id,
             'nome' => 'Artista',
             'email' => 'artista@example.test',
@@ -188,7 +188,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $admin = $this->registarEstudio('510000909');
         $this->noTenantDe($admin);
 
-        $cliente = Cliente::create([
+        $cliente = $this->criarCliente([
             'empresa_id' => $admin->empresa_id,
             'nome' => 'Artista',
             'email' => 'artista@example.test',
@@ -228,6 +228,15 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $this->assertSame('aceite', $canal->fresh()->estado);
         $this->assertSame('aceite', $campanha->fresh()->estado);
         $this->assertNotNull($campanha->fresh()->concluida_em);
+    }
+
+
+    private function criarCliente(array $dados): Cliente
+    {
+        $cliente = (new Cliente)->forceFill($dados);
+        $cliente->save();
+
+        return $cliente;
     }
 
     private function outbox(int $empresaId, ?int $clienteId, array $payload = ['message' => 'Campanha']): NotificationOutbox
