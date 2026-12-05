@@ -91,7 +91,7 @@ class VerificarAniversariosJob implements ShouldQueue
                                             'empresa_id' => $empresaId,
                                             'cliente_id' => $cliente->id,
                                             'canal' => $canal,
-                                            'erro' => $e->getMessage(),
+                                            'erro_tipo' => $e::class,
                                         ]);
                                     }
                                 }
@@ -100,7 +100,7 @@ class VerificarAniversariosJob implements ShouldQueue
                     } catch (Throwable $e) {
                         Log::error('Atelier: falha ao processar aniversários da empresa', [
                             'empresa_id' => $empresaId,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }

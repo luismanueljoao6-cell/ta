@@ -93,17 +93,17 @@ class ProxyPayGateway implements GatewayPagamentoInterface
             Log::error('ProxyPay: falha HTTP ao gerar referência', [
                 'pagamento_id' => $pagamento->id,
                 'status' => $e->response?->status(),
-                'corpo' => $e->response?->body(),
+                'resposta' => 'omitida_por_seguranca',
             ]);
 
-            throw GatewayPagamentoException::falhaAoGerarReferencia($this->identificador(), $e->getMessage());
+            throw GatewayPagamentoException::falhaAoGerarReferencia($this->identificador(), 'não foi possível comunicar com o fornecedor de pagamentos.');
         } catch (Throwable $e) {
             Log::error('ProxyPay: erro inesperado ao gerar referência', [
                 'pagamento_id' => $pagamento->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
-            throw GatewayPagamentoException::falhaAoGerarReferencia($this->identificador(), $e->getMessage());
+            throw GatewayPagamentoException::falhaAoGerarReferencia($this->identificador(), 'não foi possível comunicar com o fornecedor de pagamentos.');
         }
     }
 
@@ -128,14 +128,14 @@ class ProxyPayGateway implements GatewayPagamentoInterface
         } catch (RequestException $e) {
             Log::error('ProxyPay: falha ao cancelar referência de pagamento', [
                 'pagamento_id' => $pagamento->id,
-                'referencia_externa' => $pagamento->referencia_externa,
+                'referencia_externa_presente' => true,
                 'status' => $e->response?->status(),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw GatewayPagamentoException::falhaAoGerarReferencia(
                 $this->identificador(),
-                'não foi possível cancelar a referência externa: '.$e->getMessage()
+                'não foi possível cancelar a referência externa no fornecedor de pagamentos.'
             );
         }
     }

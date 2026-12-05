@@ -58,7 +58,7 @@ class NotificadorClienteService
                 Log::warning('Atelier: falha ao notificar cliente por um canal', [
                     'canal' => $canal,
                     'cliente_id' => $cliente->id,
-                    'erro' => $e->getMessage(),
+                    'erro_tipo' => $e::class,
                 ]);
             }
         }
@@ -216,7 +216,7 @@ class NotificadorClienteService
             Log::warning('Atelier: falha ao notificar cliente', [
                 'canal' => $canal->identificador(),
                 'cliente_id' => $cliente->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
         }
     }

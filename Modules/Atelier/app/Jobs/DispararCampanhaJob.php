@@ -166,7 +166,7 @@ class DispararCampanhaJob implements ShouldQueue
     /** Chamado pela fila quando as tentativas se esgotam: nunca deixar o pedido aberto para sempre. */
     public function failed(Throwable $exception): void
     {
-        $this->fecharPedido(CampanhaReenvio::FALHADO, $exception->getMessage());
+        $this->fecharPedido(CampanhaReenvio::FALHADO, 'Falha interna ao processar o pedido de reenvio.');
     }
 
     protected function fecharPedido(string $estado, ?string $motivo): void
@@ -333,12 +333,12 @@ class DispararCampanhaJob implements ShouldQueue
                     });
                 }
             } catch (Throwable $e) {
-                $envio->update(['estado' => CampanhaEnvio::ESTADO_FALHOU, 'erro' => $e->getMessage()]);
+                $envio->update(['estado' => CampanhaEnvio::ESTADO_FALHOU, 'erro' => 'Falha interna ao registar o envio na Outbox.']);
 
                 Log::warning('Atelier: falha ao enviar campanha para um cliente', [
                     'campanha_id' => $campanha->id,
                     'cliente_id' => $cliente->id,
-                    'erro' => $e->getMessage(),
+                    'erro_tipo' => $e::class,
                 ]);
             }
         }
