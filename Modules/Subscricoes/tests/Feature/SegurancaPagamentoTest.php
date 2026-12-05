@@ -5,6 +5,7 @@ namespace Modules\Subscricoes\Tests\Feature;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Modules\Core\Contracts\LimitesDaEmpresa;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
@@ -85,6 +86,28 @@ class SegurancaPagamentoTest extends TestCase
 
         $this->assertSame('pendente', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
         $this->assertSame('trial', $empresa->fresh()->estado_subscricao);
+    }
+
+    public function test_log_de_falha_de_confirmacao_nao_expoe_a_mensagem_da_excecao(): void
+    {
+        $this->usarGateway();
+        [$empresa, $plano] = $this->cenario('810000016');
+        $pagamento = app(SubscricaoService::class)->iniciar($empresa, $plano);
+
+        Log::shouldReceive('error')
+            ->once()
+            ->withArgs(fn (string $mensagem, array $contexto): bool => $mensagem === 'Falha ao confirmar pagamento'
+                && ($contexto['pagamento_id'] ?? null) === $pagamento->id
+                && ($contexto['erro_tipo'] ?? null) === DomainException::class
+                && ! array_key_exists('erro', $contexto)
+            );
+
+        try {
+            app(PagamentoService::class)->confirmar($pagamento, [], null, '9899.99');
+            $this->fail('Devia ter rejeitado o valor divergente.');
+        } catch (DomainException) {
+            $this->assertSame('pendente', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
+        }
     }
 
     public function test_valor_exato_confirma_e_ativa_a_empresa(): void
