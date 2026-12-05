@@ -21,9 +21,9 @@ class NotificacaoException extends Exception
         return new self("Envio por {$canal} bloqueado: falta configurar a autorização da APD para a transferência internacional de dados (ATELIER_APD_AUTORIZACAO).");
     }
 
-    public static function naoConfigurado(string $canal): self
+    public static function naoConfigurado(string $canal): NotificacaoCanalNaoConfiguradoException
     {
-        return new self("O canal \"{$canal}\" não está configurado (faltam credenciais no .env) — ver README do Atelier.");
+        return new NotificacaoCanalNaoConfiguradoException("O canal \"{$canal}\" não está configurado (faltam credenciais no .env) — ver README do Atelier.");
     }
 
     public static function contactoEmFalta(string $canal): self

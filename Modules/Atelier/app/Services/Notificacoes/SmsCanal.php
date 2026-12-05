@@ -58,6 +58,21 @@ class SmsCanal implements CanalNotificacaoInterface
             throw NotificacaoException::resultadoIndeterminado('sms', 'ligação interrompida ou tempo esgotado depois do pedido.');
         }
 
+        if ($resposta->serverError()) {
+            Log::error('Resultado indeterminado ao enviar SMS: resposta 5xx do fornecedor.', [
+                'destino' => NumeroTelefone::mascarar($destino),
+                'status' => $resposta->status(),
+                'resposta' => 'omitida_por_seguranca',
+            ]);
+
+            // O fornecedor pode ter aceite o pedido antes de falhar ao responder.
+            // Nunca permitir retry automático de um resultado potencialmente aceite.
+            throw NotificacaoException::resultadoIndeterminado(
+                'sms',
+                'fornecedor respondeu HTTP '.$resposta->status().' depois do pedido.',
+            );
+        }
+
         if ($resposta->failed()) {
             Log::error('Falha ao enviar SMS', [
                 'destino' => NumeroTelefone::mascarar($destino),

@@ -69,6 +69,21 @@ class WhatsAppCanal implements CanalNotificacaoInterface
             throw NotificacaoException::resultadoIndeterminado('whatsapp', 'ligação interrompida ou tempo esgotado depois do pedido.');
         }
 
+        if ($resposta->serverError()) {
+            Log::error('Resultado indeterminado ao enviar WhatsApp: resposta 5xx do fornecedor.', [
+                'destino' => NumeroTelefone::mascarar($destino),
+                'status' => $resposta->status(),
+                'resposta' => 'omitida_por_seguranca',
+            ]);
+
+            // Uma resposta 5xx não prova que o fornecedor não aceitou a mensagem.
+            // Mantém o estado desconhecido para impedir um envio duplicado.
+            throw NotificacaoException::resultadoIndeterminado(
+                'whatsapp',
+                'fornecedor respondeu HTTP '.$resposta->status().' depois do pedido.',
+            );
+        }
+
         if ($resposta->failed()) {
             Log::error('Falha ao enviar WhatsApp', [
                 'destino' => NumeroTelefone::mascarar($destino),
