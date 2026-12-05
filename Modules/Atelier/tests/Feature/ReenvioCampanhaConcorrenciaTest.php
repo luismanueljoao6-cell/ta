@@ -296,7 +296,7 @@ class ReenvioCampanhaConcorrenciaTest extends TestCase
         $pedido = CampanhaReenvio::query()->where('token', $token)->firstOrFail();
         $this->assertSame(CampanhaReenvio::FALHADO, $pedido->estado);
         $this->assertNull($pedido->aberto);
-        $this->assertSame('Falha de teste', $pedido->motivo);
+        $this->assertSame('Falha interna ao processar o pedido de reenvio.', $pedido->motivo);
 
         $this->pedirReenvio();
         $this->assertSame(1, CampanhaReenvio::query()->where('aberto', true)->count());
