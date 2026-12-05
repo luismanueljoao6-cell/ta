@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Armazem\Services\ArmazemService;
 use Modules\Armazem\Support\PapeisArmazem;
 use Modules\Core\Models\Empresa;
