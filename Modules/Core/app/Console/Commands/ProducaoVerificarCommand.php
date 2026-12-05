@@ -1,11 +1,11 @@
 <?php
 
-namespace Modules\\Core\\Console\\Commands;
+namespace Modules\Core\Console\Commands;
 
-use Illuminate\\Console\\Command;
-use Illuminate\\Encryption\\Encrypter;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Console\Command;
+use Illuminate\Encryption\Encrypter;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class ProducaoVerificarCommand extends Command
@@ -66,7 +66,7 @@ class ProducaoVerificarCommand extends Command
 
         $url = (string) config('app.url');
         $this->exigir(
-            preg_match('/^https:\\/\\//i', $url) === 1,
+            preg_match('/^https:\/\//i', $url) === 1,
             'APP_URL usa HTTPS.',
             'APP_URL tem de usar HTTPS.',
         );

@@ -1,8 +1,8 @@
 <?php
 
-namespace Modules\\Core\\Tests\\Feature;
+namespace Modules\Core\Tests\Feature;
 
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class ProducaoVerificarHardeningTest extends TestCase
 {
