@@ -270,9 +270,14 @@ class OperacaoEstudioTest extends TestCase
         $enviados = app(CampanhaMarketingService::class)->enviarAniversarios(app(TenantManager::class));
 
         $this->assertSame(1, $enviados);
-        Queue::assertPushed(EnviarMensagemClienteJob::class, function (EnviarMensagemClienteJob $job) {
-            return str_contains($job->mensagem, 'Ganhaste 15% de desconto') && ! str_contains($job->mensagem, '15.00');
-        });
+        $outbox = NotificationOutbox::withoutGlobalScopes()
+            ->where('empresa_id', $this->admin->empresa_id)
+            ->where('channel', 'estudio.email')
+            ->sole();
+
+        $this->assertStringContainsString('Ganhaste 15% de desconto', $outbox->payload['message']);
+        $this->assertStringNotContainsString('15.00', $outbox->payload['message']);
+        $this->assertSame('marketing', $outbox->payload['finalidade']);
 
         $this->noTenantDe($this->admin);
         $this->assertSame(1, CupomDesconto::query()->count());
