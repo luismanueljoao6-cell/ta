@@ -39,7 +39,7 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
 
         $outbox = $this->outbox((int) $admin->empresa_id, (int) $cliente->id);
 
-        $cliente->update(['aceita_marketing' => false]);
+        $cliente->forceFill(['aceita_marketing' => false])->save();
 
         $resultado = app(ConsentimentoMarketingNoEnvio::class)->recusaSe($outbox);
 
