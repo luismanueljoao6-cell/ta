@@ -78,6 +78,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
         $this->registarLimitadores();
         $this->registarProvisionador();
         $this->registarCanaisOutbox();
+        Event::listen(NotificationStateChanged::class, SincronizarEstadoCampanhaMarketingOutbox::class);
 
         $this->publishes([
             __DIR__.'/../../config/config.php' => config_path('estudiomusica.php'),
