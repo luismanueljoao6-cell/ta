@@ -52,7 +52,7 @@ class ProducaoVerificarCommand extends Command
     {
         $ambiente = (string) app()->environment();
         $this->exigir($ambiente === 'production', 'APP_ENV é production.', "APP_ENV é «{$ambiente}»; esperado «production».");
-        $this->exigir(!(bool) config('app.debug'), 'APP_DEBUG desligado.', 'APP_DEBUG está ligado.');
+        $this->exigir(! (bool) config('app.debug'), 'APP_DEBUG desligado.', 'APP_DEBUG está ligado.');
 
         $chave = (string) config('app.key');
         $cifra = (string) config('app.cipher');
@@ -89,6 +89,7 @@ class ProducaoVerificarCommand extends Command
             $this->ok('Ligação à base de dados estabelecida.');
         } catch (Throwable) {
             $this->erro('Sem ligação à base de dados.');
+
             return;
         }
 
@@ -205,6 +206,7 @@ class ProducaoVerificarCommand extends Command
             $nivel = config("logging.channels.{$canal}.level");
             if (! is_string($nivel) || trim($nivel) === '') {
                 $this->erro("Nível de log ausente ou desconhecido no canal «{$canal}».");
+
                 continue;
             }
 
@@ -236,9 +238,20 @@ class ProducaoVerificarCommand extends Command
         $this->recomendar($minimo >= 12, "Palavra-passe: mínimo de {$minimo} caracteres.", "Palavra-passe com mínimo de {$minimo}; recomendado 12.");
     }
 
-    private function ok(string $texto): void { $this->resultados[] = ['OK', $texto]; }
-    private function aviso(string $texto): void { $this->resultados[] = ['AVISO', $texto]; }
-    private function erro(string $texto): void { $this->resultados[] = ['ERRO', $texto]; }
+    private function ok(string $texto): void
+    {
+        $this->resultados[] = ['OK', $texto];
+    }
+
+    private function aviso(string $texto): void
+    {
+        $this->resultados[] = ['AVISO', $texto];
+    }
+
+    private function erro(string $texto): void
+    {
+        $this->resultados[] = ['ERRO', $texto];
+    }
 
     private function exigir(bool $condicao, string $ok, string $erro): void
     {
