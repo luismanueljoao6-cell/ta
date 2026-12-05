@@ -48,8 +48,12 @@ class RecoverNotificationOutbox extends Command
                             });
                     })->orWhere(function ($stale) use ($staleBefore): void {
                         $stale->where('status', NotificationOutbox::STATUS_PROCESSING)
-                            ->whereNotNull('locked_at')
-                            ->where('locked_at', '<', $staleBefore);
+                            ->where(function ($lease) use ($staleBefore): void {
+                                // Um estado processing sem lease também está abandonado:
+                                // o processador converte-o em unknown_result, sem reenvio.
+                                $lease->whereNull('locked_at')
+                                    ->orWhere('locked_at', '<', $staleBefore);
+                            });
                     });
                 })
                 ->orderBy('id')
