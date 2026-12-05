@@ -135,7 +135,7 @@ class WebhookInboxTest extends TestCase
 
         $evento = WebhookEvento::query()->firstOrFail();
         $this->assertSame(WebhookEvento::ILEGIVEL, $evento->estado);
-        $this->assertNotEmpty($evento->motivo_falha);
+        $this->assertSame('Notificação autenticada não pôde ser interpretada; revisão manual necessária.', $evento->motivo_falha);
         $this->assertStringContainsString('sem_referencia', $evento->corpo_bruto);
     }
 

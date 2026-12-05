@@ -63,23 +63,20 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
             // repetir não resolve — falha de vez e fica para revisão manual.
             Log::critical('Pagamento recebido rejeitado — requer revisão manual', [
                 'gateway' => $this->gatewayIdentificador,
-                'referencia_externa' => $this->referenciaExterna,
-                'valor_recebido' => $this->valorRecebido,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
 
-            $this->atualizarEvento(WebhookEvento::REJEITADO, $e->getMessage());
+            $this->atualizarEvento(WebhookEvento::REJEITADO, 'Notificação rejeitada por regra de negócio; revisão manual necessária.');
 
             $this->fail($e);
         } catch (Throwable $e) {
             Log::error('ProcessarPagamentoConfirmadoJob falhou', [
                 'gateway' => $this->gatewayIdentificador,
-                'referencia_externa' => $this->referenciaExterna,
                 'tentativa' => $this->attempts(),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
 
-            $this->atualizarEvento(WebhookEvento::FALHADO, $e->getMessage());
+            $this->atualizarEvento(WebhookEvento::FALHADO, 'Falha interna ao processar o pagamento.');
 
             throw $e; // permite ao Laravel gerir novas tentativas / backoff
         }
@@ -101,10 +98,10 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
                 ->whereIn('estado', [WebhookEvento::RECEBIDO, WebhookEvento::FALHADO])
                 ->update([
                     'estado' => WebhookEvento::FALHADO,
-                    'motivo_falha' => mb_substr((string) $e?->getMessage(), 0, 1000),
+                    'motivo_falha' => 'Falha interna ao processar o pagamento.',
                 ]);
         } catch (Throwable $inner) {
-            Log::warning('Não foi possível atualizar o evento de webhook falhado', ['erro' => $inner->getMessage()]);
+            Log::warning('Não foi possível atualizar o evento de webhook falhado', ['erro_tipo' => get_class($inner)]);
         }
     }
 
@@ -126,7 +123,7 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
 
             WebhookEvento::query()->whereKey($this->webhookEventoId)->increment('tentativas', 1, $dados);
         } catch (Throwable $e) {
-            Log::warning('Não foi possível atualizar o evento de webhook', ['erro' => $e->getMessage()]);
+            Log::warning('Não foi possível atualizar o evento de webhook', ['erro_tipo' => get_class($e)]);
         }
     }
 }
