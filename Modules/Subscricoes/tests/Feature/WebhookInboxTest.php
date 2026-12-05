@@ -46,7 +46,7 @@ class GatewayWebhookErroFalso extends GatewayRenovacaoFalso
 {
     public function interpretarNotificacao(Request $request): array
     {
-        throw new \\RuntimeException('gateway-secret-response-body');
+        throw new \RuntimeException('gateway-secret-response-body');
     }
 }
 
