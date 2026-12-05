@@ -105,7 +105,7 @@ class ReconciliarPagamentosCommand extends Command
                     } catch (Throwable $e) {
                         Log::error('Reconciliação: falha ao descartar pagamento sem referência', [
                             'pagamento_id' => $pagamento->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => get_class($e),
                         ]);
                     }
                 }
@@ -209,7 +209,7 @@ class ReconciliarPagamentosCommand extends Command
                     } catch (Throwable $e) {
                         $pagamento->update([
                             'cancelamento_remoto_tentativas' => $pagamento->cancelamento_remoto_tentativas + 1,
-                            'cancelamento_remoto_erro' => mb_substr($e->getMessage(), 0, 500),
+                            'cancelamento_remoto_erro' => 'Falha ao cancelar a referência no fornecedor.',
                         ]);
                     }
                 }
