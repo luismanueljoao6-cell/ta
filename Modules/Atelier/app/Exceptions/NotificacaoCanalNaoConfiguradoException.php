@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\\Atelier\\Exceptions;
+namespace Modules\Atelier\Exceptions;
 
 /**
  * O canal existe, mas não tem configuração/credenciais para efetuar envios.
