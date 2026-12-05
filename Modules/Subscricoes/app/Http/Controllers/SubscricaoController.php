@@ -26,7 +26,7 @@ class SubscricaoController extends Controller
         try {
             $pagamento = $this->subscricaoService->iniciar($request->user()->empresa, $plano);
         } catch (GatewayPagamentoException $e) {
-            Log::error('Não foi possível gerar referência de pagamento', ['erro' => $e->getMessage()]);
+            Log::error('Não foi possível gerar referência de pagamento', ['erro_tipo' => get_class($e)]);
 
             return back()->with('erro', 'Não foi possível gerar a referência de pagamento neste momento. Tenta novamente em instantes.');
         } catch (DomainException|PedidoEmPreparacaoException $e) {
@@ -34,7 +34,7 @@ class SubscricaoController extends Controller
             // pagamento pendente para outro plano, pedido de pagamento em preparação.
             return back()->with('erro', $e->getMessage());
         } catch (Throwable $e) {
-            Log::error('Falha inesperada ao iniciar subscrição', ['erro' => $e->getMessage()]);
+            Log::error('Falha inesperada ao iniciar subscrição', ['erro_tipo' => get_class($e)]);
 
             return back()->with('erro', 'Ocorreu um erro ao iniciar a subscrição. Tenta novamente.');
         }
