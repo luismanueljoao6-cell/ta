@@ -70,7 +70,7 @@ class IdentificadorHistoricoSafTTest extends TestCase
             'pais' => 'AO',
             'morada' => 'Luanda',
         ];
-        $decomposto = [...$composto, 'nome' => "Cafe\\u{0301} Histórico"];
+        $decomposto = [...$composto, 'nome' => "Cafe\u{0301} Histórico"];
 
         $this->assertSame(
             IdentificadorHistoricoSafT::customerId(7, $composto),
