@@ -3,9 +3,15 @@
 namespace Modules\EstudioMusica\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Mail;
 use Modules\Core\Models\NotificationOutbox;
 use Modules\Core\Services\TenantManager;
 use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
+use Modules\EstudioMusica\Notifications\Outbox\EstudioEmailOutboxChannel;
+use Modules\EstudioMusica\Services\CampanhaMarketingService;
+use Modules\EstudioMusica\Models\CampanhaEnviada;
+use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\Faturacao\Models\Cliente;
 use Tests\TestCase;
@@ -105,6 +111,69 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         );
 
         $this->assertNotNull($resultado);
+        $this->assertSame('consent_revoked', $resultado->errorCode);
+    }
+
+
+    public function test_campanha_regista_o_dispatch_por_canal_sem_assumir_entrega(): void
+    {
+        Queue::fake();
+        config(['estudiomusica.exigir_autorizacao_apd' => true]);
+
+        $admin = $this->registarEstudio('510000907');
+        $this->noTenantDe($admin);
+
+        Cliente::create([
+            'empresa_id' => $admin->empresa_id,
+            'nome' => 'Artista com email',
+            'email' => 'artista@example.test',
+            'aceita_marketing' => true,
+        ]);
+
+        $total = app(CampanhaMarketingService::class)->enviarCampanhaGenerica(
+            'campanha-teste',
+            'Novidades',
+            'Temos novidades para ti.',
+        );
+
+        $this->assertSame(1, $total);
+        $campanha = CampanhaEnviada::query()->firstOrFail();
+        $this->assertSame('pendente', $campanha->estado);
+        $this->assertSame(1, $campanha->canais()->count());
+
+        $canal = CampanhaEnviadaCanal::query()->firstOrFail();
+        $this->assertSame('estudio.email', $canal->canal);
+        $this->assertSame('pendente', $canal->estado);
+        $this->assertNotNull($canal->notification_outbox_id);
+
+        $outbox = NotificationOutbox::query()->findOrFail($canal->notification_outbox_id);
+        $this->assertSame('marketing', $outbox->payload['finalidade']);
+        $this->assertSame('pending', $outbox->status);
+    }
+
+    public function test_adaptador_de_email_bloqueia_consentimento_revogado_antes_de_contactar_o_fornecedor(): void
+    {
+        $admin = $this->registarEstudio('510000908');
+        $this->noTenantDe($admin);
+
+        $cliente = Cliente::create([
+            'empresa_id' => $admin->empresa_id,
+            'nome' => 'Artista',
+            'email' => 'artista@example.test',
+            'aceita_marketing' => true,
+        ]);
+
+        $outbox = $this->outbox((int) $admin->empresa_id, (int) $cliente->id, [
+            'subject' => 'Campanha',
+            'message' => 'Mensagem',
+        ]);
+        $cliente->update(['aceita_marketing' => false]);
+
+        Mail::shouldReceive('raw')->never();
+
+        $resultado = app(EstudioEmailOutboxChannel::class)->send($outbox);
+
+        $this->assertFalse($resultado->accepted);
         $this->assertSame('consent_revoked', $resultado->errorCode);
     }
 
