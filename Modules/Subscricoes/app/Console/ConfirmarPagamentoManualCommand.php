@@ -97,10 +97,10 @@ class ConfirmarPagamentoManualCommand extends Command
             activity('pagamentos')
                 ->performedOn($pagamento)
                 ->causedBy($operador)
-                ->withProperties($dados + ['erro' => $e->getMessage()])
+                ->withProperties($dados + ['erro_tipo' => get_class($e)])
                 ->log('confirmacao_manual_recusada');
 
-            $this->error('Confirmação recusada: '.$e->getMessage());
+            $this->error('Confirmação recusada. Consulta a auditoria para identificar o motivo.');
 
             return self::FAILURE;
         }
@@ -145,7 +145,7 @@ class ConfirmarPagamentoManualCommand extends Command
         } catch (Throwable $e) {
             Log::warning('Confirmação manual aplicada, mas não foi possível resolver os eventos de webhook', [
                 'pagamento_id' => $pagamento->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
 
             $this->warn('Pagamento confirmado, mas os eventos de webhook não foram marcados como resolvidos (usa --resolver na reconciliação).');
