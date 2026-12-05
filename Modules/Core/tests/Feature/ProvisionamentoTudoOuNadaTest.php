@@ -14,7 +14,7 @@ use Tests\TestCase;
 
 /**
  * O provisionamento de uma empresa é tudo ou nada: se um módulo falha, nada do
- * que os outros criaram para essa empresa fica para trás, e a causa fica visível.
+ * que os outros criaram para essa empresa fica para trás, sem expor detalhes técnicos.
  */
 class ProvisionamentoTudoOuNadaTest extends TestCase
 {
@@ -129,14 +129,14 @@ class ProvisionamentoTudoOuNadaTest extends TestCase
         $this->assertDatabaseMissing('roles', ['name' => 'Papel de teste', 'empresa_id' => $empresa->id]);
     }
 
-    public function test_comando_continua_nas_outras_empresas_e_mostra_a_causa(): void
+    public function test_comando_continua_nas_outras_empresas_sem_expor_a_mensagem_bruta(): void
     {
         $avariada = $this->empresa(['estudio']);
         $saudavel = $this->empresa(['estudio']);
         $this->registryComFalha([$avariada->id]);
 
         $this->artisan('core:provisionar-servicos')
-            ->expectsOutputToContain('provisionador avariado')
+            ->expectsOutputToContain('falha técnica ao provisionar serviços.')
             ->assertExitCode(1);
 
         $this->assertDatabaseHas('roles', ['name' => 'Papel de teste', 'empresa_id' => $saudavel->id]);

@@ -83,7 +83,7 @@ class PreviewAudioService
             if (! $processo->isSuccessful() || ! $disco->exists($temporario)) {
                 Log::error('EstudioMusica: ffmpeg falhou ao gerar a pré-visualização', [
                     'versao_id' => $versao->id,
-                    'erro' => $processo->getErrorOutput(),
+                    'codigo_saida' => $processo->getExitCode(),
                 ]);
                 $disco->delete($temporario);
 
@@ -94,7 +94,7 @@ class PreviewAudioService
         } catch (Throwable $e) {
             Log::error('EstudioMusica: erro ao gerar a pré-visualização', [
                 'versao_id' => $versao->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
             $disco->delete($temporario);
 

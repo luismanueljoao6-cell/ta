@@ -161,11 +161,11 @@ class LimparFotosLegadasCommand extends Command
             }
         } catch (\Throwable $e) {
             Log::error('Atelier: limpeza controlada de fotografias legadas interrompida.', [
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
                 'originais_validados' => count($remocoes),
                 'ficheiros_quarentena' => count($quarentenas),
             ]);
-            $this->error($e->getMessage());
+            $this->error('A limpeza foi interrompida por uma falha técnica. Consulta o registo de segurança.');
 
             return self::FAILURE;
         }

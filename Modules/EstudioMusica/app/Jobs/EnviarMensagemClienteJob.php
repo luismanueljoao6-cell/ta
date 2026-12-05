@@ -84,7 +84,7 @@ class EnviarMensagemClienteJob implements ShouldBeEncrypted, ShouldQueue
                 $entregue = true;
             } catch (Throwable $e) {
                 Log::error('EstudioMusica: falha ao enviar e-mail de notificação', [
-                    'erro' => $e->getMessage(),
+                    'erro_tipo' => $e::class,
                 ]);
             }
         }
@@ -108,14 +108,14 @@ class EnviarMensagemClienteJob implements ShouldBeEncrypted, ShouldQueue
             // Nem fallback para SMS (duplicaria) nem nova tentativa do job.
             Log::warning('EstudioMusica: resultado indeterminado no canal de mensagens; não se repete nem se usa outro canal.', [
                 'canal' => $canal->identificador(),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             return true;
         } catch (Throwable $e) {
             Log::error('EstudioMusica: falha no canal de mensagens', [
                 'canal' => $canal->identificador(),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             return false;

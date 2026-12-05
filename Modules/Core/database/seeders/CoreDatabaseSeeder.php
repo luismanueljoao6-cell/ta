@@ -42,7 +42,7 @@ class CoreDatabaseSeeder extends Seeder
 
             $this->command?->info('Permissões base do Core criadas/confirmadas: '.implode(', ', $this->permissoesBase));
         } catch (Throwable $e) {
-            Log::error('Falha ao semear permissões base do Core', ['erro' => $e->getMessage()]);
+            Log::error('Falha ao semear permissões base do Core', ['erro_tipo' => $e::class]);
 
             throw $e;
         }

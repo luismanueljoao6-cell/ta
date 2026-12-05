@@ -56,8 +56,8 @@ class ServicoController extends Controller
             Log::error('Falha ao atualizar os serviços da empresa', [
                 'empresa_id' => $empresa->id,
                 'servicos' => $dados['servicos'],
-                'erro' => $e->getMessage(),
-                'causa' => $e->getPrevious()?->getMessage(),
+                'erro_tipo' => $e::class,
+                'causa_tipo' => $e->getPrevious() !== null ? $e->getPrevious()::class : null,
             ]);
 
             return back()

@@ -359,7 +359,7 @@ class NotaCreditoDebitoService
         } catch (Throwable $e) {
             Log::error('Falha ao emitir nota de crédito/débito', [
                 'nota_id' => $nota->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw $e;

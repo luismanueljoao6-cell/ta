@@ -111,7 +111,7 @@ class TenantService
         } catch (Throwable $e) {
             Log::error("Falha ao {$acao} a subscrição da empresa", [
                 'empresa_id' => $empresa->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw $e;
