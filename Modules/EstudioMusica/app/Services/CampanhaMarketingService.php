@@ -13,6 +13,9 @@ use Modules\EstudioMusica\Models\ProjetoMusical;
 use Modules\EstudioMusica\Support\Aniversario;
 use Modules\EstudioMusica\Support\EmpresasDoEstudio;
 use Modules\EstudioMusica\Support\NumeroTelefone;
+use Modules\EstudioMusica\Support\TransferenciaInternacional;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
 use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\Faturacao\Models\Cliente;
 
@@ -229,6 +232,11 @@ class CampanhaMarketingService
     {
         $email = filter_var(trim((string) $cliente->email), FILTER_VALIDATE_EMAIL) ? trim((string) $cliente->email) : null;
         $telefone = NumeroTelefone::internacional($cliente->telefone);
+        if ($telefone !== null
+            && ! TransferenciaInternacional::permitida(app(CanalWhatsAppInterface::class))
+            && ! TransferenciaInternacional::permitida(app(CanalSmsInterface::class))) {
+            $telefone = null;
+        }
 
         if ($email === null && $telefone === null) {
             return false;
