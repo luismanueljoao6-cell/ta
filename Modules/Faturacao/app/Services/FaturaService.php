@@ -175,7 +175,7 @@ class FaturaService
         } catch (Throwable $e) {
             Log::error('Falha ao emitir fatura', [
                 'fatura_id' => $fatura->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw $e;
