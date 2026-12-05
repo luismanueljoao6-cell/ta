@@ -65,7 +65,7 @@ class RegisteredTenantController extends Controller
         } catch (Throwable $e) {
             Log::warning('Não foi possível enviar o e-mail de verificação no registo.', [
                 'utilizador_id' => $utilizador->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
         }
     }
