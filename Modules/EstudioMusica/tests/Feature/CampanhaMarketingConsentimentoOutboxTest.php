@@ -80,9 +80,12 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
             'aceita_marketing' => true,
         ]);
 
-        $resultado = app(ConsentimentoMarketingNoEnvio::class)->recusaSe(
-            $this->outbox((int) $empresaB->empresa_id, (int) $cliente->id),
+        $outbox = app(TenantManager::class)->comEmpresa(
+            (int) $empresaB->empresa_id,
+            fn () => $this->outbox((int) $empresaB->empresa_id, (int) $cliente->id),
         );
+
+        $resultado = app(ConsentimentoMarketingNoEnvio::class)->recusaSe($outbox);
 
         $this->assertNotNull($resultado);
         $this->assertSame('consent_revoked', $resultado->errorCode);
