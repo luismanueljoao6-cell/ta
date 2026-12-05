@@ -71,7 +71,7 @@ class EnviarLembretesSessaoJob implements ShouldQueue
                         Log::error('EstudioMusica: falha ao enfileirar lembrete de sessão', [
                             'sessao_id' => $sessao->id,
                             'horas_antes' => $horasAntes,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }
