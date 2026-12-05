@@ -78,11 +78,11 @@
                     @forelse ($produtos as $produto)
                         @php($saldo = (string) ($produto->stockSaldo?->quantidade ?? '0.000'))
                         @php($stockMinimo = (string) ($produto->stock_minimo ?? '0.000'))
-                        @php($stockBaixo = \\Modules\\Armazem\\Support\\QuantidadeDecimal::comparar($saldo, $stockMinimo) <= 0)
+                        @php($stockBaixo = \Modules\Armazem\Support\QuantidadeDecimal::comparar($saldo, $stockMinimo) <= 0)
                         <tr>
                             <td class="px-4 py-3 font-medium text-slate-900 dark:text-zinc-100">{{ $produto->nome }}</td>
-                            <td class="px-4 py-3">{{ \\Modules\\Armazem\\Support\\QuantidadeDecimal::formatar($saldo, ',', '.') }} {{ $produto->unidade }}</td>
-                            <td class="px-4 py-3">{{ \\Modules\\Armazem\\Support\\QuantidadeDecimal::formatar($stockMinimo, ',', '.') }}</td>
+                            <td class="px-4 py-3">{{ \Modules\Armazem\Support\QuantidadeDecimal::formatar($saldo, ',', '.') }} {{ $produto->unidade }}</td>
+                            <td class="px-4 py-3">{{ \Modules\Armazem\Support\QuantidadeDecimal::formatar($stockMinimo, ',', '.') }}</td>
                             <td class="px-4 py-3">
                                 @if ($stockBaixo)
                                     <span class="rounded-full bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">Stock baixo</span>
@@ -131,8 +131,8 @@
                             <td class="px-4 py-3">{{ $movimento->armazem?->nome ?? 'Armazém indisponível' }}</td>
                             <td class="px-4 py-3">{{ $movimento->produto?->nome ?? 'Produto indisponível' }}</td>
                             <td class="px-4 py-3">{{ ucfirst($movimento->tipo) }}</td>
-                            <td class="px-4 py-3">{{ \\Modules\\Armazem\\Support\\QuantidadeDecimal::formatar((string) $movimento->quantidade, ',', '.') }}</td>
-                            <td class="px-4 py-3">{{ \\Modules\\Armazem\\Support\\QuantidadeDecimal::formatar((string) $movimento->saldo_posterior, ',', '.') }}</td>
+                            <td class="px-4 py-3">{{ \Modules\Armazem\Support\QuantidadeDecimal::formatar((string) $movimento->quantidade, ',', '.') }}</td>
+                            <td class="px-4 py-3">{{ \Modules\Armazem\Support\QuantidadeDecimal::formatar((string) $movimento->saldo_posterior, ',', '.') }}</td>
                             <td class="px-4 py-3">{{ $movimento->motivo }}</td>
                         </tr>
                     @empty
