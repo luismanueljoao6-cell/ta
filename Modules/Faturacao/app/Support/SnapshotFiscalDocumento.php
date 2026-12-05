@@ -36,11 +36,39 @@ final class SnapshotFiscalDocumento
                 ->findOrFail($recibo->fatura_id);
         }
 
-        $faturaSnapshot = $fatura?->snapshot_fiscal;
+        $faturaSnapshot = is_array($fatura?->snapshot_fiscal) ? $fatura->snapshot_fiscal : null;
         $faturacao = ConfiguracaoFiscalEmpresa::obter((int) $empresa->id);
+        $adquirenteSnapshot = $fatura
+            ? (is_array($faturaSnapshot['adquirente'] ?? null) ? $faturaSnapshot['adquirente'] : [])
+            : [
+                'cliente_id' => (int) $cliente->id,
+                'nome' => $cliente->nome,
+                'nif' => $cliente->nif,
+                'pais' => $cliente->pais,
+                'morada' => $cliente->morada,
+            ];
+
+        $identificadoresOrigem = is_array($faturaSnapshot['identificadores_saft'] ?? null)
+            ? $faturaSnapshot['identificadores_saft']
+            : [];
+        $customerIdOrigem = $identificadoresOrigem['customer_id'] ?? null;
+        $customerId = $fatura
+            ? (($identificadoresOrigem['algoritmo'] ?? null) === IdentificadorHistoricoSafT::VERSAO
+                && preg_match('/^C[a-f0-9]{29}$/', (string) $customerIdOrigem)
+                ? $customerIdOrigem
+                : (isset($adquirenteSnapshot['cliente_id'])
+                    ? IdentificadorHistoricoSafT::customerId((int) $empresa->id, $adquirenteSnapshot)
+                    : null))
+            : IdentificadorHistoricoSafT::customerId((int) $empresa->id, $adquirenteSnapshot);
+
+        $identificadoresAdquirente = [
+            'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
+            'customer_id' => $customerId,
+        ];
 
         return [
             'versao' => 1,
+            'identificadores_saft' => $identificadoresAdquirente,
             'capturado_em' => now()->toIso8601String(),
             'emitente' => [
                 'empresa_id' => (int) $empresa->id,
@@ -52,13 +80,7 @@ final class SnapshotFiscalDocumento
                 'municipio' => $empresa->municipio,
                 'provincia' => $empresa->provincia,
             ],
-            'adquirente' => [
-                'cliente_id' => (int) $cliente->id,
-                'nome' => $cliente->nome,
-                'nif' => $cliente->nif,
-                'pais' => $cliente->pais,
-                'morada' => $cliente->morada,
-            ],
+            'adquirente' => $adquirenteSnapshot,
             'configuracao_fiscal' => [
                 'regime_iva' => $faturacao['regime_iva'],
                 'taxa_iva_padrao' => $faturacao['taxa_iva_padrao'],
@@ -93,34 +115,85 @@ final class SnapshotFiscalDocumento
         $cliente = Cliente::withTrashed()->withoutGlobalScopes()
             ->where('empresa_id', $documento->empresa_id)
             ->findOrFail($documento->cliente_id);
+        $snapshotOrigem = null;
+        if ($documento instanceof NotaCreditoDebito && $documento->fatura_id) {
+            $faturaOriginal = Fatura::withoutGlobalScopes()
+                ->where('empresa_id', $documento->empresa_id)
+                ->find($documento->fatura_id);
+            $snapshotOrigem = is_array($faturaOriginal?->snapshot_fiscal) ? $faturaOriginal->snapshot_fiscal : null;
+        }
+        $adquirenteSnapshot = $documento instanceof NotaCreditoDebito && $documento->tipo === 'credito'
+            ? (is_array($snapshotOrigem['adquirente'] ?? null) ? $snapshotOrigem['adquirente'] : [])
+            : [
+                'cliente_id' => (int) $cliente->id,
+                'nome' => $cliente->nome,
+                'nif' => $cliente->nif,
+                'pais' => $cliente->pais,
+                'morada' => $cliente->morada,
+            ];
         $faturacao = ConfiguracaoFiscalEmpresa::obter((int) $empresa->id);
         $linhas = $documento->linhas()->get();
         $catalogo = (array) config('faturacao.motivos_isencao', []);
+        $linhasOrigemPorId = collect($snapshotOrigem['linhas'] ?? [])->keyBy('linha_id');
 
-        $snapshotLinhas = $linhas->map(function ($linha) use ($documento, $catalogo): array {
+        $snapshotLinhas = $linhas->map(function ($linha) use ($documento, $catalogo, $linhasOrigemPorId): array {
             $linhaOriginal = $documento instanceof NotaCreditoDebito
                 ? $linha->linhaFatura
                 : $linha;
             $produtoId = $linhaOriginal?->produto_id;
-            $produto = $produtoId
-                ? Produto::withTrashed()
-                    ->withoutGlobalScopes()
-                    ->where('empresa_id', $documento->empresa_id)
-                    ->find($produtoId)
-                : null;
             $codigo = strtoupper(trim((string) $linha->motivo_isencao));
             $motivo = $codigo !== '' ? ($catalogo[$codigo] ?? null) : null;
+
+            if ($documento instanceof NotaCreditoDebito && $documento->tipo === 'credito') {
+                $linhaOrigemSnapshot = $linhasOrigemPorId->get($linhaOriginal?->id);
+                $produtoOrigemSnapshot = is_array($linhaOrigemSnapshot['produto'] ?? null)
+                    ? $linhaOrigemSnapshot['produto']
+                    : null;
+                $produtoSnapshot = $produtoOrigemSnapshot ?? [
+                    'id' => $produtoId,
+                    'codigo' => null,
+                    'descricao' => (string) ($linhaOriginal?->descricao ?? $linha->descricao),
+                    'unidade' => null,
+                ];
+            } else {
+                $produto = $produtoId
+                    ? Produto::withTrashed()
+                        ->withoutGlobalScopes()
+                        ->where('empresa_id', $documento->empresa_id)
+                        ->find($produtoId)
+                    : null;
+                $produtoSnapshot = [
+                    'id' => $produto?->id,
+                    'codigo' => $produto?->codigo,
+                    'descricao' => $produto?->nome ?? (string) $linha->descricao,
+                    'unidade' => $produto?->unidade,
+                ];
+            }
+
+            $identificadorProdutoOrigem = $produtoSnapshot['identificadores_saft'] ?? [];
+            $produtoSnapshotId = $produtoSnapshot['id'] ?? null;
+            $productCode = null;
+            if (($identificadorProdutoOrigem['algoritmo'] ?? null) === IdentificadorHistoricoSafT::VERSAO
+                && preg_match('/^P[a-f0-9]{59}$/', (string) ($identificadorProdutoOrigem['product_code'] ?? ''))) {
+                $productCode = $identificadorProdutoOrigem['product_code'];
+            } elseif ($produtoSnapshotId !== null
+                && array_key_exists('codigo', $produtoSnapshot)
+                && array_key_exists('descricao', $produtoSnapshot)
+                && array_key_exists('unidade', $produtoSnapshot)
+                && ($documento instanceof NotaCreditoDebito ? $produtoOrigemSnapshot !== null : true)) {
+                $productCode = IdentificadorHistoricoSafT::productCode((int) $documento->empresa_id, $produtoSnapshot);
+            }
+
+            $produtoSnapshot['identificadores_saft'] = [
+                'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
+                'product_code' => $productCode,
+            ];
 
             return [
                 'linha_id' => $linhaOriginal?->id,
                 'fatura_linha_id' => $linha->fatura_linha_id ?? null,
                 'tipo_ajuste' => $linha->tipo_ajuste ?? null,
-                'produto' => [
-                    'id' => $produto?->id,
-                    'codigo' => $produto?->codigo,
-                    'descricao' => $produto?->nome ?? (string) $linha->descricao,
-                    'unidade' => $produto?->unidade,
-                ],
+                'produto' => $produtoSnapshot,
                 'descricao' => (string) $linha->descricao,
                 'quantidade' => (string) $linha->quantidade,
                 'preco_unitario' => (string) $linha->preco_unitario,
@@ -139,17 +212,28 @@ final class SnapshotFiscalDocumento
             ];
         })->values()->all();
 
-        $origem = null;
-        if ($documento instanceof NotaCreditoDebito && $documento->fatura_id) {
-            $faturaOriginal = Fatura::withoutGlobalScopes()
-                ->where('empresa_id', $documento->empresa_id)
-                ->find($documento->fatura_id);
-
-            $origem = $faturaOriginal?->snapshot_fiscal;
+        $customerId = null;
+        if ($documento instanceof NotaCreditoDebito && $documento->tipo === 'credito') {
+            if (isset($adquirenteSnapshot['cliente_id'])) {
+                $identificadoresOrigem = is_array($snapshotOrigem['identificadores_saft'] ?? null)
+                    ? $snapshotOrigem['identificadores_saft']
+                    : [];
+                $customerIdOrigem = $identificadoresOrigem['customer_id'] ?? null;
+                $customerId = ($identificadoresOrigem['algoritmo'] ?? null) === IdentificadorHistoricoSafT::VERSAO
+                    && preg_match('/^C[a-f0-9]{29}$/', (string) $customerIdOrigem)
+                    ? $customerIdOrigem
+                    : IdentificadorHistoricoSafT::customerId((int) $empresa->id, $adquirenteSnapshot);
+            }
+        } else {
+            $customerId = IdentificadorHistoricoSafT::customerId((int) $empresa->id, $adquirenteSnapshot);
         }
 
         return [
             'versao' => 3,
+            'identificadores_saft' => [
+                'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
+                'customer_id' => $customerId,
+            ],
             'tipo_correcao' => $documento instanceof NotaCreditoDebito ? $documento->tipo_correcao : null,
             'capturado_em' => now()->toIso8601String(),
             'emitente' => [
@@ -162,13 +246,7 @@ final class SnapshotFiscalDocumento
                 'municipio' => $empresa->municipio,
                 'provincia' => $empresa->provincia,
             ],
-            'adquirente' => [
-                'cliente_id' => (int) $cliente->id,
-                'nome' => $cliente->nome,
-                'nif' => $cliente->nif,
-                'pais' => $cliente->pais,
-                'morada' => $cliente->morada,
-            ],
+            'adquirente' => $adquirenteSnapshot,
             'configuracao_fiscal' => [
                 'regime_iva' => $faturacao['regime_iva'],
                 'taxa_iva_padrao' => $faturacao['taxa_iva_padrao'],
@@ -177,7 +255,7 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
             ],
             'linhas' => $snapshotLinhas,
-            'documento_origem' => $origem,
+            'documento_origem' => $snapshotOrigem,
         ];
     }
 }
