@@ -9,7 +9,6 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Modules\Armazem\Models\Armazem;
-use Modules\Armazem\Models\ArmazemStockMinimo;
 use Modules\Armazem\Models\ArmazemStockMovimento;
 use Modules\Faturacao\Models\Produto;
 
