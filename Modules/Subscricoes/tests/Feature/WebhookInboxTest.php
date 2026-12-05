@@ -180,7 +180,7 @@ class WebhookInboxTest extends TestCase
         $job = new ProcessarPagamentoConfirmadoJob((int) $evento->id);
         $this->assertStringNotContainsString($segredo, serialize($job));
 
-        $gateway = \\Mockery::mock(GatewayPagamentoInterface::class);
+        $gateway = \Mockery::mock(GatewayPagamentoInterface::class);
         $gateway->shouldReceive('identificador')->once()->andReturn('proxypay');
         $gateway->shouldReceive('interpretarNotificacao')->once()->andReturn([
             'referencia_externa' => 'ref-webhook',
@@ -188,18 +188,18 @@ class WebhookInboxTest extends TestCase
             'payload' => ['resposta' => $segredo],
         ]);
 
-        $pagamentoService = \\Mockery::mock(PagamentoService::class);
+        $pagamentoService = \Mockery::mock(PagamentoService::class);
         $pagamentoService->shouldReceive('localizarPorReferencia')
             ->once()
             ->with('ref-webhook')
-            ->andThrow(new \\RuntimeException($segredo));
+            ->andThrow(new \RuntimeException($segredo));
 
         Log::spy();
 
         try {
             $job->handle($pagamentoService, $gateway);
             $this->fail('O job deve relançar uma exceção sanitizada para permitir retry.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('Falha interna ao processar o pagamento.', $exception->getMessage());
             $this->assertNull($exception->getPrevious());
         }
@@ -213,7 +213,7 @@ class WebhookInboxTest extends TestCase
                 && ! str_contains(json_encode($contexto), $segredo)
         );
 
-        $job->failed(new \\RuntimeException($segredo));
+        $job->failed(new \RuntimeException($segredo));
         $this->assertSame('Falha interna ao processar o pagamento.', $evento->fresh()->motivo_falha);
     }
 
