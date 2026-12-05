@@ -42,6 +42,14 @@ class GatewayRenovacaoFalso implements GatewayPagamentoInterface
     }
 }
 
+class GatewayWebhookErroFalso extends GatewayRenovacaoFalso
+{
+    public function interpretarNotificacao(Request $request): array
+    {
+        throw new \\RuntimeException('gateway-secret-response-body');
+    }
+}
+
 class WebhookInboxTest extends TestCase
 {
     use RefreshDatabase;
@@ -139,6 +147,38 @@ class WebhookInboxTest extends TestCase
         $this->assertSame(WebhookEvento::ILEGIVEL, $evento->estado);
         $this->assertNotEmpty($evento->motivo_falha);
         $this->assertStringContainsString('sem_referencia', $evento->corpo_bruto);
+    }
+
+    public function test_webhook_ilegivel_persiste_motivo_generico_sem_expor_excecao(): void
+    {
+        $this->app->singleton(GatewayPagamentoInterface::class, fn () => new GatewayWebhookErroFalso);
+
+        $this->enviar('{"reference_id":"evento-com-erro"}')->assertOk();
+
+        $evento = WebhookEvento::query()->firstOrFail();
+        $this->assertSame(WebhookEvento::ILEGIVEL, $evento->estado);
+        $this->assertSame('Notificação não interpretável pelo gateway.', $evento->motivo_falha);
+        $this->assertStringNotContainsString('gateway-secret-response-body', $evento->motivo_falha);
+    }
+
+    public function test_reconciliacao_nao_persiste_mensagem_de_excecao_do_gateway(): void
+    {
+        $this->app->singleton(GatewayPagamentoInterface::class, fn () => new GatewayWebhookErroFalso);
+
+        $evento = WebhookEvento::query()->create([
+            'gateway' => 'proxypay',
+            'chave_evento' => hash('sha256', 'evento-reconciliacao-ilegivel'),
+            'corpo_bruto' => '{"payload":"sensitive"}',
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+        WebhookEvento::query()->whereKey($evento->id)->update(['updated_at' => now()->subHour()]);
+
+        Artisan::call('subscricoes:reconciliar');
+
+        $evento->refresh();
+        $this->assertSame(WebhookEvento::ILEGIVEL, $evento->estado);
+        $this->assertSame('Notificação não interpretável durante a reconciliação.', $evento->motivo_falha);
+        $this->assertStringNotContainsString('gateway-secret-response-body', $evento->motivo_falha);
     }
 
     public function test_webhook_com_assinatura_invalida_e_rejeitado_e_nao_e_guardado(): void
