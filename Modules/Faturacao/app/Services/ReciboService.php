@@ -169,7 +169,7 @@ class ReciboService
             Log::error('Falha ao emitir recibo', [
                 'empresa_id' => $empresaId,
                 'fatura_id' => $faturaId,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw $e;
