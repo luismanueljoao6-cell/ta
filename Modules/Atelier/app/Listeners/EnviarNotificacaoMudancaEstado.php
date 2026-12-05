@@ -66,7 +66,7 @@ class EnviarNotificacaoMudancaEstado implements ShouldQueue
                         'pedido_id' => $event->pedidoId,
                         'event_id' => $event->eventId,
                         'canal' => $canal,
-                        'erro' => $e->getMessage(),
+                        'erro_tipo' => $e::class,
                     ]);
                 }
             }
