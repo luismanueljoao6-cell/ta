@@ -1,19 +1,17 @@
 <?php
-
 namespace Modules\EstudioMusica\Tests\Feature;
-
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Mail;
-use Modules\Core\Models\NotificationOutbox;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Events\NotificationStateChanged;
+use Modules\Core\Models\NotificationOutbox;
 use Modules\Core\Services\TenantManager;
-use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
-use Modules\EstudioMusica\Notifications\Outbox\EstudioEmailOutboxChannel;
-use Modules\EstudioMusica\Services\CampanhaMarketingService;
 use Modules\EstudioMusica\Listeners\SincronizarEstadoCampanhaMarketingOutbox;
 use Modules\EstudioMusica\Models\CampanhaEnviada;
 use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
+use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
+use Modules\EstudioMusica\Notifications\Outbox\EstudioEmailOutboxChannel;
+use Modules\EstudioMusica\Services\CampanhaMarketingService;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\Faturacao\Models\Cliente;
 use Tests\TestCase;
@@ -119,7 +117,6 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $this->assertSame('consent_revoked', $resultado->errorCode);
     }
 
-
     public function test_campanha_regista_o_dispatch_por_canal_sem_assumir_entrega(): void
     {
         Queue::fake();
@@ -182,7 +179,6 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $this->assertSame('consent_revoked', $resultado->errorCode);
     }
 
-
     public function test_evento_da_outbox_atualiza_estado_do_canal_e_da_campanha(): void
     {
         $admin = $this->registarEstudio('510000909');
@@ -229,7 +225,6 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $this->assertSame('aceite', $campanha->fresh()->estado);
         $this->assertNotNull($campanha->fresh()->concluida_em);
     }
-
 
     private function criarCliente(array $dados): Cliente
     {
