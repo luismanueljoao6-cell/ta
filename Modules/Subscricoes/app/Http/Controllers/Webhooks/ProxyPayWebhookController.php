@@ -91,7 +91,7 @@ class ProxyPayWebhookController extends Controller
             Log::critical('Webhook guardado, mas o processamento falhou/não foi despachado — a reconciliação reprocessa', [
                 'gateway' => $gateway,
                 'evento_id' => $evento->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
         }
 
