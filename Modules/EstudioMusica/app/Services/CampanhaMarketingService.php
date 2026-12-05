@@ -1,22 +1,20 @@
 <?php
-
 namespace Modules\EstudioMusica\Services;
-
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\DB;
-use Modules\Core\Notifications\NotificationDispatcher;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Modules\Core\Notifications\NotificationDispatcher;
 use Modules\Core\Services\TenantManager;
 use Modules\EstudioMusica\Models\CampanhaEnviada;
+use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\EstudioMusica\Models\CupomDesconto;
 use Modules\EstudioMusica\Models\ProjetoMusical;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
 use Modules\EstudioMusica\Support\Aniversario;
 use Modules\EstudioMusica\Support\EmpresasDoEstudio;
 use Modules\EstudioMusica\Support\NumeroTelefone;
 use Modules\EstudioMusica\Support\TransferenciaInternacional;
-use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
-use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
-use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\Faturacao\Models\Cliente;
 
 /**
