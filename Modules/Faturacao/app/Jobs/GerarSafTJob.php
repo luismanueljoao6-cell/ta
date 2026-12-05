@@ -189,7 +189,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
         Log::error('Falha ao gerar SAF-T (AO)', [
             'empresa_id' => $this->empresa->id,
             'periodo' => "{$this->dataInicio} a {$this->dataFim}",
-            'erro' => $e->getMessage(),
+            'erro_tipo' => $e::class,
         ]);
     }
 }
