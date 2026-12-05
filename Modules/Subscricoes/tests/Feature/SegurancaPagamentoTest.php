@@ -96,8 +96,7 @@ class SegurancaPagamentoTest extends TestCase
 
         Log::shouldReceive('error')
             ->once()
-            ->withArgs(fn (string $mensagem, array $contexto): bool =>
-                $mensagem === 'Falha ao confirmar pagamento'
+            ->withArgs(fn (string $mensagem, array $contexto): bool => $mensagem === 'Falha ao confirmar pagamento'
                 && ($contexto['pagamento_id'] ?? null) === $pagamento->id
                 && ($contexto['erro_tipo'] ?? null) === DomainException::class
                 && ! array_key_exists('erro', $contexto)
