@@ -5,7 +5,6 @@ namespace Modules\EstudioMusica\Notifications\Outbox;
 use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
 use Modules\Core\Models\NotificationOutbox;
-use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
 use Modules\Core\Notifications\Contracts\NotificationChannel;
 use Modules\Core\Notifications\DTO\NotificationSendResult;
 use Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException;
