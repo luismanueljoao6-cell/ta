@@ -37,15 +37,12 @@ class ProvisionarServicosCommand extends Command
             } catch (Throwable $e) {
                 $falhas++;
 
-                // O registry embrulha a falha do módulo; a causa real vem em getPrevious().
-                $causa = $e->getPrevious()?->getMessage();
-
-                $this->error("✘ {$empresa->nome_comercial} (#{$empresa->id}): {$e->getMessage()}".($causa ? " — causa: {$causa}" : ''));
+                $this->error("✘ {$empresa->nome_comercial} (#{$empresa->id}): falha técnica ao provisionar serviços.");
 
                 Log::error('Falha ao provisionar os serviços da empresa', [
                     'empresa_id' => $empresa->id,
-                    'erro' => $e->getMessage(),
-                    'causa' => $causa,
+                    'erro_tipo' => $e::class,
+                    'causa_tipo' => $e->getPrevious() !== null ? $e->getPrevious()::class : null,
                 ]);
             }
         }
