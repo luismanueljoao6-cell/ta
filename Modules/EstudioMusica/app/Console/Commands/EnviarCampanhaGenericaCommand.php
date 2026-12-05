@@ -31,13 +31,13 @@ class EnviarCampanhaGenericaCommand extends Command
 
         $tenantManager->set($empresa->id);
 
-        $enviados = $campanhas->enviarCampanhaGenerica(
+        $enfileirados = $campanhas->enviarCampanhaGenerica(
             $this->argument('identificador'),
             $this->argument('assunto'),
             $this->argument('mensagem'),
         );
 
-        $this->info("Campanha enviada a {$enviados} cliente(s) de \"{$empresa->nome_comercial}\".");
+        $this->info("Campanha colocada na fila para {$enfileirados} cliente(s) de \"{$empresa->nome_comercial}\".");
 
         return self::SUCCESS;
     }
