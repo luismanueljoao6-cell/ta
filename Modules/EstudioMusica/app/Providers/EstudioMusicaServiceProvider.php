@@ -7,6 +7,9 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Event;
+use Modules\Core\Events\NotificationStateChanged;
+use Modules\EstudioMusica\Listeners\SincronizarEstadoCampanhaMarketingOutbox;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\Notifications\NotificationChannelRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
@@ -78,6 +81,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
         $this->registarLimitadores();
         $this->registarProvisionador();
         $this->registarCanaisOutbox();
+        Event::listen(NotificationStateChanged::class, SincronizarEstadoCampanhaMarketingOutbox::class);
         Event::listen(NotificationStateChanged::class, SincronizarEstadoCampanhaMarketingOutbox::class);
 
         $this->publishes([
