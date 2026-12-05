@@ -150,7 +150,7 @@ class VerificarSubscricoesExpiradasJob implements ShouldQueue
                         $this->falhas++;
                         Log::error('Falha ao terminar o trial de uma empresa', [
                             'empresa_id' => $empresa->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }
