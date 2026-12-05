@@ -33,10 +33,9 @@ use Modules\Faturacao\Models\Cliente;
  * Administrador um envio em massa, disparado manualmente quando quiserem
  * lançar uma dessas campanhas, com a mesma proteção de idempotência.
  *
- * CampanhaEnviada é sempre a última escrita de cada envio, nunca a
- * primeira — se o envio da notificação falhar a meio, é preferível
- * tentar de novo amanhã do que marcar como "enviada" uma campanha que
- * não saiu.
+ * CampanhaEnviada reserva a chave idempotente no momento do dispatch.
+ * A aceitação de cada destino é registada separadamente em
+ * CampanhaEnviadaCanal, através dos estados da Outbox do Core.
  */
 class CampanhaMarketingService
 {
