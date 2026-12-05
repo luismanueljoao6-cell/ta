@@ -64,7 +64,7 @@ class ReconciliacaoCampanhasTest extends TestCase
 
             $this->assertSame(CampanhaEnvio::ESTADO_FALHOU, $envio->fresh()->estado, $status);
             $this->assertSame('concluida_com_falhas', $campanha->fresh()->estado, $status);
-            $this->assertNotNull($envio->fresh()->erro);
+            $this->assertSame('A notificação terminou sem sucesso na Outbox.', $envio->fresh()->erro);
         }
     }
 
