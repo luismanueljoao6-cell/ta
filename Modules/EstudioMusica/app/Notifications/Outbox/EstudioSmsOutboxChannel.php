@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\\EstudioMusica\\Notifications\\Outbox;
+namespace Modules\EstudioMusica\Notifications\Outbox;
 
 use InvalidArgumentException;
-use Modules\\Core\\Models\\NotificationOutbox;
-use Modules\\Core\\Notifications\\Contracts\\NotificationChannel;
-use Modules\\Core\\Notifications\\DTO\\NotificationSendResult;
-use Modules\\EstudioMusica\\Notifications\\Channels\\Contracts\\CanalSmsInterface;
-use Modules\\EstudioMusica\\Support\\TransferenciaInternacional;
+use Modules\Core\Models\NotificationOutbox;
+use Modules\Core\Notifications\Contracts\NotificationChannel;
+use Modules\Core\Notifications\DTO\NotificationSendResult;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
+use Modules\EstudioMusica\Support\TransferenciaInternacional;
 
 final class EstudioSmsOutboxChannel implements NotificationChannel
 {
