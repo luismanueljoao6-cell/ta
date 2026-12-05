@@ -5,7 +5,6 @@ namespace Modules\Atelier\Services\Notificacoes;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Modules\Atelier\Exceptions\NotificacaoException;
 use Modules\Atelier\Services\Notificacoes\Contracts\CanalNotificacaoInterface;
 use Modules\Atelier\Support\FalhaDeLigacao;
@@ -60,11 +59,13 @@ class SmsCanal implements CanalNotificacaoInterface
         }
 
         if ($resposta->failed()) {
-            $corpo = Str::limit($resposta->body(), 300);
+            Log::error('Falha ao enviar SMS', [
+                'destino' => NumeroTelefone::mascarar($destino),
+                'status' => $resposta->status(),
+                'resposta' => 'omitida_por_seguranca',
+            ]);
 
-            Log::error('Falha ao enviar SMS', ['destino' => NumeroTelefone::mascarar($destino), 'resposta' => $corpo]);
-
-            throw NotificacaoException::falhaNoEnvio('sms', $corpo);
+            throw NotificacaoException::falhaNoEnvio('sms', 'Fornecedor recusou o pedido (HTTP '.$resposta->status().').');
         }
     }
 }
