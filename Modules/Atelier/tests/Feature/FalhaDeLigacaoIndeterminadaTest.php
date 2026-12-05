@@ -102,6 +102,9 @@ class FalhaDeLigacaoIndeterminadaTest extends TestCase
     public function test_canais_sem_credenciais_ficam_bloqueados_sem_retry_automatico(): void
     {
         config([
+            // Isola o teste da porta legal de transferência internacional:
+            // aqui validamos apenas a classificação das credenciais do fornecedor.
+            'atelier.exigir_autorizacao_apd' => false,
             'atelier.sms.base_url' => null,
             'atelier.sms.api_key' => null,
             'atelier.whatsapp.base_url' => null,
