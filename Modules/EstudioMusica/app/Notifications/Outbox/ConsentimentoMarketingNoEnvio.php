@@ -1,11 +1,11 @@
 <?php
 
-namespace Modules\\EstudioMusica\\Notifications\\Outbox;
+namespace Modules\EstudioMusica\Notifications\Outbox;
 
-use Modules\\Core\\Models\\NotificationOutbox;
-use Modules\\Core\\Notifications\\DTO\\NotificationSendResult;
-use Modules\\Core\\Services\\TenantManager;
-use Modules\\Faturacao\\Models\\Cliente;
+use Modules\Core\Models\NotificationOutbox;
+use Modules\Core\Notifications\DTO\NotificationSendResult;
+use Modules\Core\Services\TenantManager;
+use Modules\Faturacao\Models\Cliente;
 
 /**
  * Revalida o consentimento promocional no worker, imediatamente antes do envio.
