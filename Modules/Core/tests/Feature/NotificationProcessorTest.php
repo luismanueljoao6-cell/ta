@@ -525,7 +525,7 @@ class NotificationProcessorTest extends TestCase
         $segredo = 'resposta-com-dados-pessoais-NAO-PERSISTIR';
 
         $this->canal->aoEnviar = function () use ($segredo): NotificationSendResult {
-            throw new \\Modules\\Core\\Notifications\\Exceptions\\ResultadoIndeterminadoException($segredo);
+            throw new \Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException($segredo);
         };
 
         $this->processar($notificacao);
