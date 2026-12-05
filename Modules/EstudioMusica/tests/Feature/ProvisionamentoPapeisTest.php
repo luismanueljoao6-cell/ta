@@ -6,7 +6,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Modules\Core\Models\User;
 use Modules\Core\Services\RegistoEmpresaService;
-use Modules\EstudioMusica\Support\PapeisEstudio;
 use Spatie\Permission\Models\Permission;
 use Modules\EstudioMusica\Support\PapeisEstudio;
 use Spatie\Permission\Models\Role;
