@@ -47,15 +47,15 @@ class CampanhaMarketingService
      */
     public function enviarAniversarios(TenantManager $tenantManager): int
     {
-        $enviados = 0;
+        $enfileirados = 0;
         $hoje = now();
 
-        $tenantManager->semTenant(function () use ($hoje, &$enviados): void {
+        $tenantManager->semTenant(function () use ($hoje, &$enfileirados): void {
             Cliente::query()
                 ->whereIn('empresa_id', EmpresasDoEstudio::ativas())
                 ->whereNotNull('data_nascimento')
                 ->where('aceita_marketing', true)
-                ->chunkById(100, function ($clientes) use ($hoje, &$enviados): void {
+                ->chunkById(100, function ($clientes) use ($hoje, &$enfileirados): void {
                     foreach ($clientes as $cliente) {
                         if (! Aniversario::hoje($cliente->data_nascimento, $hoje)) {
                             continue;
@@ -79,12 +79,12 @@ class CampanhaMarketingService
                             continue;
                         }
 
-                        $enviados++;
+                        $enfileirados++;
                     }
                 });
         });
 
-        return $enviados;
+        return $enfileirados;
     }
 
     /**
@@ -93,20 +93,20 @@ class CampanhaMarketingService
      */
     public function enviarFollowUpsPosLancamento(TenantManager $tenantManager): int
     {
-        $enviados = 0;
+        $enfileirados = 0;
         // Janela de recuperação: se o agendador falhar no dia exato, o follow-up
         // sai no dia seguinte (a idempotência vem de CampanhaEnviada).
         $dataAlvo = now()->subDays(30)->toDateString();
         $dataLimite = now()->subDays(60)->toDateString();
 
-        $tenantManager->semTenant(function () use ($dataAlvo, $dataLimite, &$enviados): void {
+        $tenantManager->semTenant(function () use ($dataAlvo, $dataLimite, &$enfileirados): void {
             ProjetoMusical::query()
                 ->whereIn('empresa_id', EmpresasDoEstudio::ativas())
                 ->where('estado', 'concluido')
                 ->whereDate('concluido_em', '<=', $dataAlvo)
                 ->whereDate('concluido_em', '>=', $dataLimite)
                 ->with('cliente')
-                ->chunkById(100, function ($projetos) use (&$enviados): void {
+                ->chunkById(100, function ($projetos) use (&$enfileirados): void {
                     foreach ($projetos as $projeto) {
                         if ($projeto->cliente === null || $projeto->cliente->trashed()) {
                             continue;
@@ -129,12 +129,12 @@ class CampanhaMarketingService
                             continue;
                         }
 
-                        $enviados++;
+                        $enfileirados++;
                     }
                 });
         });
 
-        return $enviados;
+        return $enfileirados;
     }
 
     /**
@@ -143,7 +143,7 @@ class CampanhaMarketingService
      */
     public function enviarCampanhaGenerica(string $identificadorCampanha, string $assunto, string $mensagem): int
     {
-        $enviados = 0;
+        $enfileirados = 0;
 
         // O ano faz parte da referência: a mesma campanha (ex.: "natal") volta
         // a poder ser enviada no ano seguinte, mas nunca duas vezes no mesmo ano.
@@ -152,18 +152,18 @@ class CampanhaMarketingService
         // Só clientes que consentiram mensagens promocionais (Lei n.º 22/11 / 23/11).
         Cliente::query()
             ->where('aceita_marketing', true)
-            ->chunkById(100, function ($clientes) use ($referencia, $assunto, $mensagem, &$enviados): void {
+            ->chunkById(100, function ($clientes) use ($referencia, $assunto, $mensagem, &$enfileirados): void {
                 foreach ($clientes as $cliente) {
                     if ($this->jaEnviadaEsteAno($cliente, 'data_comemorativa', $referencia)
                         || ! $this->registarEEnfileirar($cliente, 'data_comemorativa', $referencia, $assunto, $mensagem.$this->rodapeSaida($cliente))) {
                         continue;
                     }
 
-                    $enviados++;
+                    $enfileirados++;
                 }
             });
 
-        return $enviados;
+        return $enfileirados;
     }
 
     /**
