@@ -244,8 +244,8 @@ class SubscricaoService
                         Log::critical('Referência localmente invalidada, mas o cancelamento remoto falhou', [
                             'subscricao_id' => $pagamento->subscricao_id,
                             'pagamento_id' => $pagamento->id,
-                            'referencia_externa' => $pagamento->referencia_externa,
-                            'erro' => $e->getMessage(),
+                            'referencia_externa_presente' => (bool) $pagamento->referencia_externa,
+                            'erro_tipo' => get_class($e),
                         ]);
                     }
 
@@ -274,7 +274,7 @@ class SubscricaoService
                         } catch (Throwable $e) {
                             Log::warning('Referência de renovação gerada, mas o aviso falhou', [
                                 'utilizador_id' => $utilizador->id,
-                                'erro' => $e->getMessage(),
+                                'erro_tipo' => get_class($e),
                             ]);
                         }
                     });
@@ -339,8 +339,8 @@ class SubscricaoService
                 Log::critical('Pagamento expirado localmente, mas a referência externa não foi cancelada', [
                     'subscricao_id' => $atualizada->id,
                     'pagamento_id' => $pendente->id,
-                    'referencia_externa' => $pendente->referencia_externa,
-                    'erro' => $e->getMessage(),
+                    'referencia_externa_presente' => (bool) $pendente->referencia_externa,
+                    'erro_tipo' => get_class($e),
                 ]);
             }
         }
@@ -520,7 +520,7 @@ class SubscricaoService
                 Log::critical('Referência criada no gateway mas não gravada localmente', [
                     'pagamento_id' => $pagamento->id,
                     'referencia_externa_presente' => true,
-                    'erro' => $e->getMessage(),
+                    'erro_tipo' => get_class($e),
                 ]);
             }
 
