@@ -89,11 +89,11 @@ final class IdentificadorHistoricoSafT
     private static function normalizarUnicode(mixed $valor): mixed
     {
         if (is_string($valor)) {
-            if (! class_exists(\\Normalizer::class)) {
-                throw new \\RuntimeException('A extensão intl é obrigatória para gerar identificadores SAF-T canónicos.');
+            if (! class_exists(\Normalizer::class)) {
+                throw new \RuntimeException('A extensão intl é obrigatória para gerar identificadores SAF-T canónicos.');
             }
 
-            $normalizado = \\Normalizer::normalize($valor, \\Normalizer::FORM_C);
+            $normalizado = \Normalizer::normalize($valor, \Normalizer::FORM_C);
 
             if ($normalizado === false) {
                 throw new InvalidArgumentException('Não foi possível normalizar um campo do identificador SAF-T.');
