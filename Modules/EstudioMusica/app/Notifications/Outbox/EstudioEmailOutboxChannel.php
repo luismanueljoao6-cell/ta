@@ -1,14 +1,14 @@
 <?php
 
-namespace Modules\\EstudioMusica\\Notifications\\Outbox;
+namespace Modules\EstudioMusica\Notifications\Outbox;
 
-use Illuminate\\Support\\Facades\\Mail;
+use Illuminate\Support\Facades\Mail;
 use InvalidArgumentException;
-use Modules\\Core\\Models\\NotificationOutbox;
-use Modules\\Core\\Notifications\\Contracts\\NotificationChannel;
-use Modules\\Core\\Notifications\\DTO\\NotificationSendResult;
-use Modules\\Core\\Notifications\\Exceptions\\ResultadoIndeterminadoException;
-use Symfony\\Component\\Mailer\\Exception\\TransportExceptionInterface;
+use Modules\Core\Models\NotificationOutbox;
+use Modules\Core\Notifications\Contracts\NotificationChannel;
+use Modules\Core\Notifications\DTO\NotificationSendResult;
+use Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 use Throwable;
 
 /**
@@ -64,7 +64,7 @@ final class EstudioEmailOutboxChannel implements NotificationChannel
         $mensagem = mb_substr($e->getMessage(), 0, 500);
         $codigo = (int) $e->getCode();
 
-        if ($codigo === 0 && preg_match('/but got code "(\\d{3})"/', $mensagem, $m) === 1) {
+        if ($codigo === 0 && preg_match('/but got code "(\d{3})"/', $mensagem, $m) === 1) {
             $codigo = (int) $m[1];
         }
 
