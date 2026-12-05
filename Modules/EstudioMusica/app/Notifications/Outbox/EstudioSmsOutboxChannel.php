@@ -20,6 +20,10 @@ final class EstudioSmsOutboxChannel implements NotificationChannel
 
     public function send(NotificationOutbox $notification): NotificationSendResult
     {
+        if (($recusa = app(ConsentimentoMarketingNoEnvio::class)->recusaSe($notification)) !== null) {
+            return $recusa;
+        }
+
         if (! TransferenciaInternacional::permitida($this->canal)) {
             return NotificationSendResult::rejected(
                 $this->canal->identificador(),

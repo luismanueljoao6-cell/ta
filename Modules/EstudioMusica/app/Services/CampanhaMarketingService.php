@@ -2,14 +2,21 @@
 
 namespace Modules\EstudioMusica\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Modules\Core\Notifications\NotificationDispatcher;
 use Modules\Core\Services\TenantManager;
 use Modules\EstudioMusica\Models\CampanhaEnviada;
+use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\EstudioMusica\Models\CupomDesconto;
 use Modules\EstudioMusica\Models\ProjetoMusical;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
 use Modules\EstudioMusica\Support\Aniversario;
 use Modules\EstudioMusica\Support\EmpresasDoEstudio;
+use Modules\EstudioMusica\Support\NumeroTelefone;
+use Modules\EstudioMusica\Support\TransferenciaInternacional;
 use Modules\Faturacao\Models\Cliente;
 
 /**
@@ -26,10 +33,9 @@ use Modules\Faturacao\Models\Cliente;
  * Administrador um envio em massa, disparado manualmente quando quiserem
  * lançar uma dessas campanhas, com a mesma proteção de idempotência.
  *
- * CampanhaEnviada é sempre a última escrita de cada envio, nunca a
- * primeira — se o envio da notificação falhar a meio, é preferível
- * tentar de novo amanhã do que marcar como "enviada" uma campanha que
- * não saiu.
+ * CampanhaEnviada reserva a chave idempotente no momento do dispatch.
+ * A aceitação de cada destino é registada separadamente em
+ * CampanhaEnviadaCanal, através dos estados da Outbox do Core.
  */
 class CampanhaMarketingService
 {
@@ -41,15 +47,15 @@ class CampanhaMarketingService
      */
     public function enviarAniversarios(TenantManager $tenantManager): int
     {
-        $enviados = 0;
+        $enfileirados = 0;
         $hoje = now();
 
-        $tenantManager->semTenant(function () use ($hoje, &$enviados): void {
+        $tenantManager->semTenant(function () use ($hoje, &$enfileirados): void {
             Cliente::query()
                 ->whereIn('empresa_id', EmpresasDoEstudio::ativas())
                 ->whereNotNull('data_nascimento')
                 ->where('aceita_marketing', true)
-                ->chunkById(100, function ($clientes) use ($hoje, &$enviados): void {
+                ->chunkById(100, function ($clientes) use ($hoje, &$enfileirados): void {
                     foreach ($clientes as $cliente) {
                         if (! Aniversario::hoje($cliente->data_nascimento, $hoje)) {
                             continue;
@@ -66,21 +72,19 @@ class CampanhaMarketingService
                         $cupom = $this->cupomAniversarioDoAno($cliente) ?? $this->gerarCupomAniversario($cliente);
                         $nome = $cliente->nome_artistico ?: $cliente->nome;
 
-                        if (! $this->notificacao->enviar(
-                            $cliente,
+                        if (! $this->registarEEnfileirar($cliente, 'aniversario', (string) $hoje->year,
                             'Parabéns!',
                             "Parabéns pelo teu dia, {$nome}! Ganhaste {$this->percentagemLegivel($cupom->percentual_desconto)}% de desconto em horas de estúdio, válido até {$cupom->valido_ate->format('d/m/Y')} — aplicado automaticamente na tua próxima sessão (cupão {$cupom->codigo}).".$this->rodapeSaida($cliente)
                         )) {
                             continue;
                         }
 
-                        $this->registarEnvio($cliente, 'aniversario', (string) $hoje->year);
-                        $enviados++;
+                        $enfileirados++;
                     }
                 });
         });
 
-        return $enviados;
+        return $enfileirados;
     }
 
     /**
@@ -89,20 +93,20 @@ class CampanhaMarketingService
      */
     public function enviarFollowUpsPosLancamento(TenantManager $tenantManager): int
     {
-        $enviados = 0;
+        $enfileirados = 0;
         // Janela de recuperação: se o agendador falhar no dia exato, o follow-up
         // sai no dia seguinte (a idempotência vem de CampanhaEnviada).
         $dataAlvo = now()->subDays(30)->toDateString();
         $dataLimite = now()->subDays(60)->toDateString();
 
-        $tenantManager->semTenant(function () use ($dataAlvo, $dataLimite, &$enviados): void {
+        $tenantManager->semTenant(function () use ($dataAlvo, $dataLimite, &$enfileirados): void {
             ProjetoMusical::query()
                 ->whereIn('empresa_id', EmpresasDoEstudio::ativas())
                 ->where('estado', 'concluido')
                 ->whereDate('concluido_em', '<=', $dataAlvo)
                 ->whereDate('concluido_em', '>=', $dataLimite)
                 ->with('cliente')
-                ->chunkById(100, function ($projetos) use (&$enviados): void {
+                ->chunkById(100, function ($projetos) use (&$enfileirados): void {
                     foreach ($projetos as $projeto) {
                         if ($projeto->cliente === null || $projeto->cliente->trashed()) {
                             continue;
@@ -118,21 +122,19 @@ class CampanhaMarketingService
                             continue;
                         }
 
-                        if (! $this->notificacao->enviar(
-                            $projeto->cliente,
+                        if (! $this->registarEEnfileirar($projeto->cliente, 'follow_up_lancamento', (string) $projeto->id,
                             'Como foi o lançamento?',
                             "Como foi o lançamento de \"{$projeto->nome}\"? Que tal gravar o próximo?".$this->rodapeSaida($projeto->cliente)
                         )) {
                             continue;
                         }
 
-                        $this->registarEnvio($projeto->cliente, 'follow_up_lancamento', (string) $projeto->id);
-                        $enviados++;
+                        $enfileirados++;
                     }
                 });
         });
 
-        return $enviados;
+        return $enfileirados;
     }
 
     /**
@@ -141,7 +143,7 @@ class CampanhaMarketingService
      */
     public function enviarCampanhaGenerica(string $identificadorCampanha, string $assunto, string $mensagem): int
     {
-        $enviados = 0;
+        $enfileirados = 0;
 
         // O ano faz parte da referência: a mesma campanha (ex.: "natal") volta
         // a poder ser enviada no ano seguinte, mas nunca duas vezes no mesmo ano.
@@ -150,19 +152,18 @@ class CampanhaMarketingService
         // Só clientes que consentiram mensagens promocionais (Lei n.º 22/11 / 23/11).
         Cliente::query()
             ->where('aceita_marketing', true)
-            ->chunkById(100, function ($clientes) use ($referencia, $assunto, $mensagem, &$enviados): void {
+            ->chunkById(100, function ($clientes) use ($referencia, $assunto, $mensagem, &$enfileirados): void {
                 foreach ($clientes as $cliente) {
                     if ($this->jaEnviadaEsteAno($cliente, 'data_comemorativa', $referencia)
-                        || ! $this->notificacao->enviar($cliente, $assunto, $mensagem.$this->rodapeSaida($cliente))) {
+                        || ! $this->registarEEnfileirar($cliente, 'data_comemorativa', $referencia, $assunto, $mensagem.$this->rodapeSaida($cliente))) {
                         continue;
                     }
 
-                    $this->registarEnvio($cliente, 'data_comemorativa', $referencia);
-                    $enviados++;
+                    $enfileirados++;
                 }
             });
 
-        return $enviados;
+        return $enfileirados;
     }
 
     /**
@@ -221,14 +222,82 @@ class CampanhaMarketingService
             ->exists();
     }
 
-    protected function registarEnvio(Cliente $cliente, string $tipo, string $referencia): void
+    /**
+     * Cria o marcador idempotente e uma entrega independente por canal.
+     * "enviada_em" mantém compatibilidade histórica e representa o início do
+     * processamento; a aceitação real fica em campanhas_enviadas_canais.
+     */
+    protected function registarEEnfileirar(Cliente $cliente, string $tipo, string $referencia, string $assunto, string $mensagem): bool
     {
-        CampanhaEnviada::create([
-            'empresa_id' => $cliente->empresa_id,
-            'cliente_id' => $cliente->id,
-            'tipo' => $tipo,
-            'referencia' => $referencia,
-            'enviada_em' => now(),
-        ]);
+        $email = filter_var(trim((string) $cliente->email), FILTER_VALIDATE_EMAIL) ? trim((string) $cliente->email) : null;
+        $telefone = NumeroTelefone::internacional($cliente->telefone);
+        if ($telefone !== null
+            && ! TransferenciaInternacional::permitida(app(CanalWhatsAppInterface::class))
+            && ! TransferenciaInternacional::permitida(app(CanalSmsInterface::class))) {
+            $telefone = null;
+        }
+
+        if ($email === null && $telefone === null) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($cliente, $tipo, $referencia, $assunto, $mensagem, $email, $telefone): bool {
+            $campanha = CampanhaEnviada::query()->firstOrCreate(
+                [
+                    'empresa_id' => $cliente->empresa_id,
+                    'cliente_id' => $cliente->id,
+                    'tipo' => $tipo,
+                    'referencia' => $referencia,
+                ],
+                [
+                    'enviada_em' => now(),
+                    'estado' => 'pendente',
+                ],
+            );
+
+            if (! $campanha->wasRecentlyCreated && $campanha->canais()->exists()) {
+                return false;
+            }
+
+            $dispatcher = app(NotificationDispatcher::class);
+            $destinos = array_filter([
+                'estudio.email' => $email,
+                'estudio.telefone' => $telefone,
+            ]);
+
+            foreach ($destinos as $canal => $destinatario) {
+                $registo = CampanhaEnviadaCanal::query()->firstOrCreate(
+                    ['campanha_enviada_id' => $campanha->id, 'canal' => $canal],
+                    ['estado' => CampanhaEnviadaCanal::ESTADO_PENDENTE],
+                );
+
+                if ($registo->notification_outbox_id !== null) {
+                    continue;
+                }
+
+                $payload = [
+                    'subject' => $assunto,
+                    'message' => $mensagem,
+                    'finalidade' => 'marketing',
+                    'cliente_id' => (int) $cliente->id,
+                ];
+
+                if ($canal === 'estudio.telefone') {
+                    unset($payload['subject']);
+                }
+
+                $outbox = $dispatcher->dispatch(
+                    channel: $canal,
+                    recipient: $destinatario,
+                    payload: $payload,
+                    idempotencyKey: 'estudio-marketing-'.$campanha->id.'-'.($canal === 'estudio.email' ? 'email' : 'telefone'),
+                    empresaId: (int) $cliente->empresa_id,
+                );
+
+                $registo->update(['notification_outbox_id' => $outbox->id]);
+            }
+
+            return true;
+        }, 3);
     }
 }

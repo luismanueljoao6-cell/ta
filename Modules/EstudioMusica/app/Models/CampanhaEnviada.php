@@ -4,6 +4,7 @@ namespace Modules\EstudioMusica\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Core\Traits\BelongsToTenant;
 use Modules\Faturacao\Models\Cliente;
 
@@ -24,13 +25,21 @@ class CampanhaEnviada extends Model
         'tipo',
         'referencia',
         'enviada_em',
+        'estado',
+        'concluida_em',
     ];
 
     protected function casts(): array
     {
         return [
             'enviada_em' => 'datetime',
+            'concluida_em' => 'datetime',
         ];
+    }
+
+    public function canais(): HasMany
+    {
+        return $this->hasMany(CampanhaEnviadaCanal::class, 'campanha_enviada_id');
     }
 
     public function cliente(): BelongsTo

@@ -60,12 +60,18 @@ class CanaisTimeoutIndeterminadoTest extends TestCase
         }
     }
 
-    public function test_resposta_http_de_erro_continua_a_devolver_false(): void
+    public function test_resposta_5xx_do_whatsapp_e_indeterminada_e_sms_mantem_rejeicao(): void
     {
         Http::fake(['*' => Http::response('erro interno', 500)]);
 
-        $this->assertFalse((new WhatsAppCloudApiChannel)->enviar('923000000', 'Olá'));
-        $this->assertFalse((new TwilioSmsChannel)->enviar('923000000', 'Olá'));
+        foreach ([new WhatsAppCloudApiChannel, new TwilioSmsChannel] as $canal) {
+            try {
+                $canal->enviar('923000000', 'Olá');
+                $this->fail('Um erro 5xx não pode ser tratado como rejeição explícita.');
+            } catch (ResultadoIndeterminadoException $e) {
+                $this->assertStringContainsString('erro de servidor', $e->getMessage());
+            }
+        }
     }
 
     public function test_o_adaptador_outbox_deixa_passar_o_resultado_indeterminado(): void

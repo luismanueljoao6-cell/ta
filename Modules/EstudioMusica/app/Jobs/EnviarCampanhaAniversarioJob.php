@@ -24,8 +24,8 @@ class EnviarCampanhaAniversarioJob implements ShouldQueue
 
     public function handle(TenantManager $tenantManager, CampanhaMarketingService $campanhas): void
     {
-        $enviados = $campanhas->enviarAniversarios($tenantManager);
+        $enfileirados = $campanhas->enviarAniversarios($tenantManager);
 
-        Log::info('EstudioMusica: campanha de aniversário processada', ['enviados' => $enviados]);
+        Log::info('EstudioMusica: campanha de aniversário processada', ['enfileirados' => $enfileirados]);
     }
 }

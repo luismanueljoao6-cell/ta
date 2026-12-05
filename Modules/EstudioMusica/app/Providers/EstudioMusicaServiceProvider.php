@@ -6,18 +6,22 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Modules\Core\Events\NotificationStateChanged;
 use Modules\Core\Notifications\NotificationChannelRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\EstudioMusica\Console\Commands\EnviarCampanhaGenericaCommand;
 use Modules\EstudioMusica\Console\Commands\ExportarDadosArtistaCommand;
 use Modules\EstudioMusica\Console\Commands\LimparDadosArtistaCommand;
+use Modules\EstudioMusica\Console\Commands\ReconciliarCampanhasMarketingCommand;
 use Modules\EstudioMusica\Http\Middleware\VerificarTokenPortalCliente;
 use Modules\EstudioMusica\Jobs\EnviarCampanhaAniversarioJob;
 use Modules\EstudioMusica\Jobs\EnviarFollowUpPosLancamentoJob;
 use Modules\EstudioMusica\Jobs\EnviarLembretesSessaoJob;
 use Modules\EstudioMusica\Jobs\PurgarSolicitacoesAntigasJob;
+use Modules\EstudioMusica\Listeners\SincronizarEstadoCampanhaMarketingOutbox;
 use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
 use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
 use Modules\EstudioMusica\Notifications\Channels\LogChannel;
@@ -78,6 +82,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
         $this->registarLimitadores();
         $this->registarProvisionador();
         $this->registarCanaisOutbox();
+        Event::listen(NotificationStateChanged::class, SincronizarEstadoCampanhaMarketingOutbox::class);
 
         $this->publishes([
             __DIR__.'/../../config/config.php' => config_path('estudiomusica.php'),
@@ -88,6 +93,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
                 EnviarCampanhaGenericaCommand::class,
                 ExportarDadosArtistaCommand::class,
                 LimparDadosArtistaCommand::class,
+                ReconciliarCampanhasMarketingCommand::class,
             ]);
         }
 
@@ -120,6 +126,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
         $registry = $this->app->make(NotificationChannelRegistry::class);
         $registry->registerLazy('estudio.whatsapp', fn () => $this->app->make(EstudioWhatsAppOutboxChannel::class));
         $registry->registerLazy('estudio.sms', fn () => $this->app->make(EstudioSmsOutboxChannel::class));
+        $registry->registerLazy('estudio.telefone', fn () => $this->app->make(EstudioTelefoneOutboxChannel::class));
         $registry->registerLazy('estudio.email', fn () => $this->app->make(EstudioEmailOutboxChannel::class));
     }
 
@@ -175,6 +182,13 @@ class EstudioMusicaServiceProvider extends ServiceProvider
             $schedule->job(new PurgarSolicitacoesAntigasJob)
                 ->weeklyOn(0, '03:00')
                 ->name('estudiomusica:purgar-solicitacoes')
+                ->onOneServer()
+                ->withoutOverlapping();
+
+            // Recupera alterações de estado da Outbox cujo evento não tenha sido processado.
+            $schedule->command('estudiomusica:campanhas-reconciliar')
+                ->everyTenMinutes()
+                ->name('estudiomusica:campanhas-reconciliar')
                 ->onOneServer()
                 ->withoutOverlapping();
         });
