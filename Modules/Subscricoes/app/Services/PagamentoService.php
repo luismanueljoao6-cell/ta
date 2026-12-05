@@ -191,7 +191,7 @@ class PagamentoService
         } catch (Throwable $e) {
             Log::error('Falha ao confirmar pagamento', [
                 'pagamento_id' => $pagamento->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
 
             throw $e;
@@ -280,7 +280,7 @@ class PagamentoService
             } catch (Throwable $e) {
                 Log::warning('Pagamento confirmado, mas a notificação falhou', [
                     'utilizador_id' => $utilizador->id,
-                    'erro' => $e->getMessage(),
+                    'erro_tipo' => get_class($e),
                 ]);
             }
         }
