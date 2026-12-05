@@ -201,7 +201,7 @@ class ReconciliarPagamentosCommand extends Command
             ->each(function (WebhookEvento $e) use (&$linhas) {
                 $linhas[] = [
                     "evento {$e->estado}",
-                    "#{$e->id} ref={$e->referencia_externa} valor={$e->valor} — {$e->motivo_falha}",
+                    "Evento #{$e->id} requer revisão manual; consultar o registo protegido.",
                 ];
             });
 
@@ -229,7 +229,7 @@ class ReconciliarPagamentosCommand extends Command
             ->limit(200)
             ->get()
             ->each(function (Pagamento $p) use (&$linhas) {
-                $linhas[] = ['referência não cancelada', "pagamento #{$p->id} ref={$p->referencia_externa} — {$p->cancelamento_remoto_erro}"];
+                $linhas[] = ['referência não cancelada', "Pagamento #{$p->id} requer reconciliação manual do cancelamento remoto."];
             });
 
         return $linhas;
