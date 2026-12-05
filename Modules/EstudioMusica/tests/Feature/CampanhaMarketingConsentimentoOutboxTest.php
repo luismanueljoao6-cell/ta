@@ -13,8 +13,8 @@ use Modules\EstudioMusica\Models\CampanhaEnviada;
 use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
 use Modules\EstudioMusica\Notifications\Outbox\EstudioEmailOutboxChannel;
-use Modules\EstudioMusica\Services\CampanhaMarketingService;
 use Modules\EstudioMusica\Services\CampanhaMarketingReconciliador;
+use Modules\EstudioMusica\Services\CampanhaMarketingService;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\Faturacao\Models\Cliente;
 use Tests\TestCase;
@@ -231,7 +231,6 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $this->assertSame('aceite', $campanha->fresh()->estado);
         $this->assertNotNull($campanha->fresh()->concluida_em);
     }
-
 
     public function test_reconciliacao_atualiza_campanha_apos_resolucao_manual_de_resultado_incerto(): void
     {
