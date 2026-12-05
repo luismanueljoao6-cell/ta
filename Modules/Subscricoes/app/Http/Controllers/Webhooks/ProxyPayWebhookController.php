@@ -68,7 +68,7 @@ class ProxyPayWebhookController extends Controller
             Log::critical('Webhook autenticado mas não interpretável — guardado para revisão manual', [
                 'gateway' => $gateway,
                 'evento_id' => $evento->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
 
             return response()->json(['recebido' => true]);
@@ -91,7 +91,6 @@ class ProxyPayWebhookController extends Controller
             Log::critical('Webhook guardado, mas o processamento falhou/não foi despachado — a reconciliação reprocessa', [
                 'gateway' => $gateway,
                 'evento_id' => $evento->id,
-                'referencia_externa' => $notificacao['referencia_externa'],
                 'erro' => $e->getMessage(),
             ]);
         }
