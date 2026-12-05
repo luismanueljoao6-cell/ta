@@ -84,7 +84,7 @@ class EnviarMensagemClienteJob implements ShouldBeEncrypted, ShouldQueue
                 $entregue = true;
             } catch (Throwable $e) {
                 Log::error('EstudioMusica: falha ao enviar e-mail de notificação', [
-                    'erro' => $e->getMessage(),
+                    'erro_tipo' => $e::class,
                 ]);
             }
         }
