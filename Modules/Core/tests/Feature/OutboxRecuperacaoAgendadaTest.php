@@ -125,7 +125,6 @@ class OutboxRecuperacaoAgendadaTest extends TestCase
     {
         $notificacao = $this->novaNotificacao('lease-sem-lock');
 
-        $this->empresa->id;
         app(TenantManager::class)->comEmpresa((int) $this->empresa->id, function () use ($notificacao): void {
             $notificacao->forceFill([
                 'status' => NotificationOutbox::STATUS_PROCESSING,
