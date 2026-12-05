@@ -7,6 +7,7 @@ use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Support\IdentificadorHistoricoSafT;
 
 /**
  * Auditoria somente de leitura dos snapshots fiscais persistidos.
@@ -96,6 +97,14 @@ class AuditarSnapshotsFiscais
             $problemas[] = 'O identificador do cliente no snapshot não corresponde ao documento.';
         }
 
+        $identificadores = is_array($snapshot['identificadores_saft'] ?? null) ? $snapshot['identificadores_saft'] : [];
+        if (($identificadores['algoritmo'] ?? null) !== IdentificadorHistoricoSafT::VERSAO) {
+            $problemas[] = 'O snapshot não contém a versão de algoritmo de identificadores SAF-T suportada.';
+        }
+        if (! preg_match('/^C[a-f0-9]{29}$/', (string) ($identificadores['customer_id'] ?? ''))) {
+            $problemas[] = 'O snapshot não contém um CustomerID histórico válido.';
+        }
+
         foreach (['nome', 'nif', 'morada'] as $campo) {
             if (! array_key_exists($campo, $adquirente)) {
                 $problemas[] = "O snapshot do adquirente não contém o campo {$campo}.";
@@ -137,6 +146,20 @@ class AuditarSnapshotsFiscais
                         $problemas[] = "A linha {$indice} não contém a estrutura de produto.";
 
                         continue;
+                    }
+
+                    $identificadorProduto = is_array($linha['produto']['identificadores_saft'] ?? null)
+                        ? $linha['produto']['identificadores_saft']
+                        : [];
+                    if (($identificadorProduto['algoritmo'] ?? null) !== IdentificadorHistoricoSafT::VERSAO) {
+                        $problemas[] = "A linha {$indice} não contém a versão de algoritmo SAF-T do produto.";
+                    }
+                    $productCode = $identificadorProduto['product_code'] ?? null;
+                    if (($linha['produto']['id'] ?? null) !== null && ! preg_match('/^P[a-f0-9]{59}$/', (string) $productCode)) {
+                        $problemas[] = "A linha {$indice} não contém um ProductCode histórico válido.";
+                    }
+                    if (($linha['produto']['id'] ?? null) === null && $productCode !== null) {
+                        $problemas[] = "A linha {$indice} sem produto não pode conter ProductCode.";
                     }
 
                     foreach (['id', 'codigo', 'descricao', 'unidade'] as $campo) {
