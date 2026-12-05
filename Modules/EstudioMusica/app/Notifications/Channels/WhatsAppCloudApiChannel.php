@@ -113,7 +113,7 @@ class WhatsAppCloudApiChannel implements CanalWhatsAppInterface
         } catch (Throwable $e) {
             Log::error('WhatsApp Cloud API: erro inesperado ao enviar mensagem', [
                 'destino' => NumeroTelefone::mascarar($destino),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             throw new ResultadoIndeterminadoException(
