@@ -207,7 +207,7 @@ class VerificarSubscricoesExpiradasJob implements ShouldQueue
                         $this->falhas++;
                         Log::error('Falha ao suspender subscrição vencida', [
                             'subscricao_id' => $subscricao->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }
@@ -239,7 +239,7 @@ class VerificarSubscricoesExpiradasJob implements ShouldQueue
                         $this->falhas++;
                         Log::error('Falha ao expirar empresa após período de tolerância', [
                             'empresa_id' => $empresa->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }
@@ -257,7 +257,7 @@ class VerificarSubscricoesExpiradasJob implements ShouldQueue
         } catch (Throwable $e) {
             $this->falhas++;
             Log::error('Não foi possível preparar o serviço de renovações (gateway mal configurado?)', [
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             return;
@@ -284,7 +284,7 @@ class VerificarSubscricoesExpiradasJob implements ShouldQueue
                         $this->falhas++;
                         Log::error('Falha ao gerar a renovação de uma subscrição', [
                             'subscricao_id' => $subscricao->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }
