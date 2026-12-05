@@ -1,16 +1,13 @@
 <?php
-
 namespace Modules\EstudioMusica\Providers;
-
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Event;
-use Modules\Core\Events\NotificationStateChanged;
-use Modules\EstudioMusica\Listeners\SincronizarEstadoCampanhaMarketingOutbox;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Modules\Core\Events\NotificationStateChanged;
 use Modules\Core\Notifications\NotificationChannelRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\EstudioMusica\Console\Commands\EnviarCampanhaGenericaCommand;
@@ -22,6 +19,7 @@ use Modules\EstudioMusica\Jobs\EnviarCampanhaAniversarioJob;
 use Modules\EstudioMusica\Jobs\EnviarFollowUpPosLancamentoJob;
 use Modules\EstudioMusica\Jobs\EnviarLembretesSessaoJob;
 use Modules\EstudioMusica\Jobs\PurgarSolicitacoesAntigasJob;
+use Modules\EstudioMusica\Listeners\SincronizarEstadoCampanhaMarketingOutbox;
 use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
 use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
 use Modules\EstudioMusica\Notifications\Channels\LogChannel;
