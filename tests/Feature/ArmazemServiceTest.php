@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Armazem\Models\Armazem;
 use Modules\Armazem\Services\ArmazemService;
 use Modules\Core\Models\Empresa;
@@ -123,5 +124,40 @@ class ArmazemServiceTest extends TestCase
         $this->expectException(DomainException::class);
 
         app(ArmazemService::class)->criar($empresaB, 'B1', 'Armazém indevido');
+    }
+
+    public function test_nao_permite_inativar_armazem_com_inventario_em_qualquer_estado_pendente(): void
+    {
+        $empresa = $this->criarEmpresa('630100008');
+        $servico = app(ArmazemService::class);
+        $servico->criar($empresa, 'P1', 'Armazém principal', principal: true);
+        $armazem = $servico->criar($empresa, 'A1', 'Armazém com inventário pendente');
+
+        $inventarioId = DB::table('armazem_inventarios')->insertGetId([
+            'empresa_id' => $empresa->id,
+            'armazem_id' => $armazem->id,
+            'estado' => 'em_contagem',
+            'aberto_em' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        foreach (['em_contagem', 'aguarda_aprovacao', 'a_finalizar'] as $estado) {
+            DB::table('armazem_inventarios')
+                ->where('id', $inventarioId)
+                ->update(['estado' => $estado]);
+
+            try {
+                $servico->alternarEstado($empresa, $armazem);
+                $this->fail("O armazém não pode ser inativado com inventário no estado {$estado}.");
+            } catch (DomainException $exception) {
+                $this->assertSame(
+                    'Não é possível inativar este armazém enquanto existir um inventário em curso ou aguardando aprovação.',
+                    $exception->getMessage()
+                );
+            }
+
+            $this->assertTrue($armazem->fresh()->ativo);
+        }
     }
 }
