@@ -1,14 +1,14 @@
 <?php
 
-namespace Modules\\EstudioMusica\\Tests\\Feature;
+namespace Modules\EstudioMusica\Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Modules\\Core\\Models\\NotificationOutbox;
-use Modules\\Core\\Services\\TenantManager;
-use Modules\\EstudioMusica\\Notifications\\Outbox\\ConsentimentoMarketingNoEnvio;
-use Modules\\EstudioMusica\\Tests\\Support\\ComEstudioAutenticado;
-use Modules\\Faturacao\\Models\\Cliente;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Core\Models\NotificationOutbox;
+use Modules\Core\Services\TenantManager;
+use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
+use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
+use Modules\Faturacao\Models\Cliente;
+use Tests\TestCase;
 
 require_once __DIR__.'/../Support/ComEstudioAutenticado.php';
 
