@@ -83,7 +83,7 @@ class WhatsAppCloudApiChannel implements CanalWhatsAppInterface
             Log::error('WhatsApp Cloud API: falha HTTP ao enviar mensagem', [
                 'destino' => NumeroTelefone::mascarar($destino),
                 'status' => $e->response?->status(),
-                'corpo' => mb_substr((string) $e->response?->body(), 0, 300),
+                'erro_tipo' => $e::class,
             ]);
 
             $status = $e->response?->status();
@@ -101,7 +101,7 @@ class WhatsAppCloudApiChannel implements CanalWhatsAppInterface
         } catch (ConnectionException $e) {
             Log::error('WhatsApp Cloud API: falha de ligação ao enviar mensagem', [
                 'destino' => NumeroTelefone::mascarar($destino),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => $e::class,
             ]);
 
             if (FalhaDeLigacao::foiAntesDoEnvio($e)) {
