@@ -194,6 +194,24 @@ de composição. Em produção, usa \`uncompromised()\` do Laravel, com k-anonym
 verificar fugas conhecidas. Uma indisponibilidade do serviço não bloqueia a validação;
 o timeout padrão do Laravel é 30 segundos e a exceção é reportada.
 
+## Gate de configuração de pré-produção
+
+Executar `php artisan core:producao-verificar` no ambiente de destino, depois de
+reconstruir a configuração em cache. O comando é apenas de leitura: não executa
+migrações, não altera configurações nem inicia workers. Termina com código 1
+quando encontra erros; `--estrito` também transforma avisos em falhas.
+
+Verifica configuração de aplicação e chave de cifra, HTTPS, driver e ligação
+à base de dados, migrações pendentes, fila persistente (incluindo todos os
+destinos de `failover`), armazenamento de jobs falhados, cache, e-mail,
+sessões, níveis de log de todos os canais do stack e principais opções do Core.
+
+Este gate não comprova backups/restauros, processos workers e scheduler ativos,
+entrega real de e-mail, DNS/TLS externo, monitorização/alertas, disponibilidade
+de fornecedores nem conformidade AGT/APD. Esses pontos continuam sujeitos à
+checklist operacional e a testes no ambiente-alvo. O comando não autoriza por si
+só a entrada em produção.
+
 ## Limite de conclusão
 
 Os testes automatizados e os workflows CI aprovados validam o código nos

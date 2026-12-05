@@ -17,6 +17,7 @@ use Modules\Core\Console\Commands\AutorizacaoMatrizCommand;
 use Modules\Core\Console\Commands\EliminarEmpresaCommand;
 use Modules\Core\Console\Commands\ListUnknownNotifications;
 use Modules\Core\Console\Commands\ModulosCommand;
+use Modules\Core\Console\Commands\ProducaoVerificarCommand;
 use Modules\Core\Console\Commands\RecifrarSegredosCommand;
 use Modules\Core\Console\Commands\RecoverNotificationOutbox;
 use Modules\Core\Console\Commands\ResolveUnknownNotification;
@@ -133,6 +134,7 @@ class CoreServiceProvider extends ServiceProvider
         $this->registerMigrations();
         $this->commands([
             RecifrarSegredosCommand::class,
+            ProducaoVerificarCommand::class,
             RecoverNotificationOutbox::class,
             ResolveUnknownNotification::class,
             ListUnknownNotifications::class,
