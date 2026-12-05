@@ -14,6 +14,7 @@ use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\EstudioMusica\Notifications\Outbox\ConsentimentoMarketingNoEnvio;
 use Modules\EstudioMusica\Notifications\Outbox\EstudioEmailOutboxChannel;
 use Modules\EstudioMusica\Services\CampanhaMarketingService;
+use Modules\EstudioMusica\Services\CampanhaMarketingReconciliador;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\Faturacao\Models\Cliente;
 use Tests\TestCase;
@@ -229,6 +230,52 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
         $this->assertSame('aceite', $canal->fresh()->estado);
         $this->assertSame('aceite', $campanha->fresh()->estado);
         $this->assertNotNull($campanha->fresh()->concluida_em);
+    }
+
+
+    public function test_reconciliacao_atualiza_campanha_apos_resolucao_manual_de_resultado_incerto(): void
+    {
+        $admin = $this->registarEstudio('510000910');
+        $this->noTenantDe($admin);
+
+        $cliente = $this->criarCliente([
+            'empresa_id' => $admin->empresa_id,
+            'nome' => 'Artista',
+            'email' => 'artista@example.test',
+            'aceita_marketing' => true,
+        ]);
+
+        $campanha = CampanhaEnviada::create([
+            'empresa_id' => $admin->empresa_id,
+            'cliente_id' => $cliente->id,
+            'tipo' => 'data_comemorativa',
+            'referencia' => 'reconciliacao-2026',
+            'enviada_em' => now(),
+            'estado' => 'pendente',
+        ]);
+
+        $outbox = $this->outbox((int) $admin->empresa_id, (int) $cliente->id);
+        $canal = CampanhaEnviadaCanal::create([
+            'campanha_enviada_id' => $campanha->id,
+            'canal' => 'estudio.email',
+            'notification_outbox_id' => $outbox->id,
+            'estado' => 'pendente',
+        ]);
+
+        $outbox->update(['status' => NotificationOutbox::STATUS_UNKNOWN_RESULT]);
+        app(SincronizarEstadoCampanhaMarketingOutbox::class)->handle(
+            new NotificationStateChanged((int) $outbox->id, (int) $admin->empresa_id, NotificationOutbox::STATUS_UNKNOWN_RESULT),
+        );
+        $this->assertSame('incerto', $canal->fresh()->estado);
+
+        // Uma resolução manual confirma a aceitação, mesmo que o evento se perca.
+        $outbox->update(['status' => NotificationOutbox::STATUS_ACCEPTED]);
+
+        $total = app(CampanhaMarketingReconciliador::class)->reconciliar();
+
+        $this->assertSame(1, $total);
+        $this->assertSame('aceite', $canal->fresh()->estado);
+        $this->assertSame('aceite', $campanha->fresh()->estado);
     }
 
     private function criarCliente(array $dados): Cliente
