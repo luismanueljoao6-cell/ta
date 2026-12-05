@@ -72,7 +72,6 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
         } catch (Throwable $e) {
             Log::error('ProcessarPagamentoConfirmadoJob falhou', [
                 'gateway' => $this->gatewayIdentificador,
-                'referencia_externa' => $this->referenciaExterna,
                 'tentativa' => $this->attempts(),
                 'erro_tipo' => get_class($e),
             ]);
