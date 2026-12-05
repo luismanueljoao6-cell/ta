@@ -19,6 +19,9 @@ class Cliente extends Model
         'morada',
         'email',
         'telefone',
+        // Consentimento promocional gerido pelo módulo Estúdio de Música.
+        'aceita_marketing',
+        'aceita_marketing_em',
     ];
 
     public function ehConsumidorFinal(): bool
