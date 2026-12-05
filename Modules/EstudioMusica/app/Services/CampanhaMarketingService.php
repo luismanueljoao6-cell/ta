@@ -3,6 +3,8 @@
 namespace Modules\EstudioMusica\Services;
 
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Notifications\NotificationDispatcher;
 use Illuminate\Support\Str;
 use Modules\Core\Services\TenantManager;
 use Modules\EstudioMusica\Models\CampanhaEnviada;
@@ -10,6 +12,8 @@ use Modules\EstudioMusica\Models\CupomDesconto;
 use Modules\EstudioMusica\Models\ProjetoMusical;
 use Modules\EstudioMusica\Support\Aniversario;
 use Modules\EstudioMusica\Support\EmpresasDoEstudio;
+use Modules\EstudioMusica\Support\NumeroTelefone;
+use Modules\EstudioMusica\Models\CampanhaEnviadaCanal;
 use Modules\Faturacao\Models\Cliente;
 
 /**
@@ -66,15 +70,13 @@ class CampanhaMarketingService
                         $cupom = $this->cupomAniversarioDoAno($cliente) ?? $this->gerarCupomAniversario($cliente);
                         $nome = $cliente->nome_artistico ?: $cliente->nome;
 
-                        if (! $this->notificacao->enviar(
-                            $cliente,
+                        if (! $this->registarEEnfileirar($cliente, 'aniversario', (string) $hoje->year,
                             'Parabéns!',
                             "Parabéns pelo teu dia, {$nome}! Ganhaste {$this->percentagemLegivel($cupom->percentual_desconto)}% de desconto em horas de estúdio, válido até {$cupom->valido_ate->format('d/m/Y')} — aplicado automaticamente na tua próxima sessão (cupão {$cupom->codigo}).".$this->rodapeSaida($cliente)
                         )) {
                             continue;
                         }
 
-                        $this->registarEnvio($cliente, 'aniversario', (string) $hoje->year);
                         $enviados++;
                     }
                 });
@@ -118,15 +120,13 @@ class CampanhaMarketingService
                             continue;
                         }
 
-                        if (! $this->notificacao->enviar(
-                            $projeto->cliente,
+                        if (! $this->registarEEnfileirar($projeto->cliente, 'follow_up_lancamento', (string) $projeto->id,
                             'Como foi o lançamento?',
                             "Como foi o lançamento de \"{$projeto->nome}\"? Que tal gravar o próximo?".$this->rodapeSaida($projeto->cliente)
                         )) {
                             continue;
                         }
 
-                        $this->registarEnvio($projeto->cliente, 'follow_up_lancamento', (string) $projeto->id);
                         $enviados++;
                     }
                 });
@@ -153,11 +153,10 @@ class CampanhaMarketingService
             ->chunkById(100, function ($clientes) use ($referencia, $assunto, $mensagem, &$enviados): void {
                 foreach ($clientes as $cliente) {
                     if ($this->jaEnviadaEsteAno($cliente, 'data_comemorativa', $referencia)
-                        || ! $this->notificacao->enviar($cliente, $assunto, $mensagem.$this->rodapeSaida($cliente))) {
+                        || ! $this->registarEEnfileirar($cliente, 'data_comemorativa', $referencia, $assunto, $mensagem.$this->rodapeSaida($cliente))) {
                         continue;
                     }
 
-                    $this->registarEnvio($cliente, 'data_comemorativa', $referencia);
                     $enviados++;
                 }
             });
@@ -221,14 +220,77 @@ class CampanhaMarketingService
             ->exists();
     }
 
-    protected function registarEnvio(Cliente $cliente, string $tipo, string $referencia): void
+    /**
+     * Cria o marcador idempotente e uma entrega independente por canal.
+     * "enviada_em" mantém compatibilidade histórica e representa o início do
+     * processamento; a aceitação real fica em campanhas_enviadas_canais.
+     */
+    protected function registarEEnfileirar(Cliente $cliente, string $tipo, string $referencia, string $assunto, string $mensagem): bool
     {
-        CampanhaEnviada::create([
-            'empresa_id' => $cliente->empresa_id,
-            'cliente_id' => $cliente->id,
-            'tipo' => $tipo,
-            'referencia' => $referencia,
-            'enviada_em' => now(),
-        ]);
+        $email = filter_var(trim((string) $cliente->email), FILTER_VALIDATE_EMAIL) ? trim((string) $cliente->email) : null;
+        $telefone = NumeroTelefone::internacional($cliente->telefone);
+
+        if ($email === null && $telefone === null) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($cliente, $tipo, $referencia, $assunto, $mensagem, $email, $telefone): bool {
+            $campanha = CampanhaEnviada::query()->firstOrCreate(
+                [
+                    'empresa_id' => $cliente->empresa_id,
+                    'cliente_id' => $cliente->id,
+                    'tipo' => $tipo,
+                    'referencia' => $referencia,
+                ],
+                [
+                    'enviada_em' => now(),
+                    'estado' => 'pendente',
+                ],
+            );
+
+            if (! $campanha->wasRecentlyCreated && $campanha->canais()->exists()) {
+                return false;
+            }
+
+            $dispatcher = app(NotificationDispatcher::class);
+            $destinos = array_filter([
+                'estudio.email' => $email,
+                'estudio.telefone' => $telefone,
+            ]);
+
+            foreach ($destinos as $canal => $destinatario) {
+                $registo = CampanhaEnviadaCanal::query()->firstOrCreate(
+                    ['campanha_enviada_id' => $campanha->id, 'canal' => $canal],
+                    ['estado' => CampanhaEnviadaCanal::ESTADO_PENDENTE],
+                );
+
+                if ($registo->notification_outbox_id !== null) {
+                    continue;
+                }
+
+                $payload = [
+                    'subject' => $assunto,
+                    'message' => $mensagem,
+                    'finalidade' => 'marketing',
+                    'cliente_id' => (int) $cliente->id,
+                ];
+
+                if ($canal === 'estudio.telefone') {
+                    unset($payload['subject']);
+                }
+
+                $outbox = $dispatcher->dispatch(
+                    channel: $canal,
+                    recipient: $destinatario,
+                    payload: $payload,
+                    idempotencyKey: 'estudio-marketing-'.$campanha->id.'-'.($canal === 'estudio.email' ? 'email' : 'telefone'),
+                    empresaId: (int) $cliente->empresa_id,
+                );
+
+                $registo->update(['notification_outbox_id' => $outbox->id]);
+            }
+
+            return true;
+        }, 3);
     }
 }
