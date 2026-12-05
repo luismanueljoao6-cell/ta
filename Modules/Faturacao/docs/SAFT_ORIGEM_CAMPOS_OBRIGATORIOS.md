@@ -29,13 +29,13 @@ Esta fase é exclusivamente documental. Não altera modelos, migrations, snapsho
 | Header.ProductCompanyTaxID | Sem origem confirmada | Não congelado | Identificar NIF legal do produtor do software e gerir configuração auditável |
 | Header.SoftwareValidationNumber | Configuração actual `faturacao.saft_numero_certificado` é emitida como `SoftwareCertificateNumber` | Não existe prova de equivalência entre certificado interno e número de validação XSD | Mapear o campo correcto; usar valor permitido pelo XSD apenas quando a regra aplicável estiver confirmada |
 | Header.ProductID / ProductVersion | Configuração `faturacao.agt.software.product_id` e `product_version` | Configuração actual, não snapshot por documento | Confirmar identidade formal da aplicação e empresa produtora; versionar a informação usada em cada exportação |
-| Customer.CustomerID | Actualmente `cliente.id` | Snapshot v3 guarda `cliente_id`, não ID SAF-T | Usar ID histórico congelado conforme FATURAÇÃO-11 |
+| Customer.CustomerID | Snapshot v3 novo: `identificadores_saft.customer_id` (sha256-v1); não consultar `cliente.id` durante exportação | Snapshots anteriores a FATURAÇÃO-17 não têm o ID e continuam legados | Consumir o ID congelado; bloquear snapshots sem ID válido |
 | Customer.AccountID | Sem campo contabilístico confirmado no modelo/snapshot consultado | Não congelado | Integrar plano de contas/mapeamento contabilístico ou bloquear se não existir conta válida |
 | Customer.CustomerTaxID / CompanyName | Cadastro actual no MasterFiles; snapshot v3 guarda NIF e nome | Dados históricos disponíveis no snapshot de factura/nota e recibo | Construir Customer a partir dos snapshots e aplicar regra explícita para NIF ausente |
 | Customer.BillingAddress | Cadastro/snapshot guarda morada em texto, país e alguns dados do emitente; não há estrutura BillingAddress confirmada | Morada histórica em texto, sem todos os componentes estruturados | Definir estrutura e capturar componentes no momento da emissão; não decompor texto antigo por heurística |
 | Customer.SelfBillingIndicator | Sem campo de autofacturação confirmado | Não congelado | Definir origem no processo/documento e capturar explicitamente; não assumir sempre falso |
 | Product.ProductType | Modelo Produto não tem classificação SAF-T explícita; existe `controla_stock` | Não congelado | Criar classificação explícita com valores aceites pelo XSD e regra de atribuição; nunca inferir de stock |
-| Product.ProductCode | Actualmente código interno ou ID do produto | Snapshot v3 guarda código e ID interno, não ID SAF-T | Usar identificador histórico congelado conforme FATURAÇÃO-11 |
+| Product.ProductCode | Snapshot v3 novo: `linhas[].produto.identificadores_saft.product_code` (sha256-v1), quando há produto persistido | Snapshots anteriores a FATURAÇÃO-17 não têm o ID; linhas livres mantêm ProductCode nulo | Consumir o ID congelado; bloquear produtos sem ID válido e não inventar produto para linhas livres |
 | Product.ProductDescription | Cadastro actual; snapshot v3 guarda descrição congelada | Informação histórica disponível para linhas com produto | Gerar MasterFiles a partir dos snapshots efectivamente referenciados |
 | Product.ProductNumberCode | Sem campo de origem confirmado no modelo/snapshot consultado | Não congelado | Identificar a semântica operacional e fonte verificável; não copiar automaticamente código interno ou código de barras |
 | Invoice.DocumentStatus | Exportador coloca `InvoiceStatus` directamente em Invoice; não constrói o grupo completo | Modelo guarda estado actual e datas do documento; snapshot não demonstra todos os componentes | Mapear estado, data de estado, origem e origem de facturação; definir legado sem data histórica |
@@ -56,9 +56,9 @@ Esta fase é exclusivamente documental. Não altera modelos, migrations, snapsho
 O código de captura congela, entre outros:
 - Emitente: empresa, nomes legal/comercial, NIF, regime fiscal, morada, município e província.
 - Adquirente: ID interno, nome, NIF, país e morada.
-- Linhas: ID/código/descrição/unidade do produto quando existe, descrição da linha, quantidade, preço, taxa, valores e motivo de isenção.
+- Linhas: ID/código/descrição/unidade do produto quando existe, ProductCode SAF-T sha256-v1 quando existe produto persistido, descrição da linha, quantidade, preço, taxa, valores e motivo de isenção. O CustomerID SAF-T também é congelado no bloco identificadores_saft.
 
-Não congela actualmente todos os elementos XSD, nomeadamente CustomerID SAF-T, AccountID, morada estruturada, SelfBillingIndicator, ProductType, ProductNumberCode e TaxPointDate.
+Não congela actualmente todos os elementos XSD. Desde FATURAÇÃO-17, CustomerID e ProductCode são congelados para novas emissões; continuam sem origem aprovada AccountID, morada estruturada, SelfBillingIndicator, ProductType, ProductNumberCode e TaxPointDate. Snapshots anteriores à implementação não são enriquecidos retroactivamente.
 
 ### Snapshot de recibo (versão 1)
 

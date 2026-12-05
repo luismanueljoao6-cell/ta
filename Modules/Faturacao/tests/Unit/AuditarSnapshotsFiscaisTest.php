@@ -4,6 +4,7 @@ namespace Modules\Faturacao\Tests\Unit;
 
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
+use Modules\Faturacao\Support\IdentificadorHistoricoSafT;
 use Tests\TestCase;
 
 class AuditarSnapshotsFiscaisTest extends TestCase
@@ -12,10 +13,11 @@ class AuditarSnapshotsFiscaisTest extends TestCase
     {
         $snapshot = [
             'versao' => 3,
+            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => 'C'.str_repeat('a', 29)],
             'emitente' => ['empresa_id' => 7],
             'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => '500000001', 'morada' => 'Luanda'],
             'linhas' => [[
-                'produto' => ['id' => 4, 'codigo' => 'P-1', 'descricao' => 'Serviço', 'unidade' => 'un'],
+                'produto' => ['id' => 4, 'codigo' => 'P-1', 'descricao' => 'Serviço', 'unidade' => 'un', 'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'product_code' => 'P'.str_repeat('b', 59)]],
                 'descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00',
                 'preco_unitario_base' => '100.00', 'taxa_iva' => '14.00', 'valor_sem_iva' => '100.00',
                 'valor_iva' => '14.00', 'valor_total' => '114.00', 'operation_type' => null, 'motivo_isencao' => null,
@@ -29,6 +31,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
     {
         $snapshot = [
             'versao' => 3,
+            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => 'C'.str_repeat('a', 29)],
             'emitente' => ['empresa_id' => 8],
             'adquirente' => ['cliente_id' => 12, 'nome' => 'Cliente', 'nif' => null, 'morada' => null],
             'linhas' => [],
@@ -45,6 +48,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
     {
         $snapshot = [
             'versao' => 1,
+            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => 'C'.str_repeat('a', 29)],
             'emitente' => ['empresa_id' => 7],
             'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'morada' => null],
             'documento' => [
@@ -69,6 +73,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
 
         $snapshot = [
             'versao' => 1,
+            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => 'C'.str_repeat('a', 29)],
             'emitente' => ['empresa_id' => 7],
             'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'morada' => null],
             'documento' => [
@@ -90,10 +95,11 @@ class AuditarSnapshotsFiscaisTest extends TestCase
     {
         $snapshot = [
             'versao' => 3,
+            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => 'C'.str_repeat('a', 29)],
             'emitente' => ['empresa_id' => 7],
             'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'morada' => null],
             'linhas' => [[
-                'produto' => ['id' => null, 'codigo' => null],
+                'produto' => ['id' => null, 'codigo' => null, 'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'product_code' => null]],
                 'descricao' => 'Serviço',
             ]],
         ];
