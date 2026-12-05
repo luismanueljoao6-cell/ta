@@ -19,7 +19,8 @@ class CanaisOutboxRegistoTest extends TestCase
         (fn () => $this->registarCanaisOutbox())->call(new EstudioMusicaServiceProvider($this->app));
 
         $this->assertTrue($registry->has('estudio.whatsapp'));
-        $this->assertTrue($registry->has('estudio.sms'));\n        $this->assertTrue($registry->has('estudio.telefone'));
+        $this->assertTrue($registry->has('estudio.sms'));
+        $this->assertTrue($registry->has('estudio.telefone'));
         $this->assertTrue($registry->has('estudio.email'));
 
         $this->expectException(RuntimeException::class);
