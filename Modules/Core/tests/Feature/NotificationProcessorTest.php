@@ -15,6 +15,7 @@ use Modules\Core\Models\NotificationAttempt;
 use Modules\Core\Models\NotificationOutbox;
 use Modules\Core\Notifications\Contracts\NotificationChannel;
 use Modules\Core\Notifications\DTO\NotificationSendResult;
+use Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException;
 use Modules\Core\Notifications\NotificationChannelRegistry;
 use Modules\Core\Notifications\NotificationDispatcher;
 use Modules\Core\Notifications\NotificationProcessor;
@@ -496,6 +497,47 @@ class NotificationProcessorTest extends TestCase
 
         $this->assertSame(NotificationOutbox::STATUS_FAILED, $notificacao->fresh()->status);
         $this->assertCount($jobsAntes, Queue::pushed(ProcessNotificationJob::class));
+    }
+
+    public function test_mensagens_de_excecao_nunca_sao_persistidas_na_outbox(): void
+    {
+        $notificacao = $this->novaNotificacao('chave-erro-sensivel');
+        $segredo = 'token-privado-NAO-PERSISTIR';
+
+        $this->canal->aoEnviar = function () use ($segredo): NotificationSendResult {
+            throw new RuntimeException($segredo);
+        };
+
+        $this->processar($notificacao);
+
+        $notificacao->refresh();
+        $tentativa = $this->tentativas($notificacao)->firstOrFail();
+
+        $this->assertSame(NotificationOutbox::STATUS_RETRY_SCHEDULED, $notificacao->status);
+        $this->assertStringNotContainsString($segredo, (string) $notificacao->last_error);
+        $this->assertStringNotContainsString($segredo, (string) $tentativa->error_message);
+        $this->assertSame('Falha interna ao processar a notificação.', $notificacao->last_error);
+        $this->assertSame('Falha interna ao processar a notificação.', $tentativa->error_message);
+    }
+
+    public function test_excecao_de_resultado_indeterminado_nao_persiste_a_mensagem_original(): void
+    {
+        $notificacao = $this->novaNotificacao('chave-indeterminado-sensivel');
+        $segredo = 'resposta-com-dados-pessoais-NAO-PERSISTIR';
+
+        $this->canal->aoEnviar = function () use ($segredo): NotificationSendResult {
+            throw new ResultadoIndeterminadoException($segredo);
+        };
+
+        $this->processar($notificacao);
+
+        $notificacao->refresh();
+        $tentativa = $this->tentativas($notificacao)->firstOrFail();
+
+        $this->assertSame(NotificationOutbox::STATUS_UNKNOWN_RESULT, $notificacao->status);
+        $this->assertStringNotContainsString($segredo, (string) $notificacao->last_error);
+        $this->assertStringNotContainsString($segredo, (string) $tentativa->error_message);
+        $this->assertStringContainsString('Resultado indeterminado no fornecedor', (string) $notificacao->last_error);
     }
 
     public function test_erro_temporario_continua_com_backoff_e_dead_letter_no_limite(): void

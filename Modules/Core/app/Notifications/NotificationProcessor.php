@@ -131,11 +131,11 @@ class NotificationProcessor
             return;
         } catch (InvalidArgumentException $exception) {
             // Payload inválido não se corrige a repetir: falha definitiva.
-            $this->recordFailure($claim, $empresaId, $exception->getMessage(), 'invalid_payload');
+            $this->recordFailure($claim, $empresaId, 'Payload inválido para o canal de notificação.', 'invalid_payload');
 
             return;
         } catch (Throwable $exception) {
-            $this->recordFailure($claim, $empresaId, $exception->getMessage());
+            $this->recordFailure($claim, $empresaId, 'Falha interna ao processar a notificação.', 'internal_error');
 
             return;
         }
@@ -233,11 +233,11 @@ class NotificationProcessor
             $attempt?->forceFill([
                 'status' => 'unknown',
                 'error_code' => 'unknown_result',
-                'error_message' => mb_substr($exception->getMessage(), 0, 5000),
+                'error_message' => 'Resultado indeterminado no fornecedor ('.class_basename($exception).').',
                 'finished_at' => now(),
             ])->save();
 
-            $this->marcarResultadoDesconhecido($notification, $empresaId, $exception->getMessage());
+            $this->marcarResultadoDesconhecido($notification, $empresaId, 'Resultado indeterminado no fornecedor ('.class_basename($exception).').');
         });
     }
 

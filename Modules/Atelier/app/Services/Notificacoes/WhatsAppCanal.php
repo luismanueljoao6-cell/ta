@@ -5,7 +5,6 @@ namespace Modules\Atelier\Services\Notificacoes;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use Modules\Atelier\Exceptions\NotificacaoException;
 use Modules\Atelier\Services\Notificacoes\Contracts\CanalNotificacaoInterface;
 use Modules\Atelier\Support\FalhaDeLigacao;
@@ -24,8 +23,8 @@ use Modules\Atelier\Support\TransferenciaInternacional;
  *     tipicamente exigem template, não texto livre);
  *   - o formato exato do número (com/sem "+", código do país).
  *
- * Os logs nunca incluem o número completo (dado pessoal) e o corpo da
- * resposta do fornecedor é truncado.
+ * Os logs nunca incluem o número completo (dado pessoal) nem o corpo bruto
+ * da resposta do fornecedor.
  */
 class WhatsAppCanal implements CanalNotificacaoInterface
 {
@@ -71,11 +70,13 @@ class WhatsAppCanal implements CanalNotificacaoInterface
         }
 
         if ($resposta->failed()) {
-            $corpo = Str::limit($resposta->body(), 300);
+            Log::error('Falha ao enviar WhatsApp', [
+                'destino' => NumeroTelefone::mascarar($destino),
+                'status' => $resposta->status(),
+                'resposta' => 'omitida_por_seguranca',
+            ]);
 
-            Log::error('Falha ao enviar WhatsApp', ['destino' => NumeroTelefone::mascarar($destino), 'resposta' => $corpo]);
-
-            throw NotificacaoException::falhaNoEnvio('whatsapp', $corpo);
+            throw NotificacaoException::falhaNoEnvio('whatsapp', 'Fornecedor recusou o pedido (HTTP '.$resposta->status().').');
         }
     }
 }

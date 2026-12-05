@@ -69,7 +69,8 @@ class OutboxResultadoDesconhecidoTest extends TestCase
         $this->assertSame(1, $notificacao->attempts);
         $this->assertNull($notificacao->lock_token);
         $this->assertStringContainsString('Resultado desconhecido', (string) $notificacao->last_error);
-        $this->assertStringContainsString('Tempo esgotado', (string) $notificacao->last_error);
+        $this->assertStringContainsString('Resultado indeterminado no fornecedor', (string) $notificacao->last_error);
+        $this->assertStringNotContainsString('Tempo esgotado', (string) $notificacao->last_error);
 
         $tentativa = $this->ultimaTentativa($notificacao);
         $this->assertSame('unknown', $tentativa->status);
