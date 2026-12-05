@@ -199,6 +199,7 @@ class ProducaoVerificarCommand extends Command
 
         if ($canais === []) {
             $this->erro('Stack de logs sem canais configurados.');
+
             return;
         }
 
