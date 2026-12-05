@@ -3,6 +3,7 @@
 namespace Modules\Atelier\Notifications\Outbox;
 
 use InvalidArgumentException;
+use Modules\Atelier\Exceptions\NotificacaoCanalNaoConfiguradoException;
 use Modules\Atelier\Exceptions\NotificacaoResultadoIndeterminadoException;
 use Modules\Atelier\Services\Notificacoes\WhatsAppCanal;
 use Modules\Atelier\Support\TransferenciaInternacional;
@@ -41,6 +42,12 @@ final class AtelierWhatsAppOutboxChannel implements NotificationChannel
 
         try {
             $this->canal->enviar((string) $notification->recipient, $message);
+        } catch (NotificacaoCanalNaoConfiguradoException) {
+            return NotificationSendResult::rejected(
+                $this->canal->identificador(),
+                'Envio bloqueado: faltam credenciais ou configuração do fornecedor.',
+                'invalid_credentials',
+            );
         } catch (NotificacaoResultadoIndeterminadoException $e) {
             // Nunca repetir automaticamente: a Outbox fica em «unknown_result» até haver decisão.
             throw new ResultadoIndeterminadoException($e->getMessage(), 0, $e);
