@@ -77,6 +77,7 @@ class SincronizarEstadoCampanhaMarketingOutbox
                 $estados = $campanha->canais()->pluck('estado');
                 if ($estados->contains(CampanhaEnviadaCanal::ESTADO_PENDENTE)) {
                     $campanha->update(['estado' => 'pendente']);
+
                     return;
                 }
 
