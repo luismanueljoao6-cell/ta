@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\\EstudioMusica\\Tests\\Feature;
+namespace Modules\EstudioMusica\Tests\Feature;
 
-use Modules\\Core\\Models\\NotificationOutbox;
-use Modules\\Core\\Notifications\\Exceptions\\ResultadoIndeterminadoException;
-use Modules\\EstudioMusica\\Notifications\\Channels\\Contracts\\CanalSmsInterface;
-use Modules\\EstudioMusica\\Notifications\\Channels\\Contracts\\CanalWhatsAppInterface;
-use Modules\\EstudioMusica\\Notifications\\Outbox\\EstudioTelefoneOutboxChannel;
-use Tests\\TestCase;
+use Modules\Core\Models\NotificationOutbox;
+use Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalSmsInterface;
+use Modules\EstudioMusica\Notifications\Channels\Contracts\CanalWhatsAppInterface;
+use Modules\EstudioMusica\Notifications\Outbox\EstudioTelefoneOutboxChannel;
+use Tests\TestCase;
 
 class EstudioTelefoneOutboxChannelTest extends TestCase
 {
@@ -54,7 +54,7 @@ class EstudioTelefoneOutboxChannelTest extends TestCase
         $whatsapp = $this->mock(CanalWhatsAppInterface::class);
         $sms = $this->mock(CanalSmsInterface::class);
 
-        $whatsapp->shouldReceive('enviar')->once()->andThrow(new \\RuntimeException('timeout'));
+        $whatsapp->shouldReceive('enviar')->once()->andThrow(new \RuntimeException('timeout'));
         $sms->shouldNotReceive('enviar');
 
         $this->expectException(ResultadoIndeterminadoException::class);
