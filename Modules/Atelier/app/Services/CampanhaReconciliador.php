@@ -173,10 +173,9 @@ class CampanhaReconciliador
                             ->whereIn('estado', [CampanhaEnvio::ESTADO_PENDENTE, CampanhaEnvio::ESTADO_ACEITE, CampanhaEnvio::ESTADO_INCERTO])
                             ->update([
                                 'estado' => CampanhaEnvio::ESTADO_FALHOU,
-                                'erro' => $outbox->last_error
-                                    ?: ($outbox->status === NotificationOutbox::STATUS_CANCELLED
-                                        ? 'A notificação foi cancelada.'
-                                        : 'A notificação terminou sem sucesso na Outbox.'),
+                                'erro' => $outbox->status === NotificationOutbox::STATUS_CANCELLED
+                                    ? 'A notificação foi cancelada.'
+                                    : 'A notificação terminou sem sucesso na Outbox.',
                             ]);
                     } elseif (
                         in_array($envio->estado, [CampanhaEnvio::ESTADO_PENDENTE, CampanhaEnvio::ESTADO_INCERTO], true)
