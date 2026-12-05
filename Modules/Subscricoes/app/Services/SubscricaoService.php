@@ -134,7 +134,7 @@ class SubscricaoService
                 'empresa_id' => $empresa->id,
                 'plano_id' => $plano->id,
                 'pagamento_id' => $pagamento->id,
-                'referencia_externa' => $pagamento->referencia_externa,
+                'referencia_externa_presente' => (bool) $pagamento->referencia_externa,
             ]);
 
             return $this->tenantManager->semTenant(
@@ -144,7 +144,7 @@ class SubscricaoService
             Log::error('Falha ao iniciar subscrição', [
                 'empresa_id' => $empresa->id,
                 'plano_id' => $plano->id,
-                'erro' => $e->getMessage(),
+                'erro_tipo' => get_class($e),
             ]);
 
             throw $e;
@@ -244,8 +244,8 @@ class SubscricaoService
                         Log::critical('Referência localmente invalidada, mas o cancelamento remoto falhou', [
                             'subscricao_id' => $pagamento->subscricao_id,
                             'pagamento_id' => $pagamento->id,
-                            'referencia_externa' => $pagamento->referencia_externa,
-                            'erro' => $e->getMessage(),
+                            'referencia_externa_presente' => (bool) $pagamento->referencia_externa,
+                            'erro_tipo' => get_class($e),
                         ]);
                     }
 
@@ -274,7 +274,7 @@ class SubscricaoService
                         } catch (Throwable $e) {
                             Log::warning('Referência de renovação gerada, mas o aviso falhou', [
                                 'utilizador_id' => $utilizador->id,
-                                'erro' => $e->getMessage(),
+                                'erro_tipo' => get_class($e),
                             ]);
                         }
                     });
@@ -339,8 +339,8 @@ class SubscricaoService
                 Log::critical('Pagamento expirado localmente, mas a referência externa não foi cancelada', [
                     'subscricao_id' => $atualizada->id,
                     'pagamento_id' => $pendente->id,
-                    'referencia_externa' => $pendente->referencia_externa,
-                    'erro' => $e->getMessage(),
+                    'referencia_externa_presente' => (bool) $pendente->referencia_externa,
+                    'erro_tipo' => get_class($e),
                 ]);
             }
         }
@@ -429,12 +429,12 @@ class SubscricaoService
                 ->whereKey($pagamento->id)
                 ->update([
                     'cancelamento_remoto_pendente' => true,
-                    'cancelamento_remoto_erro' => mb_substr($e->getMessage(), 0, 500),
+                    'cancelamento_remoto_erro' => 'Falha ao cancelar a referência no fornecedor.',
                 ]));
         } catch (Throwable $inner) {
             Log::error('Não foi possível marcar o cancelamento remoto como pendente', [
                 'pagamento_id' => $pagamento->id,
-                'erro' => $inner->getMessage(),
+                'erro_tipo' => get_class($inner),
             ]);
         }
     }
@@ -519,8 +519,8 @@ class SubscricaoService
                 // referência órfã — só a reconciliação manual a recupera.
                 Log::critical('Referência criada no gateway mas não gravada localmente', [
                     'pagamento_id' => $pagamento->id,
-                    'referencia_externa' => $resultado['referencia_externa'],
-                    'erro' => $e->getMessage(),
+                    'referencia_externa_presente' => true,
+                    'erro_tipo' => get_class($e),
                 ]);
             }
 
