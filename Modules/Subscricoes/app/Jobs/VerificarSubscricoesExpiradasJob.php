@@ -115,7 +115,7 @@ class VerificarSubscricoesExpiradasJob implements ShouldQueue
                         $this->falhas++;
                         Log::error('Falha ao cancelar subscrição sem pagamento vivo', [
                             'subscricao_id' => $subscricao->id,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => get_class($e),
                         ]);
                     }
                 }
