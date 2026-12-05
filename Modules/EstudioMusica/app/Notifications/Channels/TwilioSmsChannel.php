@@ -75,7 +75,7 @@ class TwilioSmsChannel implements CanalSmsInterface
             Log::error('Twilio: falha HTTP ao enviar SMS', [
                 'destino' => NumeroTelefone::mascarar($destino),
                 'status' => $e->response?->status(),
-                'corpo' => mb_substr((string) $e->response?->body(), 0, 300),
+                'resposta' => 'omitida_por_seguranca',
             ]);
 
             $status = $e->response?->status();
@@ -93,7 +93,7 @@ class TwilioSmsChannel implements CanalSmsInterface
         } catch (ConnectionException $e) {
             Log::error('Twilio SMS: falha de ligação ao enviar mensagem', [
                 'destino' => NumeroTelefone::mascarar($destino),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => class_basename($e),
             ]);
 
             if (FalhaDeLigacao::foiAntesDoEnvio($e)) {
@@ -105,7 +105,7 @@ class TwilioSmsChannel implements CanalSmsInterface
         } catch (Throwable $e) {
             Log::error('Twilio: erro inesperado ao enviar SMS', [
                 'destino' => NumeroTelefone::mascarar($destino),
-                'erro' => $e->getMessage(),
+                'erro_tipo' => class_basename($e),
             ]);
 
             throw new ResultadoIndeterminadoException(
