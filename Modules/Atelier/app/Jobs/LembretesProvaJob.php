@@ -110,7 +110,7 @@ class LembretesProvaJob implements ShouldQueue
                                         'empresa_id' => $empresaId,
                                         'prova_id' => $provaId,
                                         'canal' => $canal,
-                                        'erro' => $e->getMessage(),
+                                        'erro_tipo' => $e::class,
                                     ]);
                                 }
                             }
@@ -119,7 +119,7 @@ class LembretesProvaJob implements ShouldQueue
                         Log::error('Atelier: falha ao preparar lembrete de prova', [
                             'empresa_id' => $empresaId,
                             'prova_id' => $provaId,
-                            'erro' => $e->getMessage(),
+                            'erro_tipo' => $e::class,
                         ]);
                     }
                 }
