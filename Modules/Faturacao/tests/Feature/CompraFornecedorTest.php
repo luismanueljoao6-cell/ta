@@ -562,4 +562,92 @@ class CompraFornecedorTest extends TestCase
             ->assertDontSee("document.querySelectorAll('[data-linha-toggle]')")
             ->assertDontSee('onchange=');
     }
+
+    public function test_rejeita_rececao_com_varios_produtos_se_um_estiver_inativo_sem_movimentar_stock(): void
+    {
+        $fornecedor = Fornecedor::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Fornecedor de vários artigos',
+            'pais' => 'AO',
+            'ativo' => true,
+        ]);
+
+        $produtoAtivo = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Primeiro artigo ativo',
+            'unidade' => 'un',
+            'preco_unitario' => '100.00',
+            'taxa_iva' => '0',
+            'ativo' => true,
+            'controla_stock' => true,
+        ]);
+        $produtoInativo = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Segundo artigo inativado',
+            'unidade' => 'un',
+            'preco_unitario' => '200.00',
+            'taxa_iva' => '0',
+            'ativo' => true,
+            'controla_stock' => true,
+        ]);
+
+        $this->actingAs($this->utilizador)
+            ->post(route('faturacao.compras.guardar'), [
+                'fornecedor_id' => $fornecedor->id,
+                'data_documento' => today()->toDateString(),
+                'linhas' => [
+                    [
+                        'selecionado' => '1',
+                        'produto_id' => $produtoAtivo->id,
+                        'quantidade' => '2.000',
+                        'preco_unitario' => '100.00',
+                        'taxa_iva' => '0',
+                    ],
+                    [
+                        'selecionado' => '1',
+                        'produto_id' => $produtoInativo->id,
+                        'quantidade' => '3.000',
+                        'preco_unitario' => '200.00',
+                        'taxa_iva' => '0',
+                    ],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $compra = Compra::withoutGlobalScopes()
+            ->where('empresa_id', $this->empresa->id)
+            ->firstOrFail();
+
+        $produtoInativo->update(['ativo' => false]);
+
+        $this->actingAs($this->utilizador)
+            ->post(route('faturacao.compras.receber', $compra))
+            ->assertSessionHasErrors(['compra']);
+
+        $this->assertDatabaseHas('compras', [
+            'id' => $compra->id,
+            'empresa_id' => $this->empresa->id,
+            'estado' => 'rascunho',
+        ]);
+
+        foreach ([$produtoAtivo, $produtoInativo] as $produto) {
+            $this->assertDatabaseMissing('armazem_stock_saldos', [
+                'empresa_id' => $this->empresa->id,
+                'produto_id' => $produto->id,
+            ]);
+            $this->assertDatabaseMissing('armazem_stock_movimentos', [
+                'empresa_id' => $this->empresa->id,
+                'produto_id' => $produto->id,
+            ]);
+            $this->assertDatabaseMissing('stock_saldos', [
+                'empresa_id' => $this->empresa->id,
+                'produto_id' => $produto->id,
+            ]);
+            $this->assertDatabaseMissing('stock_movimentos', [
+                'empresa_id' => $this->empresa->id,
+                'produto_id' => $produto->id,
+            ]);
+        }
+    }
+
 }
