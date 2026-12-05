@@ -1,5 +1,7 @@
 <?php
+
 namespace Modules\EstudioMusica\Services;
+
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
