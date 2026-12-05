@@ -9,9 +9,13 @@ use Modules\Core\Models\NotificationOutbox;
 class CampanhaEnviadaCanal extends Model
 {
     public const ESTADO_PENDENTE = 'pendente';
+
     public const ESTADO_ACEITE = 'aceite';
+
     public const ESTADO_FALHOU = 'falhou';
+
     public const ESTADO_INCERTO = 'incerto';
+
     public const ESTADO_CANCELADO = 'cancelado';
 
     protected $table = 'campanhas_enviadas_canais';
