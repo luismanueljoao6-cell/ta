@@ -13,6 +13,7 @@ use Modules\Atelier\Services\Notificacoes\WhatsAppCanal;
 use Modules\Atelier\Support\FalhaDeLigacao;
 use Modules\Core\Models\NotificationOutbox;
 use Modules\Core\Notifications\Exceptions\ResultadoIndeterminadoException;
+use Modules\Core\Notifications\NotificationRetryPolicy;
 use Modules\Core\Services\RegistoEmpresaService;
 use Modules\Core\Services\TenantManager;
 use Tests\TestCase;
@@ -94,6 +95,45 @@ class FalhaDeLigacaoIndeterminadaTest extends TestCase
                 ResultadoIndeterminadoException::class,
                 $erro,
                 'Uma resposta 5xx pode ocorrer depois de o fornecedor aceitar a mensagem.'
+            );
+        }
+    }
+
+    public function test_canais_sem_credenciais_ficam_bloqueados_sem_retry_automatico(): void
+    {
+        config([
+            'atelier.sms.base_url' => null,
+            'atelier.sms.api_key' => null,
+            'atelier.whatsapp.base_url' => null,
+            'atelier.whatsapp.token' => null,
+            'atelier.whatsapp.numero_remetente_id' => null,
+        ]);
+
+        $casos = [
+            [AtelierSmsOutboxChannel::class, 'atelier.sms'],
+            [AtelierWhatsAppOutboxChannel::class, 'atelier.whatsapp'],
+        ];
+
+        foreach ($casos as [$classe, $canal]) {
+            $outbox = NotificationOutbox::withoutGlobalScopes()->create([
+                'empresa_id' => $this->empresaId,
+                'idempotency_key' => 'sem-config-'.Str::uuid(),
+                'channel' => $canal,
+                'recipient' => '244923456781',
+                'payload' => ['message' => 'Mensagem de teste'],
+                'status' => NotificationOutbox::STATUS_PENDING,
+                'max_attempts' => 5,
+                'available_at' => now(),
+            ]);
+
+            $resultado = app($classe)->send($outbox);
+
+            $this->assertFalse($resultado->accepted);
+            $this->assertSame('invalid_credentials', $resultado->errorCode);
+            $this->assertSame(
+                NotificationRetryPolicy::BLOCKED,
+                NotificationRetryPolicy::classify($resultado->errorCode, $resultado->responseCode),
+                'Falta de credenciais exige intervenção de configuração, não novas tentativas.'
             );
         }
     }
