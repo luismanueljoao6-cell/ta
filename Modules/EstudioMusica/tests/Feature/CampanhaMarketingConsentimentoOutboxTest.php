@@ -171,8 +171,11 @@ class CampanhaMarketingConsentimentoOutboxTest extends TestCase
             'subject' => 'Campanha',
             'message' => 'Mensagem',
         ]);
-        $cliente->update(['aceita_marketing' => false]);
+        $cliente->forceFill(['aceita_marketing' => false])->save();
 
+        $this->assertFalse((bool) $cliente->fresh()->aceita_marketing);
+        $this->assertSame('marketing', $outbox->fresh()->payload['finalidade']);
+        $this->assertNotNull(app(ConsentimentoMarketingNoEnvio::class)->recusaSe($outbox));
         Mail::shouldReceive('raw')->never();
 
         $resultado = app(EstudioEmailOutboxChannel::class)->send($outbox);
