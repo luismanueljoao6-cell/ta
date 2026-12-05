@@ -1,5 +1,7 @@
 <?php
+
 namespace Modules\EstudioMusica\Providers;
+
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
