@@ -31,10 +31,6 @@ final class EstudioEmailOutboxChannel implements NotificationChannel
             return $recusa;
         }
 
-        if (($recusa = app(ConsentimentoMarketingNoEnvio::class)->recusaSe($notification)) !== null) {
-            return $recusa;
-        }
-
         $email = trim((string) $notification->recipient);
         $assunto = $notification->payload['subject'] ?? null;
         $mensagem = $notification->payload['message'] ?? null;
