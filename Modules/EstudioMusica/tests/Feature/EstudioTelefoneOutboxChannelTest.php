@@ -24,7 +24,6 @@ class EstudioTelefoneOutboxChannelTest extends TestCase
         $sms = $this->mock(CanalSmsInterface::class);
 
         $whatsapp->shouldReceive('enviar')->once()->with('923000000', 'Mensagem')->andReturnFalse();
-        $whatsapp->shouldReceive('identificador')->once()->andReturn('whatsapp');
         $sms->shouldReceive('enviar')->once()->with('923000000', 'Mensagem')->andReturnTrue();
         $sms->shouldReceive('identificador')->once()->andReturn('sms');
 
