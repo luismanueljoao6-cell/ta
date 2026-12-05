@@ -119,7 +119,8 @@ class EstudioMusicaServiceProvider extends ServiceProvider
     {
         $registry = $this->app->make(NotificationChannelRegistry::class);
         $registry->registerLazy('estudio.whatsapp', fn () => $this->app->make(EstudioWhatsAppOutboxChannel::class));
-        $registry->registerLazy('estudio.sms', fn () => $this->app->make(EstudioSmsOutboxChannel::class));\n        $registry->registerLazy('estudio.telefone', fn () => $this->app->make(EstudioTelefoneOutboxChannel::class));
+        $registry->registerLazy('estudio.sms', fn () => $this->app->make(EstudioSmsOutboxChannel::class));
+        $registry->registerLazy('estudio.telefone', fn () => $this->app->make(EstudioTelefoneOutboxChannel::class));
         $registry->registerLazy('estudio.email', fn () => $this->app->make(EstudioEmailOutboxChannel::class));
     }
 
