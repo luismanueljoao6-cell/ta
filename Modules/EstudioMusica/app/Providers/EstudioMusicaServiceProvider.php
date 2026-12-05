@@ -16,6 +16,7 @@ use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\EstudioMusica\Console\Commands\EnviarCampanhaGenericaCommand;
 use Modules\EstudioMusica\Console\Commands\ExportarDadosArtistaCommand;
 use Modules\EstudioMusica\Console\Commands\LimparDadosArtistaCommand;
+use Modules\EstudioMusica\Console\Commands\ReconciliarCampanhasMarketingCommand;
 use Modules\EstudioMusica\Http\Middleware\VerificarTokenPortalCliente;
 use Modules\EstudioMusica\Jobs\EnviarCampanhaAniversarioJob;
 use Modules\EstudioMusica\Jobs\EnviarFollowUpPosLancamentoJob;
@@ -93,6 +94,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
                 EnviarCampanhaGenericaCommand::class,
                 ExportarDadosArtistaCommand::class,
                 LimparDadosArtistaCommand::class,
+                ReconciliarCampanhasMarketingCommand::class,
             ]);
         }
 
@@ -181,6 +183,13 @@ class EstudioMusicaServiceProvider extends ServiceProvider
             $schedule->job(new PurgarSolicitacoesAntigasJob)
                 ->weeklyOn(0, '03:00')
                 ->name('estudiomusica:purgar-solicitacoes')
+                ->onOneServer()
+                ->withoutOverlapping();
+
+            // Recupera alterações de estado da Outbox cujo evento não tenha sido processado.
+            $schedule->command('estudiomusica:campanhas-reconciliar')
+                ->everyTenMinutes()
+                ->name('estudiomusica:campanhas-reconciliar')
                 ->onOneServer()
                 ->withoutOverlapping();
         });
