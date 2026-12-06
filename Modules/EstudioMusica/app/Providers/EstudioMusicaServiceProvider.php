@@ -233,6 +233,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
             'estudiomusica.atualizar-estado-projeto',
             'estudiomusica.emitir-cobranca',
             'estudiomusica.gerir-sessoes',
+            'estudiomusica.checkin-checkout',
             PapeisEstudio::EQUIPA_GERIR,
             PapeisEstudio::TERMOS_PUBLICAR,
             'estudiomusica.gerir-marketing',
