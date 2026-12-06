@@ -34,11 +34,4 @@ class ConvidarUtilizadorRequest extends FormRequest
             'papel' => ['nullable', 'string', Rule::in(['Administrador', 'Gestor', 'Operador', 'Utilizador'])],
         ];
     }
-
-    public function messages(): array
-    {
-        return [
-            'email.unique' => 'Já existe uma conta registada com este e-mail.',
-        ];
-    }
 }
