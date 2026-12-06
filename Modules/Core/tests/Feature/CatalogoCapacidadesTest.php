@@ -151,5 +151,10 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertNotNull($marketingEstudio);
         $this->assertTrue($marketingEstudio['delegavel']);
         $this->assertFalse($marketingEstudio['reservada']);
+
+        $estadoProjetoEstudio = $catalogo->encontrar('estudiomusica.atualizar-estado-projeto');
+        $this->assertNotNull($estadoProjetoEstudio);
+        $this->assertTrue($estadoProjetoEstudio['delegavel']);
+        $this->assertFalse($estadoProjetoEstudio['reservada']);
     }
 }
