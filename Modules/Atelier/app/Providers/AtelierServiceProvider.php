@@ -170,8 +170,8 @@ class AtelierServiceProvider extends ServiceProvider
             'atelier.pedidos.ver', 'atelier.pedidos.gerir', 'atelier.pedidos.estado',
             'atelier.pedidos.fotos.ver', 'atelier.pedidos.fotos.gerir',
             'atelier.provas.gerir', 'atelier.medidas.ver', 'atelier.medidas.gerir',
-            'atelier.crm.gerir', 'atelier.equipa.gerir', 'atelier.perfil.gerir',
-            'atelier.portfolio.gerir', 'atelier.campanhas.gerir', 'atelier.orcamentos.gerir',
+            'atelier.crm.gerir', 'atelier.equipa.gerir',
+            'atelier.campanhas.gerir', 'atelier.orcamentos.gerir',
         ];
 
         $capacidades = [];
