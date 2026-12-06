@@ -96,11 +96,28 @@ class PapeisArmazemTest extends TestCase
             'nif' => '630200104',
         ]);
 
-        PapeisArmazem::provisionar((int) $empresa->id);
-
         $registrar = app(PermissionRegistrar::class);
         $registrar->setPermissionsTeamId((int) $empresa->id);
 
+        // Simula permissões antigas já atribuídas ao Operador antes da correção.
+        $permissoesLegadas = collect([
+            'armazem.inventarios.concluir',
+            'armazem.transferencias.expedir',
+            'armazem.transferencias.receber',
+        ])->map(fn (string $nome) => Permission::firstOrCreate([
+            'name' => $nome,
+            'guard_name' => 'web',
+        ]));
+        $operadorLegado = Role::firstOrCreate([
+            'empresa_id' => $empresa->id,
+            'name' => 'Operador',
+            'guard_name' => 'web',
+        ]);
+        $operadorLegado->givePermissionTo($permissoesLegadas);
+
+        PapeisArmazem::provisionar((int) $empresa->id);
+
+        $registrar->setPermissionsTeamId((int) $empresa->id);
         $gestor = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->firstOrFail();
         $operador = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->firstOrFail();
 
@@ -116,6 +133,9 @@ class PapeisArmazemTest extends TestCase
         $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.aprovar'));
         $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.rejeitar'));
         $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.cancelar'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.concluir'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.transferencias.expedir'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.transferencias.receber'));
         $this->assertFalse($operador->hasPermissionTo('armazem.gerir'));
         $this->assertFalse($operador->hasPermissionTo('armazem.stock.minimos.gerir'));
 
@@ -228,9 +248,16 @@ class PapeisArmazemTest extends TestCase
         $registrar->setPermissionsTeamId(null);
         $registrar->forgetCachedPermissions();
 
-        // O Operador não pode aprovar inventários nem configurar armazéns.
+        // O Operador não pode concluir inventários enquanto a decisão estiver
+        // pendente, aprovar, nem expedir/receber movimentos efetivos de stock.
         $this->actingAs($operador)
-            ->post(route('armazem.inventarios.aprovar', 999999))
+            ->post(route('armazem.inventarios.concluir', 999999))
+            ->assertForbidden();
+        $this->post(route('armazem.inventarios.aprovar', 999999))
+            ->assertForbidden();
+        $this->post(route('armazem.transferencias.expedir', 999999))
+            ->assertForbidden();
+        $this->post(route('armazem.transferencias.receber', 999999))
             ->assertForbidden();
         $this->post(route('armazem.store'), [
             'nome' => 'Armazém não autorizado',
