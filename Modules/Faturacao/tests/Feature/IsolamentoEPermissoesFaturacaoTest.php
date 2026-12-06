@@ -373,7 +373,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
             fn () => $this->post(route('faturacao.fornecedores.store'), []),
             fn () => $this->post(route('faturacao.produtos.store'), []),
             fn () => $this->post(route('faturacao.produtos.categorias.store'), []),
-            fn () => $this->post(route('faturacao.compras. receber', 999999)),
+            fn () => $this->post(route('faturacao.compras.receber', 999999)),
         ] as $pedido) {
             $pedido()->assertForbidden();
         }
