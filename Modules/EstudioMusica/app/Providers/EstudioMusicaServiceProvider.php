@@ -234,6 +234,7 @@ class EstudioMusicaServiceProvider extends ServiceProvider
             'estudiomusica.gerir-sessoes',
             PapeisEstudio::EQUIPA_GERIR,
             PapeisEstudio::TERMOS_PUBLICAR,
+            'estudiomusica.gerir-marketing',
         ];
 
         $capacidades = [];
