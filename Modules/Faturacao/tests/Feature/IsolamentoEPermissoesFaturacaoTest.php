@@ -304,6 +304,10 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         ]);
 
         $this->assertTrue($secretaria->fresh()->hasPermissionTo(PapeisFaturacao::ACESSO));
+        $this->assertTrue($secretaria->fresh()->hasPermissionTo(PapeisFaturacao::DOCUMENTOS_VER));
+        $this->assertTrue($secretaria->fresh()->hasPermissionTo(PapeisFaturacao::CATALOGO_GERIR));
+        $this->assertTrue($secretaria->fresh()->hasPermissionTo(PapeisFaturacao::ORCAMENTOS_SUPERVISIONAR));
+        $this->assertFalse($secretaria->fresh()->hasPermissionTo(PapeisFaturacao::DOCUMENTOS_EMITIR));
         $this->assertFalse($secretaria->fresh()->hasPermissionTo(PapeisFaturacao::FISCAL_GERIR));
 
         $registrar->setPermissionsTeamId(null);
