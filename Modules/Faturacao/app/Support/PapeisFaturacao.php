@@ -52,6 +52,13 @@ final class PapeisFaturacao
         self::STOCK_MOVIMENTAR,
     ];
 
+    /** Capacidades antigas preservadas para papéis comuns; excluídas do Operador. */
+    public const PERMISSOES_BASE_COMPATIBILIDADE = [
+        self::DOCUMENTOS_VER,
+        self::CATALOGO_GERIR,
+        self::ORCAMENTOS_SUPERVISIONAR,
+    ];
+
     /** O Operador prepara documentos e movimentos, sem supervisão nem emissão. */
     public const PERMISSOES_OPERADOR = [
         self::COMPRAS_PREPARAR,
@@ -151,6 +158,18 @@ final class PapeisFaturacao
 
             if ($acesso !== null) {
                 $papel->givePermissionTo($acesso);
+
+                // Preservar o comportamento histórico dos papéis comuns.
+                // O Operador é a única exceção: trabalha apenas com rascunhos,
+                // sem consulta de documentos emitidos nem gestão de catálogo.
+                if ($papel->name !== 'Operador') {
+                    $compatibilidade = Permission::query()
+                        ->whereIn('name', self::PERMISSOES_BASE_COMPATIBILIDADE)
+                        ->where('guard_name', 'web')
+                        ->get();
+
+                    $papel->givePermissionTo($compatibilidade);
+                }
             } else {
                 // Testes, comandos e integrações podem criar papéis diretamente.
                 // Se a empresa já aderiu à Faturação, garantir o catálogo antes
