@@ -13,6 +13,7 @@ use Modules\Faturacao\Models\Orcamento;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\OrcamentoService;
 use Modules\Faturacao\Support\Dinheiro;
+use Modules\Faturacao\Support\PapeisFaturacao;
 use Modules\Faturacao\Support\ValidacaoLinhas;
 use Throwable;
 
@@ -39,6 +40,7 @@ class OrcamentoController extends Controller
                         ->orWhereHas('cliente', fn ($cliente) => $cliente->where('nome', 'like', '%'.$termo.'%'));
                 });
             })
+            ->when(! auth()->user()?->can(PapeisFaturacao::ORCAMENTOS_SUPERVISIONAR), fn ($query) => $query->where('estado', 'rascunho'))
             ->when(($filtros['estado'] ?? null) === 'expirado', function ($query) {
                 $query->where(function ($subquery) {
                     $subquery->where('estado', 'expirado')
@@ -113,6 +115,7 @@ class OrcamentoController extends Controller
         $documento = Orcamento::query()
             ->with('cliente')
             ->where('empresa_id', $empresa->id)
+            ->when(! $request->user()->can(PapeisFaturacao::ORCAMENTOS_SUPERVISIONAR), fn ($query) => $query->where('estado', 'rascunho'))
             ->findOrFail($orcamento);
 
         $linhas = collect($documento->linhas ?? [])->map(function (array $linha): array {
