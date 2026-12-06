@@ -49,10 +49,12 @@
                         <p class="text-sm font-medium text-slate-900 dark:text-zinc-100">{{ $cliente->nome }}</p>
                         <p class="text-xs text-slate-500 dark:text-zinc-400">{{ $cliente->nif ?? 'Consumidor final' }}</p>
                     </div>
-                    <a href="{{ route('faturacao.clientes.conta-corrente', $cliente) }}"
-                       class="text-xs font-medium text-indigo-600 hover:text-indigo-500">
-                        Conta corrente →
-                    </a>
+                    @can('faturacao.documentos.ver')
+                        <a href="{{ route('faturacao.clientes.conta-corrente', $cliente) }}"
+                           class="text-xs font-medium text-indigo-600 hover:text-indigo-500">
+                            Conta corrente →
+                        </a>
+                    @endcan
                 </div>
             @empty
                 <p class="px-4 py-6 text-center text-sm text-slate-500 dark:text-zinc-400">Ainda não tens clientes.</p>
