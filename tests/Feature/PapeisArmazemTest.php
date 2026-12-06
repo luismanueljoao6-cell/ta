@@ -86,4 +86,67 @@ class PapeisArmazemTest extends TestCase
         $this->assertTrue($administrador->hasPermissionTo('armazem.inventarios.aprovar'));
         $this->assertTrue($administrador->hasPermissionTo('armazem.inventarios.rejeitar'));
     }
+
+    public function test_provisiona_subconjuntos_operacionais_sem_aprovacao_para_operador(): void
+    {
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa Matriz Armazem',
+            'nif' => '630200104',
+        ]);
+
+        PapeisArmazem::provisionar((int) $empresa->id);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+
+        $gestor = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->firstOrFail();
+        $operador = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->firstOrFail();
+
+        $this->assertEqualsCanonicalizing(
+            PapeisArmazem::PERMISSOES_GESTOR,
+            $gestor->permissions()->pluck('name')->all(),
+        );
+        $this->assertEqualsCanonicalizing(
+            PapeisArmazem::PERMISSOES_OPERADOR,
+            $operador->permissions()->pluck('name')->all(),
+        );
+
+        $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.aprovar'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.rejeitar'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.inventarios.cancelar'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.gerir'));
+        $this->assertFalse($operador->hasPermissionTo('armazem.stock.minimos.gerir'));
+
+        $this->assertTrue($gestor->hasPermissionTo('armazem.inventarios.aprovar'));
+        $this->assertTrue($gestor->hasPermissionTo('armazem.stock.minimos.gerir'));
+        $this->assertFalse($gestor->hasPermissionTo('armazem.gerir'));
+    }
+
+    public function test_papeis_operacionais_sao_isolados_por_empresa(): void
+    {
+        $empresaA = Empresa::create([
+            'nome_comercial' => 'Empresa Operacional A',
+            'nif' => '630200105',
+        ]);
+        $empresaB = Empresa::create([
+            'nome_comercial' => 'Empresa Operacional B',
+            'nif' => '630200106',
+        ]);
+
+        PapeisArmazem::provisionar((int) $empresaA->id);
+        PapeisArmazem::provisionar((int) $empresaB->id);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresaA->id);
+        $gestorA = Role::query()->where('empresa_id', $empresaA->id)->where('name', 'Gestor')->firstOrFail();
+        $operadorA = Role::query()->where('empresa_id', $empresaA->id)->where('name', 'Operador')->firstOrFail();
+
+        $registrar->setPermissionsTeamId((int) $empresaB->id);
+        $gestorB = Role::query()->where('empresa_id', $empresaB->id)->where('name', 'Gestor')->firstOrFail();
+        $operadorB = Role::query()->where('empresa_id', $empresaB->id)->where('name', 'Operador')->firstOrFail();
+
+        $this->assertNotSame($gestorA->id, $gestorB->id);
+        $this->assertNotSame($operadorA->id, $operadorB->id);
+    }
+
 }
