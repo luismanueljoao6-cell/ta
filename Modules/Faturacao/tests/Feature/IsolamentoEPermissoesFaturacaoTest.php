@@ -374,9 +374,15 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
             'faturacao.compras.index',
             'faturacao.compras.criar',
             'faturacao.stock.index',
+            'faturacao.faturas.criar',
+            'faturacao.orcamentos.criar',
         ] as $rota) {
             $this->get(route($rota))->assertOk();
         }
+
+        $this->post(route('faturacao.faturas.guardar'), [])->assertSessionHasErrors();
+        $this->post(route('faturacao.orcamentos.guardar'), [])->assertSessionHasErrors();
+        $this->post(route('faturacao.compras.guardar'), [])->assertSessionHasErrors();
 
         foreach ([
             fn () => $this->get(route('faturacao.recibos.index')),
