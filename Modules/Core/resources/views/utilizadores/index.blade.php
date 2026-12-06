@@ -90,6 +90,40 @@
                             <p class="text-xs text-amber-600">Ativação 2FA pendente</p>
                         @endif
 
+                        @php
+                            $resumoAcesso = $capacidadesPorUtilizador->get($utilizador->id);
+                            $quantidadeCapacidades = $resumoAcesso['capacidades']->sum(fn ($grupo) => $grupo->count());
+                        @endphp
+                        <div class="mt-2 text-xs text-slate-600">
+                            <p><span class="font-medium">Papel:</span>
+                                {{ $resumoAcesso['papeis']->isNotEmpty() ? $resumoAcesso['papeis']->implode(', ') : 'Sem papel atribuído' }}
+                            </p>
+
+                            @if (! $utilizador->ativo)
+                                <p class="mt-1 text-slate-400">Conta inativa; sem capacidades efetivas.</p>
+                            @elseif ($quantidadeCapacidades > 0)
+                                <details class="mt-1">
+                                    <summary class="cursor-pointer font-medium text-indigo-600">
+                                        Ver capacidades efetivas ({{ $quantidadeCapacidades }})
+                                    </summary>
+                                    <div class="mt-2 space-y-2 pl-2">
+                                        @foreach ($resumoAcesso['capacidades'] as $modulo => $capacidadesModulo)
+                                            <div>
+                                                <p class="font-semibold capitalize text-slate-700">{{ $modulo }}</p>
+                                                <ul class="list-disc space-y-1 pl-4 text-slate-500">
+                                                    @foreach ($capacidadesModulo as $capacidade)
+                                                        <li>{{ $capacidade['descricao'] }}</li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </details>
+                            @else
+                                <p class="mt-1 text-slate-400">Sem capacidades catalogadas.</p>
+                            @endif
+                        </div>
+
                         @if (auth()->user()->can('core.utilizadores.permissoes.delegar') && $utilizador->id !== auth()->id() && ! $utilizador->hasRole('Administrador'))
                             @php
                                 $papeisAlvo = $utilizador->getRoleNames()->all();
