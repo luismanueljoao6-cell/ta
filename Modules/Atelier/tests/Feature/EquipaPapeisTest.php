@@ -88,6 +88,14 @@ class EquipaPapeisTest extends TestCase
 
         $registrar->setPermissionsTeamId($empresaB->id);
         $this->assertFalse(Acesso::pode($admin, 'atelier.equipa.gerir'));
+
+        $gestor = User::create(['empresa_id' => $empresaA->id, 'name' => 'Gestor A', 'email' => 'gestor-isolamento@a.test', 'password' => bcrypt('segredo123'), 'ativo' => true]);
+        $registrar->setPermissionsTeamId($empresaA->id);
+        $gestor->assignRole(Role::where('name', 'Gestor')->where('empresa_id', $empresaA->id)->firstOrFail());
+        $this->assertTrue(Acesso::pode($gestor, 'atelier.equipa.gerir'));
+
+        $registrar->setPermissionsTeamId($empresaB->id);
+        $this->assertFalse(Acesso::pode($gestor, 'atelier.equipa.gerir'), 'O papel Gestor de outra empresa não pode conceder capacidades neste tenant.');
     }
 
     public function test_matriz_global_de_gestor_e_operador_e_provisionada_sem_elevar_especialistas(): void
