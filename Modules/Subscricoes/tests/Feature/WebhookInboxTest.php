@@ -229,9 +229,8 @@ class WebhookInboxTest extends TestCase
         $this->assertStringNotContainsString('9900.00', (string) $falha->payload);
         $this->assertSame('Falha interna ao processar o pagamento.', $evento->fresh()->motivo_falha);
 
-        Log::shouldHaveReceived('error')->once()->withArgs(
-            fn (string $mensagem, array $contexto): bool => $mensagem === 'Processamento de webhook falhou; será aplicada nova tentativa.'
-                && ! str_contains(json_encode($contexto), $segredo)
+        Log::shouldHaveReceived('error')->twice()->withArgs(
+            fn (string $mensagem, array $contexto): bool => ! str_contains(json_encode([$mensagem, $contexto]), $segredo)
         );
     }
 
