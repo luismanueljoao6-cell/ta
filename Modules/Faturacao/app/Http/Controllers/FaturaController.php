@@ -22,6 +22,7 @@ use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
+use Modules\Faturacao\Support\PapeisFaturacao;
 use Throwable;
 
 /**
