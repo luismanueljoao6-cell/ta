@@ -68,7 +68,7 @@ final class ServicoGestaoPapeis
                     throw new DomainException('Só um Administrador pode gerir ou promover contas privilegiadas.');
                 }
 
-                if ($alvoAdministrador && $novoPapel !== 'Administrador') {
+                if ($alvoAtual->ativo && $alvoAdministrador && $novoPapel !== 'Administrador') {
                     $outrosAdministradoresAtivos = User::query()
                         ->where('empresa_id', $empresaId)
                         ->where('ativo', true)
