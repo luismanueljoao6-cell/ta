@@ -179,7 +179,7 @@ class AtelierServiceProvider extends ServiceProvider
             $capacidades[$id] = [
                 'descricao' => $descricao,
                 'delegavel' => in_array($id, $delegaveis, true),
-                'reservada' => $id === 'atelier.pedidos.financeiro',
+                'reservada' => false,
             ];
         }
 
