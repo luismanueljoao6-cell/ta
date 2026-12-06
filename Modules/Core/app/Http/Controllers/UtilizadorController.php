@@ -23,6 +23,7 @@ use Modules\Core\Models\User;
 use Modules\Core\Services\ConviteService;
 use Modules\Core\Services\DoisFatoresService;
 use Modules\Core\Services\ServicoConcessaoPermissoes;
+use Modules\Core\Services\ServicoGestaoPapeis;
 use Modules\Core\Services\SessaoDispositivoService;
 use Modules\Core\Support\Acesso;
 use Modules\Core\Support\PapeisCore;
@@ -111,6 +112,23 @@ class UtilizadorController extends Controller
         }
 
         return back()->with('sucesso', "Convite enviado para {$email}.");
+    }
+
+    public function alterarPapel(Request $request, User $utilizador, ServicoGestaoPapeis $servico): RedirectResponse
+    {
+        $this->authorize('changeRole', $utilizador);
+
+        $dados = $request->validate([
+            'papel' => ['required', 'string', Rule::in(['Administrador', 'Gestor', 'Operador', 'Utilizador'])],
+        ]);
+
+        try {
+            $servico->alterar($request->user(), $utilizador, $dados['papel']);
+        } catch (DomainException $e) {
+            return back()->with('erro', $e->getMessage());
+        }
+
+        return back()->with('sucesso', 'Papel do utilizador atualizado.');
     }
 
     public function revogarConvite(Request $request, Convite $convite): RedirectResponse
