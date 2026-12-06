@@ -25,6 +25,7 @@ use Spatie\Permission\Models\Role;
 class ConviteService
 {
     public const MENSAGEM_INVALIDO = 'Este convite é inválido ou expirou. Pede um novo ao administrador da empresa.';
+
     public const MENSAGEM_EMAIL_INDISPONIVEL = 'Não é possível emitir um convite para este endereço.';
 
     public function __construct(
