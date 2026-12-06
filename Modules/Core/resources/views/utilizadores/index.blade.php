@@ -99,6 +99,28 @@
                                 {{ $resumoAcesso['papeis']->isNotEmpty() ? $resumoAcesso['papeis']->implode(', ') : 'Sem papel atribuído' }}
                             </p>
 
+                            @php
+                                $papelGlobalAtual = $resumoAcesso['papeis']->first(
+                                    fn ($papel) => in_array($papel, ['Administrador', 'Gestor', 'Operador', 'Utilizador'], true)
+                                );
+                            @endphp
+                            @can('changeRole', $utilizador)
+                                <form method="POST" action="{{ route('core.utilizadores.papel', $utilizador) }}" class="mt-2 flex flex-wrap items-center gap-2">
+                                    @csrf
+                                    @method('PUT')
+                                    <label for="papel-{{ $utilizador->id }}" class="font-medium">Alterar papel</label>
+                                    <select id="papel-{{ $utilizador->id }}" name="papel" required class="rounded-md border border-slate-300 px-2 py-1 text-xs">
+                                        @if (auth()->user()->hasRole('Administrador'))
+                                            <option value="Administrador" @selected($papelGlobalAtual === 'Administrador')>Administrador</option>
+                                            <option value="Gestor" @selected($papelGlobalAtual === 'Gestor')>Gestor</option>
+                                        @endif
+                                        <option value="Operador" @selected($papelGlobalAtual === 'Operador')>Operador</option>
+                                        <option value="Utilizador" @selected($papelGlobalAtual === 'Utilizador' || $papelGlobalAtual === null)>Utilizador</option>
+                                    </select>
+                                    <button type="submit" class="font-medium text-indigo-600 hover:text-indigo-500">Guardar papel</button>
+                                </form>
+                            @endcan
+
                             @if (! $utilizador->ativo)
                                 <p class="mt-1 text-slate-400">Conta inativa; sem capacidades efetivas.</p>
                             @elseif ($quantidadeCapacidades > 0)
