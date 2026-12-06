@@ -147,5 +147,4 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertFalse($configuracaoArmazem['delegavel']);
         $this->assertTrue($configuracaoArmazem['reservada']);
     }
-
 }
