@@ -64,7 +64,7 @@ class IntegridadeConcessoesTenantTest extends TestCase
                 'name' => 'core.utilizadores.ver',
                 'guard_name' => 'web',
             ])->id,
-            'concedida_por_id' => null,
+            'concedida_por_id' => $concedente->id,
             'ativa' => true,
             'concedida_em' => now(),
             'created_at' => now(),
