@@ -85,6 +85,7 @@
         @endif
 
         @if ($fatura->estado === 'rascunho')
+            @can('faturacao.documentos.emitir')
             <form method="POST" action="{{ route('faturacao.faturas.emitir', $fatura) }}" class="mt-6">
                 @csrf
                 <button type="submit" class="w-full rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
@@ -92,6 +93,7 @@
                 </button>
                 <p class="mt-2 text-center text-xs text-slate-500">Depois de emitida, este documento não pode ser alterado nem apagado — só corrigido por Nota de Crédito.</p>
             </form>
+            @endcan
 
             <div class="mt-4 flex items-center justify-between border-t border-slate-200 pt-4 text-sm">
                 <a href="{{ route('faturacao.faturas.editar', $fatura->id) }}" class="font-medium text-indigo-600 hover:text-indigo-500">Editar rascunho</a>
@@ -118,7 +120,7 @@
                         {{ $fatura->correcao->numero_documento ?? 'rascunho #'.$fatura->correcao->id }}
                     </a>.
                 </div>
-            @elseif (config('faturacao.agt.ativo') && in_array($fatura->agtSubmissao?->estado, ['invalido', 'rejeitado'], true))
+            @elseif (config('faturacao.agt.ativo') && in_array($fatura->agtSubmissao?->estado, ['invalido', 'rejeitado'], true) && auth()->user()->can('faturacao.fiscal.gerir'))
                 <form method="POST" action="{{ route('faturacao.faturas.corrigir', $fatura->id) }}" class="mt-4 rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">
                     @csrf
                     <p>A AGT não aceita reenviar este documento: a correção é uma fatura nova (com outro número) que segue como correção desta.</p>
@@ -149,16 +151,18 @@
                     @endif
 
                     <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-100 pt-3 font-medium">
-                        @if ($resumo['saldo'] > 0)
+                        @if ($resumo['saldo'] > 0 && auth()->user()->can('faturacao.documentos.emitir'))
                             <a href="{{ route('faturacao.recibos.criar', ['fatura' => $fatura->id]) }}" class="text-indigo-600 hover:text-indigo-500">Registar recibo</a>
                         @endif
-                        <a href="{{ route('faturacao.notas.criar', ['tipo' => 'credito', 'fatura' => $fatura->id]) }}" class="text-indigo-600 hover:text-indigo-500">Nota de crédito (parcial)</a>
-                        <a href="{{ route('faturacao.notas.criar', ['tipo' => 'debito', 'fatura' => $fatura->id]) }}" class="text-indigo-600 hover:text-indigo-500">Nota de débito</a>
+                        @can('faturacao.fiscal.gerir')
+                            <a href="{{ route('faturacao.notas.criar', ['tipo' => 'credito', 'fatura' => $fatura->id]) }}" class="text-indigo-600 hover:text-indigo-500">Nota de crédito (parcial)</a>
+                            <a href="{{ route('faturacao.notas.criar', ['tipo' => 'debito', 'fatura' => $fatura->id]) }}" class="text-indigo-600 hover:text-indigo-500">Nota de débito</a>
+                        @endcan
                     </div>
                 </div>
             @endif
 
-            @if ($fatura->notasCreditoDebito->isNotEmpty())
+            @if ($fatura->notasCreditoDebito->isNotEmpty() && auth()->user()->can('faturacao.fiscal.gerir'))
                 <div class="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
                     <p class="font-medium text-slate-700">Notas associadas</p>
                     <ul class="mt-2 space-y-1 text-slate-600">
@@ -172,7 +176,7 @@
                 </div>
             @endif
 
-            @if (! $fatura->notasCreditoDebito->contains('tipo', 'credito'))
+            @if (! $fatura->notasCreditoDebito->contains('tipo', 'credito') && auth()->user()->can('faturacao.fiscal.gerir'))
                 <form method="POST" action="{{ route('faturacao.faturas.anular', $fatura->id) }}" class="mt-4 space-y-2"
                       data-confirmacao="Emitir uma nota de crédito que anula TODA esta fatura? Esta ação é fiscal e não pode ser desfeita.">
                     @csrf
