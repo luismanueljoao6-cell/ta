@@ -247,5 +247,4 @@ class PapeisArmazemTest extends TestCase
             'codigo' => 'NAO-AUTORIZADO',
         ])->assertForbidden();
     }
-
 }
