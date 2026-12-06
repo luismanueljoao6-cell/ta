@@ -13,6 +13,7 @@ use Modules\Faturacao\Models\Compra;
 use Modules\Faturacao\Models\Fornecedor;
 use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\CompraService;
+use Modules\Faturacao\Support\PapeisFaturacao;
 
 class CompraController extends Controller
 {
@@ -26,6 +27,7 @@ class CompraController extends Controller
         ]);
 
         $compras = Compra::query()
+            ->when(! $request->user()->can(PapeisFaturacao::COMPRAS_GERIR), fn ($query) => $query->where('estado', 'rascunho'))
             ->with('fornecedor')
             ->when($dados['q'] ?? null, function ($query, string $termo): void {
                 $query->where(function ($subquery) use ($termo): void {
@@ -118,10 +120,12 @@ class CompraController extends Controller
         return to_route('faturacao.compras.mostrar', $compra)->with('sucesso', 'Compra registada como rascunho.');
     }
 
-    public function mostrar(int $compraId): View
+    public function mostrar(Request $request, int $compraId): View
     {
         // Resolver o ID só depois do middleware tenant identificar a empresa.
-        $compra = Compra::query()->findOrFail($compraId);
+        $compra = Compra::query()
+            ->when(! $request->user()->can(PapeisFaturacao::COMPRAS_GERIR), fn ($query) => $query->where('estado', 'rascunho'))
+            ->findOrFail($compraId);
 
         return view('faturacao::compras.mostrar', [
             'compra' => $compra->load('fornecedor', 'linhas.produto', 'pagamentos'),
