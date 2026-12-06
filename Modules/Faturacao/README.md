@@ -451,8 +451,8 @@ de forma aditiva e idempotente:
 - **Operador** não consulta documentos emitidos, recibos, notas ou conta corrente
   de clientes, não gere produtos/fornecedores, não aprova/recebe/paga/cancela
   compras, não altera estados/converte orçamentos e não faz ajustes diretos de stock.
-- Costureira e Engenheiro continuam excluídos do acesso base; Administrador
-  mantém a exceção mesmo quando acumula um papel especializado.
+- Costureira e Engenheiro ficam bloqueados no módulo mesmo que acumulem outro
+  papel; só Administrador mantém a exceção quando acumula um papel especializado.
 
 As permissões `faturacao.documentos.emitir`, `faturacao.documentos.ver`,
 `faturacao.catalogo.gerir`, `faturacao.orcamentos.supervisionar`,
