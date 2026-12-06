@@ -114,16 +114,20 @@ class UtilizadorController extends Controller
         return back()->with('sucesso', "Convite enviado para {$email}.");
     }
 
-    public function alterarPapel(Request $request, User $utilizador, ServicoGestaoPapeis $servico): RedirectResponse
+    public function alterarPapel(Request $request, int $utilizador, ServicoGestaoPapeis $servico): RedirectResponse
     {
-        $this->authorize('changeRole', $utilizador);
+        $alvo = User::query()
+            ->where('empresa_id', (int) $request->user()->empresa_id)
+            ->findOrFail($utilizador);
+
+        $this->authorize('changeRole', $alvo);
 
         $dados = $request->validate([
             'papel' => ['required', 'string', Rule::in(['Administrador', 'Gestor', 'Operador', 'Utilizador'])],
         ]);
 
         try {
-            $servico->alterar($request->user(), $utilizador, $dados['papel']);
+            $servico->alterar($request->user(), $alvo, $dados['papel']);
         } catch (DomainException $e) {
             return back()->with('erro', $e->getMessage());
         }
