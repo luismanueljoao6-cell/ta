@@ -87,7 +87,7 @@ class CoreServiceProvider extends ServiceProvider
         // Idem para o MenuRegistry — cada módulo instalado regista aqui os
         // seus próprios itens (ver boot() de cada ServiceProvider); tem de
         // ser a MESMA instância em toda a aplicação, daí o singleton.
-        $this->app->singleton(MenuRegistry::class);
+        $this->app->singleton(MenuRegistry::class);\n        $this->app->singleton(CatalogoCapacidades::class);\n        $this->app->singleton(CatalogoCapacidadesInterface::class, fn ($app) => $app->make(CatalogoCapacidades::class));
         $this->app->singleton(TenantProvisionerRegistry::class);
         $this->app->singleton(NotificationChannelRegistry::class);
         $this->app->singleton(AuditPropertySanitizer::class);
@@ -120,6 +120,17 @@ class CoreServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Regista o catálogo Core sem alterar a autorização efetiva das rotas.
+        app(CatalogoCapacidades::class)->registar('core', [
+            PapeisCore::EMPRESA_GERIR => ['descricao' => 'Gerir os dados e definições da empresa', 'delegavel' => false, 'reservada' => true],
+            PapeisCore::SERVICOS_GERIR => ['descricao' => 'Gerir os serviços contratados pela empresa', 'delegavel' => false, 'reservada' => true],
+            PapeisCore::UTILIZADORES_VER => ['descricao' => 'Consultar utilizadores da empresa', 'delegavel' => true, 'reservada' => false],
+            PapeisCore::UTILIZADORES_CONVIDAR => ['descricao' => 'Convidar utilizadores para a empresa', 'delegavel' => false, 'reservada' => false],
+            PapeisCore::UTILIZADORES_GERIR => ['descricao' => 'Gerir contas e estado dos utilizadores', 'delegavel' => false, 'reservada' => false],
+            PapeisCore::UTILIZADORES_2FA_REPOR => ['descricao' => 'Repor a autenticação de dois fatores de um utilizador', 'delegavel' => false, 'reservada' => true],
+            PapeisCore::UTILIZADORES_PERMISSOES_DELEGAR => ['descricao' => 'Delegar capacidades operacionais autorizadas', 'delegavel' => false, 'reservada' => true],
+        ]);
+
         // Substitui o callback automático do Spatie: o Core decide permissões
         // catalogadas e deixa abilities não catalogadas seguir Policies/Gates.
         Gate::before(fn ($utilizador, $ability): ?bool => app(ResolverAutorizacao::class)->decidir($utilizador, (string) $ability));
