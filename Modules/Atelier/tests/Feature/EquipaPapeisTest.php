@@ -127,8 +127,8 @@ class EquipaPapeisTest extends TestCase
         $registrar = app(PermissionRegistrar::class);
         $registrar->setPermissionsTeamId((int) $empresa->id);
 
-        $gestor = User::create(['empresa_id' => $empresa->id, 'name' => 'Gestor HTTP', 'email' => 'gestor-http@atelier.test', 'password' => bcrypt('segredo123'), 'ativo' => true]);
-        $operador = User::create(['empresa_id' => $empresa->id, 'name' => 'Operador HTTP', 'email' => 'operador-http@atelier.test', 'password' => bcrypt('segredo123'), 'ativo' => true]);
+        $gestor = User::create(['empresa_id' => $empresa->id, 'name' => 'Gestor HTTP', 'email' => 'gestor-http@atelier.test', 'password' => bcrypt('segredo123'), 'ativo' => true, 'email_verified_at' => now()]);
+        $operador = User::create(['empresa_id' => $empresa->id, 'name' => 'Operador HTTP', 'email' => 'operador-http@atelier.test', 'password' => bcrypt('segredo123'), 'ativo' => true, 'email_verified_at' => now()]);
 
         $gestor->assignRole(Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->firstOrFail());
         $operador->assignRole(Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->firstOrFail());
