@@ -7,6 +7,8 @@ use Modules\Atelier\Services\EquipaService;
 use Modules\Atelier\Support\PapeisAtelier;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
+use Modules\Core\Http\Middleware\ExigirServico;
+use Modules\Core\Http\Middleware\VerificarSubscricaoAtiva;
 use Modules\Core\Support\Acesso;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -129,6 +131,9 @@ class EquipaPapeisTest extends TestCase
     public function test_gestor_e_operador_respeitam_a_matriz_nas_rotas_http_da_equipa(): void
     {
         $this->withoutVite();
+        // O teste isola autorização por capacidade; subscrição e contratação do módulo
+        // são pré-condições comerciais testadas pelos respetivos middlewares.
+        $this->withoutMiddleware([VerificarSubscricaoAtiva::class, ExigirServico::class]);
         $empresa = Empresa::create(['nome_comercial' => 'Atelier HTTP Matriz', 'nif' => '400000206']);
         PapeisAtelier::provisionar((int) $empresa->id);
 
