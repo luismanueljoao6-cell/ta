@@ -27,9 +27,11 @@ final class CatalogoCapacidades implements CatalogoCapacidadesInterface
             throw new InvalidArgumentException('O identificador do módulo é inválido.');
         }
 
+        $novas = [];
+
         foreach ($capacidades as $id => $dados) {
-            if (! is_string($id) || ! str_starts_with($id, $modulo.'.')) {
-                throw new InvalidArgumentException("A capacidade [{$id}] não pertence ao módulo [{$modulo}].");
+            if (! is_string($id) || preg_match('/^'.preg_quote($modulo, '/').'\\.[a-z0-9][a-z0-9._-]*$/', $id) !== 1) {
+                throw new InvalidArgumentException("O identificador da capacidade [{$id}] é inválido para o módulo [{$modulo}].");
             }
 
             if (isset($this->capacidades[$id])) {
@@ -37,7 +39,9 @@ final class CatalogoCapacidades implements CatalogoCapacidadesInterface
             }
 
             if (! is_array($dados)
-                || ! isset($dados['descricao'], $dados['delegavel'], $dados['reservada'])
+                || ! array_key_exists('descricao', $dados)
+                || ! array_key_exists('delegavel', $dados)
+                || ! array_key_exists('reservada', $dados)
                 || ! is_string($dados['descricao'])
                 || trim($dados['descricao']) === ''
                 || ! is_bool($dados['delegavel'])
@@ -49,7 +53,7 @@ final class CatalogoCapacidades implements CatalogoCapacidadesInterface
                 throw new InvalidArgumentException("A capacidade [{$id}] não pode ser delegável e reservada simultaneamente.");
             }
 
-            $this->capacidades[$id] = [
+            $novas[$id] = [
                 'id' => $id,
                 'modulo' => $modulo,
                 'descricao' => trim($dados['descricao']),
@@ -57,6 +61,9 @@ final class CatalogoCapacidades implements CatalogoCapacidadesInterface
                 'reservada' => $dados['reservada'],
             ];
         }
+
+        // Só altera o catálogo depois de validar o lote inteiro.
+        $this->capacidades = array_merge($this->capacidades, $novas);
     }
 
     public function todas(): array
