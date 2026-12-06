@@ -188,6 +188,7 @@ class OrcamentoController extends Controller
 
         $origem = Orcamento::withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
+            ->when(! $request->user()->can(PapeisFaturacao::ORCAMENTOS_SUPERVISIONAR), fn ($query) => $query->where('estado', 'rascunho'))
             ->findOrFail($orcamento);
         $cliente = isset($dados['cliente_id'])
             ? Cliente::query()->findOrFail($dados['cliente_id'])
