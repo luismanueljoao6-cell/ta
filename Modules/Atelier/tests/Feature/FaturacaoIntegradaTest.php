@@ -11,13 +11,15 @@ use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Exceptions\DocumentoImutavelException;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
+use Modules\Faturacao\Services\ReciboService;
 use Tests\TestCase;
 
 /**
  * Prova a ligação entre o Atelier e o motor fiscal do Faturacao (requisito
- * B): sinal → Recibo sem fatura, entrega → rascunho de Fatura, saldo →
- * Recibo ligado à fatura. Corre o motor fiscal REAL (numeração, hash RSA),
+ * B): adiantamentos sem FA ficam bloqueados; entrega → rascunho de Fatura,
+ * saldo → Recibo ligado à fatura. Corre o motor fiscal REAL (numeração, hash RSA),
  * tal como CadeiaFiscalTest no módulo Faturacao — por isso gera aqui uma
  * chave RSA descartável, com o mesmo procedimento.
  */
@@ -79,67 +81,20 @@ class FaturacaoIntegradaTest extends TestCase
         return app(PedidoFaturacaoService::class);
     }
 
-    public function test_sinal_gera_recibo_emitido_e_assinado_sem_fatura_associada(): void
+    public function test_registo_de_sinal_fica_bloqueado_ate_fluxo_fa_homologado(): void
     {
         [, $cliente] = $this->criarEmpresaComCliente('500000001');
         $pedido = $this->novoPedido($cliente);
 
-        $recibo = $this->servico()->registarSinal($pedido, 3000, 'dinheiro');
+        try {
+            $this->servico()->registarSinal($pedido, 3000, 'dinheiro');
+            $this->fail('Não pode ser emitido um RC avulso como adiantamento.');
+        } catch (PedidoException $e) {
+            $this->assertStringContainsString('FA', $e->getMessage());
+        }
 
-        $this->assertTrue($recibo->estaEmitido());
-        $this->assertNull($recibo->fatura_id, 'Um sinal é um adiantamento — ainda não há fatura a que ligar.');
-        $this->assertNotNull($recibo->numero_documento);
-        $this->assertNotNull($recibo->hash);
-        $this->assertEquals(3000, $recibo->valor);
-
-        $pedido = $pedido->fresh();
-        $this->assertEquals(3000, $pedido->valor_sinal);
-        $this->assertSame($recibo->id, $pedido->recibo_sinal_id);
-    }
-
-    public function test_nao_e_possivel_registar_dois_sinais_no_mesmo_pedido(): void
-    {
-        [, $cliente] = $this->criarEmpresaComCliente('500000002');
-        $pedido = $this->novoPedido($cliente);
-
-        $this->servico()->registarSinal($pedido, 1000, 'dinheiro');
-
-        $this->expectException(PedidoException::class);
-
-        $this->servico()->registarSinal($pedido->fresh(), 1000, 'dinheiro');
-    }
-
-    public function test_sinal_com_valor_zero_e_rejeitado(): void
-    {
-        [, $cliente] = $this->criarEmpresaComCliente('500000003');
-        $pedido = $this->novoPedido($cliente);
-
-        $this->expectException(PedidoException::class);
-
-        $this->servico()->registarSinal($pedido, 0, 'dinheiro');
-    }
-
-    public function test_recibos_do_atelier_entram_na_cadeia_de_numeracao_e_hash_dos_recibos(): void
-    {
-        [, $cliente] = $this->criarEmpresaComCliente('500000004');
-
-        $primeiro = $this->servico()->registarSinal($this->novoPedido($cliente), 1000, 'dinheiro');
-        $segundo = $this->servico()->registarSinal($this->novoPedido($cliente), 2000, 'multicaixa');
-
-        $this->assertSame(1, $primeiro->numero_sequencial);
-        $this->assertSame(2, $segundo->numero_sequencial);
-        $this->assertNull($primeiro->hash_anterior);
-        $this->assertSame($primeiro->hash, $segundo->hash_anterior);
-    }
-
-    public function test_recibo_emitido_pelo_atelier_e_imutavel(): void
-    {
-        [, $cliente] = $this->criarEmpresaComCliente('500000005');
-        $recibo = $this->servico()->registarSinal($this->novoPedido($cliente), 1000, 'dinheiro');
-
-        $this->expectException(DocumentoImutavelException::class);
-
-        $recibo->update(['valor' => 1]);
+        $this->assertSame(0, Recibo::withoutGlobalScopes()->count());
+        $this->assertNull($pedido->fresh()->recibo_sinal_id);
     }
 
     public function test_fatura_final_e_um_rascunho_com_uma_linha_para_a_peca_e_uma_por_material(): void
