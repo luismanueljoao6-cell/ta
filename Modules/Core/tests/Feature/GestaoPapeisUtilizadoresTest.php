@@ -179,6 +179,8 @@ class GestaoPapeisUtilizadoresTest extends TestCase
             ->put(route('core.utilizadores.papel', $alvo), ['papel' => 'Gestor'])
             ->assertRedirect()
             ->assertSessionHas('erro');
+
+        $registrar->setPermissionsTeamId((int) $empresa->id);
         $this->assertFalse($alvo->fresh()->hasRole('Gestor'));
     }
 
@@ -191,6 +193,7 @@ class GestaoPapeisUtilizadoresTest extends TestCase
             ->put(route('core.utilizadores.papel', $alvo), ['papel' => 'Operador'])
             ->assertForbidden();
 
+        app(PermissionRegistrar::class)->setPermissionsTeamId((int) $alvo->empresa_id);
         $this->assertTrue($alvo->fresh()->hasRole('Utilizador'));
     }
 }
