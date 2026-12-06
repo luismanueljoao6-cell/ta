@@ -154,3 +154,29 @@ A PR deve permanecer sem integração até Pint, testes SQLite/MySQL e auditoria
 dependências passarem no commit final. Após implantação, executar
 `php artisan core:provisionar-servicos` para provisionar as novas capacidades nas
 empresas existentes.
+
+## Atualização (2026-12-06) — teto do papel Operador no Armazém
+
+A decisão funcional registada na issue #67 esclareceu que o Operador não deve receber
+por defeito capacidades que executam movimentos efetivos de stock ou que submetem
+inventários para fecho/aprovação:
+
+- O Operador mantém consulta, criação/preparação de inventários, registo de contagens,
+  consulta/criação de rascunhos de transferências e consulta de relatórios.
+- `armazem.inventarios.concluir` fica fora do papel até decisão funcional explícita:
+  concluir um inventário sem diferenças fecha-o, e com diferenças encaminha-o para
+  aprovação; não deve ser confundido com a simples contagem.
+- `armazem.transferencias.expedir` e `armazem.transferencias.receber` ficam fora
+  do papel, pois retiram/creditam stock entre armazéns.
+- Aprovar/rejeitar/cancelar inventários, cancelar transferências, gerir armazéns e
+  configurar mínimos continuam fora do Operador. O Gestor mantém a matriz operacional
+  já provisionada, incluindo aprovação sujeita à segregação de funções do serviço.
+
+O provisionamento revoga especificamente as permissões antigas conhecidas do Armazém
+que ultrapassam o novo teto do Operador. Não usa `syncPermissions()` e não remove
+permissões personalizadas nem capacidades de outros módulos. A suite cobre também
+um papel Operador legado que já tinha recebido as três permissões agora retiradas.
+
+Após implantação, executar `php artisan core:provisionar-servicos` para reconciliar
+os papéis das empresas existentes; confirmar a saída sem falhas antes de considerar
+a matriz aplicada em produção.
