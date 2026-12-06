@@ -40,6 +40,8 @@ class EquipaPapeisTest extends TestCase
         $papeis = Role::where('name', $papel)->get();
 
         $this->assertCount(2, $papeis, 'Cada empresa deve ter o seu proprio papel.');
+        $this->assertCount(2, Role::where('name', 'Gestor')->get());
+        $this->assertCount(2, Role::where('name', 'Operador')->get());
         $this->assertEqualsCanonicalizing(
             [$empresaA->id, $empresaB->id],
             $papeis->pluck('empresa_id')->all()
