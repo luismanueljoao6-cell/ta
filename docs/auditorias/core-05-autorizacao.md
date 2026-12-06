@@ -1,6 +1,6 @@
 # CORE-05 — Permissões e autorização
 
-Estado: **concluído quanto à migração dos módulos** (passos 1 a 5 concluídos; Armazém, Atelier, Estúdio e Faturação usam permissões explícitas). A matriz completa, gerada do código, está em
+Estado: **migração base concluída; matriz operacional da Faturação em refinamento**. Armazém, Atelier, Estúdio e Faturação usam permissões explícitas. A matriz completa, gerada do código, está em
 [`core-05-matriz-autorizacao.md`](core-05-matriz-autorizacao.md).
 
 ## O que foi verificado na `main`
@@ -123,3 +123,34 @@ Na branch `core-05/resolver-permissoes-e-delegacao`:
   o contrato `AuthorizationInterface`; foi mantido sem duplicar essa cobertura.
 - A validação CI da PR #134 foi concluída com sucesso antes da integração.
 - Continua pendente a migração dos módulos de `papel:` para `permission:`; será feita por módulo e sem ampliar acessos.
+
+## Atualização (2026-12-06) — matriz operacional da Faturação
+
+A revisão da matriz aprovada identificou que o catálogo anterior era demasiado grosso:
+o Operador recebia acesso a documentos emitidos e ações de catálogo, enquanto o Gestor
+não recebia gestão de compras nem emissão normal de faturas/recibos.
+
+A correção em preparação separa capacidades por operação:
+
+- Gestor: consulta documentos, emite faturas e recibos, gere produtos, supervisiona
+  orçamentos, gere fornecedores/compras e gere stock.
+- Operador: clientes e produtos em leitura, rascunhos e orçamentos, preparação de compras,
+  consulta de fornecedores e movimentos normais de stock. Só consulta faturas/orçamentos/
+  compras em rascunho; não vê recibos nem documentos emitidos.
+- Operador não pode criar produtos/categorias, alterar estados/converter orçamentos,
+  gerir fornecedores, receber/cancelar/pagar compras ou fazer ajustes diretos de stock.
+- Administrador mantém as operações fiscais sensíveis: anulação, correção, notas,
+  evidências do adquirente e SAF-T. Gestor pode emitir faturas e recibos, mas não pode
+  executar essas operações fiscais reservadas.
+- Os filtros por papel também se aplicam às listas, detalhes, painel e API de faturas;
+  não dependem apenas de esconder botões na interface.
+
+Novas capacidades: `faturacao.documentos.ver`, `faturacao.documentos.emitir`,
+`faturacao.catalogo.gerir`, `faturacao.orcamentos.supervisionar`,
+`faturacao.compras.preparar` e `faturacao.stock.movimentar`. O provisionamento é
+aditivo/idempotente e continua a preservar permissões personalizadas.
+
+A PR deve permanecer sem integração até Pint, testes SQLite/MySQL e auditoria de
+dependências passarem no commit final. Após implantação, executar
+`php artisan core:provisionar-servicos` para provisionar as novas capacidades nas
+empresas existentes.

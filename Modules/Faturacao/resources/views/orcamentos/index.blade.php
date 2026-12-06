@@ -68,6 +68,7 @@
                                 <a href="{{ route('faturacao.orcamentos.editar', $orcamento->id) }}" class="text-amber-600">Editar</a>
                             @endif
                             <form method="POST" action="{{ route('faturacao.orcamentos.duplicar', $orcamento->id) }}">@csrf<button class="text-slate-600">Copiar</button></form>
+                            @can('faturacao.orcamentos.supervisionar')
                             @if(in_array($orcamento->estado,['rascunho','enviado']) && !$expirado)
                                 <form method="POST" action="{{ route('faturacao.orcamentos.estado',$orcamento->id) }}">@csrf @method('PATCH')<input type="hidden" name="estado" value="aceite"><button class="text-emerald-700">Marcar aceite</button></form>
                                 <form method="POST" action="{{ route('faturacao.orcamentos.estado',$orcamento->id) }}">@csrf @method('PATCH')<input type="hidden" name="estado" value="recusado"><button class="text-red-600">Recusar</button></form>
@@ -75,6 +76,7 @@
                             @if($orcamento->estado === 'aceite' && !$expirado)
                                 <form method="POST" action="{{ route('faturacao.orcamentos.converter',$orcamento->id) }}">@csrf<button class="font-semibold text-emerald-700">Converter em fatura</button></form>
                             @endif
+                            @endcan
                         </div>
                     </td>
                 </tr>

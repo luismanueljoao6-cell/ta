@@ -33,8 +33,13 @@ class ClienteController extends Controller
         return view('faturacao::clientes.index', compact('clientes'));
     }
 
-    public function contaCorrente(Request $request, Cliente $cliente, ContaCorrenteClienteService $contas): View
+    public function contaCorrente(Request $request, int $clienteId, ContaCorrenteClienteService $contas): View
     {
+        // Resolver o cliente depois de IdentificarTenant para não executar
+        // route model binding antes de o contexto da empresa estar definido.
+        $cliente = Cliente::query()->findOrFail($clienteId);
+        abort_unless((int) $cliente->empresa_id === (int) $request->user()->empresa_id, 404);
+
         $dados = $request->validate([
             'inicio' => ['nullable', 'date'],
             'fim' => ['nullable', 'date', 'after_or_equal:inicio'],

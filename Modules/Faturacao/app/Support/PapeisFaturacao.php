@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Support;
 
 use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
 use Modules\Core\Services\RegistoEmpresaService;
 use Modules\Core\Support\Servico;
 use Spatie\Permission\Models\Permission;
@@ -14,8 +15,8 @@ use Spatie\Permission\PermissionRegistrar;
  *
  * A atribuição é aditiva: não remove permissões personalizadas nem altera
  * papéis de outros módulos. O acesso base mantém-se nos papéis existentes,
- * exceto Costureira e Engenheiro; as operações fiscais ficam reservadas
- * ao Administrador.
+ * exceto Costureira e Engenheiro. O Gestor pode emitir faturas/recibos;
+ * operações fiscais sensíveis permanecem reservadas ao Administrador.
  */
 final class PapeisFaturacao
 {
@@ -27,12 +28,72 @@ final class PapeisFaturacao
 
     public const FISCAL_GERIR = 'faturacao.fiscal.gerir';
 
+    public const DOCUMENTOS_VER = 'faturacao.documentos.ver';
+
+    public const DOCUMENTOS_EMITIR = 'faturacao.documentos.emitir';
+
+    public const CATALOGO_GERIR = 'faturacao.catalogo.gerir';
+
+    public const ORCAMENTOS_SUPERVISIONAR = 'faturacao.orcamentos.supervisionar';
+
+    public const COMPRAS_PREPARAR = 'faturacao.compras.preparar';
+
+    public const STOCK_MOVIMENTAR = 'faturacao.stock.movimentar';
+
+    /** Capacidades delegáveis do Gestor, sem operações fiscais reservadas. */
+    public const PERMISSOES_GESTOR = [
+        self::ACESSO,
+        self::COMPRAS_GERIR,
+        self::STOCK_GERIR,
+        self::DOCUMENTOS_VER,
+        self::DOCUMENTOS_EMITIR,
+        self::CATALOGO_GERIR,
+        self::ORCAMENTOS_SUPERVISIONAR,
+        self::COMPRAS_PREPARAR,
+        self::STOCK_MOVIMENTAR,
+    ];
+
+    /** Capacidades antigas preservadas para papéis comuns; excluídas do Operador. */
+    public const PERMISSOES_BASE_COMPATIBILIDADE = [
+        self::DOCUMENTOS_VER,
+        self::CATALOGO_GERIR,
+        self::ORCAMENTOS_SUPERVISIONAR,
+    ];
+
+    /** O Operador prepara documentos e movimentos, sem supervisão nem emissão. */
+    public const PERMISSOES_OPERADOR = [
+        self::COMPRAS_PREPARAR,
+        self::STOCK_MOVIMENTAR,
+    ];
+
     public const PERMISSOES = [
         self::ACESSO,
         self::COMPRAS_GERIR,
         self::STOCK_GERIR,
         self::FISCAL_GERIR,
+        self::DOCUMENTOS_VER,
+        self::DOCUMENTOS_EMITIR,
+        self::CATALOGO_GERIR,
+        self::ORCAMENTOS_SUPERVISIONAR,
+        self::COMPRAS_PREPARAR,
+        self::STOCK_MOVIMENTAR,
     ];
+
+    public static function podeAceder(?User $utilizador): bool
+    {
+        if ($utilizador === null) {
+            return false;
+        }
+
+        if (
+            $utilizador->hasAnyRole(['Costureira', 'Engenheiro'])
+            && ! $utilizador->hasRole('Administrador')
+        ) {
+            return false;
+        }
+
+        return $utilizador->can(self::ACESSO);
+    }
 
     public static function provisionar(int $empresaId): void
     {
@@ -63,6 +124,22 @@ final class PapeisFaturacao
             ]);
 
             $administrador->givePermissionTo($permissoes);
+
+            // Papéis globais por empresa: Gestor recebe supervisão operacional;
+            // Operador apenas prepara compras e regista movimentos de stock.
+            $gestor = Role::firstOrCreate([
+                'name' => 'Gestor',
+                'guard_name' => 'web',
+                'empresa_id' => $empresaId,
+            ]);
+            $gestor->givePermissionTo(self::PERMISSOES_GESTOR);
+
+            $operador = Role::firstOrCreate([
+                'name' => 'Operador',
+                'guard_name' => 'web',
+                'empresa_id' => $empresaId,
+            ]);
+            $operador->givePermissionTo(self::PERMISSOES_OPERADOR);
         } finally {
             $registrar->setPermissionsTeamId($equipaAnterior);
             $registrar->forgetCachedPermissions();
@@ -98,6 +175,18 @@ final class PapeisFaturacao
 
             if ($acesso !== null) {
                 $papel->givePermissionTo($acesso);
+
+                // Preservar o comportamento histórico dos papéis comuns.
+                // O Operador é a única exceção: trabalha apenas com rascunhos,
+                // sem consulta de documentos emitidos nem gestão de catálogo.
+                if ($papel->name !== 'Operador') {
+                    $compatibilidade = Permission::query()
+                        ->whereIn('name', self::PERMISSOES_BASE_COMPATIBILIDADE)
+                        ->where('guard_name', 'web')
+                        ->get();
+
+                    $papel->givePermissionTo($compatibilidade);
+                }
             } else {
                 // Testes, comandos e integrações podem criar papéis diretamente.
                 // Se a empresa já aderiu à Faturação, garantir o catálogo antes

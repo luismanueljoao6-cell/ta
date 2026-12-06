@@ -22,6 +22,7 @@ use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
+use Modules\Faturacao\Support\PapeisFaturacao;
 use Throwable;
 
 /**
@@ -76,6 +77,7 @@ class FaturaController extends Controller
                         ->orWhereHas('cliente', fn ($cliente) => $cliente->where('nome', 'like', "%{$termo}%"));
                 });
             })
+            ->when(! auth()->user()?->can(PapeisFaturacao::DOCUMENTOS_VER), fn ($query) => $query->where('estado', 'rascunho'))
             ->when($dados['estado'] ?? null, fn ($query, string $estado) => $query->where('estado', $estado))
             ->latest('id')
             ->paginate(20)
@@ -154,6 +156,7 @@ class FaturaController extends Controller
     public function mostrar(int $fatura): View
     {
         $modelo = Fatura::with('linhas', 'cliente', 'notasCreditoDebito', 'recibos', 'agtSubmissao', 'correcao')->findOrFail($fatura);
+        abort_unless($modelo->estado === 'rascunho' || auth()->user()?->can(PapeisFaturacao::DOCUMENTOS_VER), 404);
 
         return view('faturacao::faturas.mostrar', [
             'fatura' => $modelo,

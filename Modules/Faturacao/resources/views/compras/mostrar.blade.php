@@ -8,7 +8,10 @@
     <section class="rounded-lg border bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"><div class="mb-3 flex justify-between"><span class="font-semibold">Estado: {{ ucfirst($compra->estado) }}</span><span>{{ $compra->referencia_fornecedor ?: 'Sem referência externa' }}</span></div>
         <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead class="text-left"><tr><th class="p-2">Artigo</th><th class="p-2">Qtd.</th><th class="p-2">Preço</th><th class="p-2">IVA</th><th class="p-2">Total</th></tr></thead><tbody>@foreach ($compra->linhas as $linha)<tr class="border-t dark:border-zinc-700"><td class="p-2">{{ $linha->descricao }}</td><td class="p-2">{{ $linha->quantidade }}</td><td class="p-2">{{ number_format((float) $linha->preco_unitario, 2, ',', '.') }}</td><td class="p-2">{{ number_format((float) $linha->valor_iva, 2, ',', '.') }}</td><td class="p-2">{{ number_format((float) $linha->total, 2, ',', '.') }}</td></tr>@endforeach</tbody></table></div>
         <div class="mt-4 ml-auto max-w-xs space-y-1 text-right text-sm"><p>Subtotal: {{ number_format((float) $compra->subtotal, 2, ',', '.') }} Kz</p><p>IVA: {{ number_format((float) $compra->total_iva, 2, ',', '.') }} Kz</p><p class="text-lg font-bold">Total: {{ number_format((float) $compra->total, 2, ',', '.') }} Kz</p></div>
-        @if ($compra->estado === 'rascunho')<div class="mt-5 flex flex-wrap gap-2 border-t pt-4 dark:border-zinc-700"><form method="POST" action="{{ route('faturacao.compras.receber', $compra) }}">@csrf<button class="rounded-md bg-emerald-700 px-5 py-2 font-semibold text-white" data-confirmacao="Confirmas a receção? O stock será atualizado uma única vez?">Confirmar receção e atualizar stock</button></form><form method="POST" action="{{ route('faturacao.compras.cancelar', $compra) }}">@csrf<button class="rounded-md border border-rose-300 px-5 py-2 font-semibold text-rose-700" data-confirmacao="Cancelar esta compra? O stock não será alterado.">Cancelar rascunho</button></form></div>@elseif ($compra->recebida_em)<p class="mt-4 text-sm text-emerald-700">Recebida em {{ $compra->recebida_em->format('d/m/Y H:i') }}.</p>@endif
+        @if ($compra->estado === 'rascunho')
+            @can('faturacao.compras.gerir')<div class="mt-5 flex flex-wrap gap-2 border-t pt-4 dark:border-zinc-700"><form method="POST" action="{{ route('faturacao.compras.receber', $compra) }}">@csrf<button class="rounded-md bg-emerald-700 px-5 py-2 font-semibold text-white" data-confirmacao="Confirmas a receção? O stock será atualizado uma única vez?">Confirmar receção e atualizar stock</button></form><form method="POST" action="{{ route('faturacao.compras.cancelar', $compra) }}">@csrf<button class="rounded-md border border-rose-300 px-5 py-2 font-semibold text-rose-700" data-confirmacao="Cancelar esta compra? O stock não será alterado.">Cancelar rascunho</button></form></div>@endcan
+        @elseif ($compra->recebida_em)<p class="mt-4 text-sm text-emerald-700">Recebida em {{ $compra->recebida_em->format('d/m/Y H:i') }}.</p>@endif
+        @can('faturacao.compras.gerir')
         <div class="mt-4 grid gap-2 border-t pt-4 text-sm dark:border-zinc-700 sm:grid-cols-3">
             <p>Total pago: <strong>{{ number_format((float) $compra->total_pago, 2, ',', '.') }} Kz</strong></p>
             <p>Por pagar: <strong>{{ number_format(max(0, (float) $compra->total - (float) $compra->total_pago), 2, ',', '.') }} Kz</strong></p>
@@ -39,6 +42,7 @@
                 <button class="rounded-md bg-blue-700 px-5 py-2 font-semibold text-white">Registar pagamento</button>
             </form>
         @endif
+        @endcan
     </section>
 </div>
 @endsection

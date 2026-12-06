@@ -13,6 +13,7 @@ use Modules\Faturacao\Http\Controllers\FaturaController;
 Route::middleware([
     'auth:sanctum',
     'tenant',
+    'papel.nao:Costureira,Engenheiro',
     'subscricao.ativa',
     'servico:faturacao',
     'throttle:api',
