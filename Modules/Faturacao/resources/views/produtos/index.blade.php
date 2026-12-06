@@ -45,6 +45,7 @@
             </div>
         @endif
 
+        @can('faturacao.catalogo.gerir')
         <div class="grid gap-4 lg:grid-cols-2">
             <form method="POST" action="{{ route('faturacao.produtos.store') }}" class="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:bg-zinc-900 dark:border-zinc-800">
                 @csrf
@@ -75,6 +76,7 @@
                 <p class="text-xs text-slate-500 dark:text-zinc-400">As categorias pertencem apenas à empresa atual.</p>
             </form>
         </div>
+        @endcan
 
         <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:bg-zinc-900 dark:border-zinc-800">
             <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-zinc-800">
