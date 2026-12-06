@@ -18,7 +18,7 @@ use Modules\Faturacao\Http\Controllers\StockController;
 | Faturação é feita por permissões explícitas provisionadas pelo Core.
 | Durante o grace period, a emissão continua bloqueada no serviço fiscal.
 */
-Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:faturacao', 'permission:faturacao.acesso'])
+Route::middleware(['auth', 'tenant', 'papel.nao:Costureira,Engenheiro', 'subscricao.ativa', 'servico:faturacao', 'permission:faturacao.acesso'])
     ->prefix('faturacao')
     ->name('faturacao.')
     ->group(function () {
