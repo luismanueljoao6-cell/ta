@@ -6,16 +6,20 @@ use DomainException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Request;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Modules\Subscricoes\Exceptions\GatewayPagamentoException;
 use Modules\Subscricoes\Models\WebhookEvento;
+use Modules\Subscricoes\Services\Gateways\Contracts\GatewayPagamentoInterface;
 use Modules\Subscricoes\Services\PagamentoService;
+use RuntimeException;
 use Throwable;
 
 /**
- * O controller do webhook despacha este Job e responde 200 ao gateway de
- * imediato — o processamento em si corre em segundo plano.
+ * O job transporta apenas o ID do evento. O payload, a referência e o valor
+ * permanecem na inbox protegida e nunca são serializados na fila.
  */
 class ProcessarPagamentoConfirmadoJob implements ShouldQueue
 {
@@ -28,70 +32,106 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
 
     public array $backoff = [10, 30, 60, 300, 900];
 
-    public function __construct(
-        protected string $gatewayIdentificador,
-        protected string $referenciaExterna,
-        protected array $payloadBruto,
-        protected ?string $valorRecebido = null,
-        protected ?int $webhookEventoId = null,
-    ) {}
+    public function __construct(public int $webhookEventoId) {}
 
-    public function handle(PagamentoService $pagamentoService): void
-    {
-        try {
-            $pagamento = $pagamentoService->localizarPorReferencia($this->referenciaExterna);
+    public function handle(
+        PagamentoService $pagamentoService,
+        GatewayPagamentoInterface $gateway,
+    ): void {
+        $evento = WebhookEvento::query()->find($this->webhookEventoId);
 
-            // Uma referência válida não basta: o pagamento também tem de
-            // pertencer ao gateway que autenticou e enviou esta notificação.
-            if ($pagamento->gateway !== $this->gatewayIdentificador) {
-                throw new DomainException(
-                    "Gateway da notificação ({$this->gatewayIdentificador}) não corresponde ao gateway do pagamento {$pagamento->id} ({$pagamento->gateway})."
-                );
-            }
-
-            // Via webhook o valor pago é obrigatório: sem ele não há como
-            // verificar o pagamento (só a confirmação manual dispensa o valor).
-            if ($this->valorRecebido === null || $this->valorRecebido === '') {
-                throw new DomainException("Notificação do gateway sem valor pago (pagamento {$pagamento->id}): confirmar manualmente.");
-            }
-
-            $pagamentoService->confirmar($pagamento, $this->payloadBruto, null, $this->valorRecebido);
-
-            $this->atualizarEvento(WebhookEvento::PROCESSADO);
-        } catch (DomainException $e) {
-            // Regra de negócio violada (ex.: valor pago inferior ao devido):
-            // repetir não resolve — falha de vez e fica para revisão manual.
-            Log::critical('Pagamento recebido rejeitado — requer revisão manual', [
-                'gateway' => $this->gatewayIdentificador,
-                'erro_tipo' => get_class($e),
-            ]);
-
-            $this->atualizarEvento(WebhookEvento::REJEITADO, 'Notificação rejeitada por regra de negócio; revisão manual necessária.');
-
-            $this->fail($e);
-        } catch (Throwable $e) {
-            Log::error('ProcessarPagamentoConfirmadoJob falhou', [
-                'gateway' => $this->gatewayIdentificador,
-                'tentativa' => $this->attempts(),
-                'erro_tipo' => get_class($e),
-            ]);
-
-            $this->atualizarEvento(WebhookEvento::FALHADO, 'Falha interna ao processar o pagamento.');
-
-            throw $e; // permite ao Laravel gerir novas tentativas / backoff
-        }
-    }
-
-    /**
-     * Estado final de um job esgotado. Só toca em eventos ainda "em aberto":
-     * um evento já marcado como processado/rejeitado não deve ser sobrescrito.
-     */
-    public function failed(?Throwable $e): void
-    {
-        if ($this->webhookEventoId === null) {
+        if ($evento === null || in_array($evento->estado, [
+            WebhookEvento::PROCESSADO,
+            WebhookEvento::REJEITADO,
+            WebhookEvento::ILEGIVEL,
+            WebhookEvento::RESOLVIDO,
+        ], true)) {
             return;
         }
 
+        try {
+            if ($evento->gateway !== $gateway->identificador()) {
+                throw new DomainException('Gateway do evento não corresponde ao processador configurado.');
+            }
+
+            $pedido = Request::create('/', 'POST', [], [], [], [
+                'CONTENT_TYPE' => 'application/json',
+            ], (string) $evento->corpo_bruto);
+
+            $notificacao = $gateway->interpretarNotificacao($pedido);
+            $referencia = trim((string) ($notificacao['referencia_externa'] ?? ''));
+            $valor = isset($notificacao['valor']) ? (string) $notificacao['valor'] : '';
+
+            if ($referencia === '' || $valor === '') {
+                throw new GatewayPagamentoException('Notificação sem referência ou valor obrigatório.');
+            }
+
+            if ($evento->referencia_externa !== null
+                && ! hash_equals((string) $evento->referencia_externa, $referencia)) {
+                throw new DomainException('A referência interpretada diverge da referência guardada.');
+            }
+
+            if ($evento->valor !== null && ! hash_equals((string) $evento->valor, $valor)) {
+                throw new DomainException('O valor interpretado diverge do valor guardado.');
+            }
+
+            $evento->forceFill([
+                'referencia_externa' => $referencia,
+                'valor' => $valor,
+            ])->save();
+
+            $pagamento = $pagamentoService->localizarPorReferencia($referencia);
+
+            if ($pagamento->gateway !== $evento->gateway) {
+                throw new DomainException('Gateway do pagamento não corresponde ao evento recebido.');
+            }
+
+            $pagamentoService->confirmar($pagamento, $notificacao['payload'] ?? [], null, $valor);
+            $this->atualizarEvento(WebhookEvento::PROCESSADO);
+        } catch (GatewayPagamentoException $e) {
+            Log::critical('Webhook não interpretável; requer revisão manual.', [
+                'webhook_evento_id' => $evento->id,
+                'erro_tipo' => class_basename($e),
+            ]);
+
+            $this->atualizarEvento(
+                WebhookEvento::ILEGIVEL,
+                'Notificação não interpretável; revisão manual necessária.'
+            );
+
+            return;
+        } catch (DomainException $e) {
+            Log::critical('Pagamento recebido rejeitado por regra de negócio.', [
+                'webhook_evento_id' => $evento->id,
+                'erro_tipo' => class_basename($e),
+            ]);
+
+            $this->atualizarEvento(
+                WebhookEvento::REJEITADO,
+                'Notificação rejeitada por regra de negócio; revisão manual necessária.'
+            );
+
+            return;
+        } catch (Throwable $e) {
+            Log::error('Processamento de webhook falhou; será aplicada nova tentativa.', [
+                'webhook_evento_id' => $evento->id,
+                'tentativa' => $this->attempts(),
+                'erro_tipo' => class_basename($e),
+            ]);
+
+            $this->atualizarEvento(
+                WebhookEvento::FALHADO,
+                'Falha interna ao processar o pagamento.'
+            );
+
+            // Não anexar a exceção original: o Laravel serializa a exceção
+            // em failed_jobs.exception quando esgotam as tentativas.
+            throw new RuntimeException('Falha interna ao processar o pagamento.');
+        }
+    }
+
+    public function failed(?Throwable $exception): void
+    {
         try {
             WebhookEvento::query()
                 ->whereKey($this->webhookEventoId)
@@ -101,29 +141,37 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
                     'motivo_falha' => 'Falha interna ao processar o pagamento.',
                 ]);
         } catch (Throwable $inner) {
-            Log::warning('Não foi possível atualizar o evento de webhook falhado', ['erro_tipo' => get_class($inner)]);
+            Log::warning('Não foi possível atualizar o estado final do webhook.', [
+                'webhook_evento_id' => $this->webhookEventoId,
+                'erro_tipo' => class_basename($inner),
+            ]);
         }
     }
 
     protected function atualizarEvento(string $estado, ?string $motivo = null): void
     {
-        if ($this->webhookEventoId === null) {
-            return;
-        }
-
         try {
             $dados = [
                 'estado' => $estado,
-                'motivo_falha' => $motivo !== null ? mb_substr($motivo, 0, 1000) : null,
+                'motivo_falha' => $motivo,
             ];
 
-            if (in_array($estado, [WebhookEvento::PROCESSADO, WebhookEvento::REJEITADO], true)) {
+            if (in_array($estado, [
+                WebhookEvento::PROCESSADO,
+                WebhookEvento::REJEITADO,
+                WebhookEvento::ILEGIVEL,
+            ], true)) {
                 $dados['processado_em'] = now();
             }
 
-            WebhookEvento::query()->whereKey($this->webhookEventoId)->increment('tentativas', 1, $dados);
+            WebhookEvento::query()
+                ->whereKey($this->webhookEventoId)
+                ->increment('tentativas', 1, $dados);
         } catch (Throwable $e) {
-            Log::warning('Não foi possível atualizar o evento de webhook', ['erro_tipo' => get_class($e)]);
+            Log::warning('Não foi possível atualizar o estado do webhook.', [
+                'webhook_evento_id' => $this->webhookEventoId,
+                'erro_tipo' => class_basename($e),
+            ]);
         }
     }
 }
