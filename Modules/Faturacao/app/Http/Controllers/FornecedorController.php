@@ -8,6 +8,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Modules\Faturacao\Models\Fornecedor;
+use Modules\Faturacao\Support\PapeisFaturacao;
 
 class FornecedorController extends Controller
 {
@@ -15,7 +16,9 @@ class FornecedorController extends Controller
     {
         $dados = $request->validate(['q' => ['nullable', 'string', 'max:100'],
             'estado' => ['nullable', 'in:ativos,inativos,todos']]);
+        $podeGerirFornecedores = $request->user()->can(PapeisFaturacao::COMPRAS_GERIR);
         $fornecedores = Fornecedor::query()
+            ->when(! $podeGerirFornecedores, fn ($query) => $query->where('ativo', true))
             ->when($dados['q'] ?? null, function ($query, string $termo): void {
                 $query->where(function ($subquery) use ($termo): void {
                     $subquery->where('nome', 'like', '%'.$termo.'%')
@@ -23,7 +26,7 @@ class FornecedorController extends Controller
                         ->orWhere('telefone', 'like', '%'.$termo.'%');
                 });
             })
-            ->when(($dados['estado'] ?? 'ativos') !== 'todos', fn ($query) => $query->where('ativo', ($dados['estado'] ?? 'ativos') === 'ativos'))
+            ->when($podeGerirFornecedores && ($dados['estado'] ?? 'ativos') !== 'todos', fn ($query) => $query->where('ativo', ($dados['estado'] ?? 'ativos') === 'ativos'))
             ->orderBy('nome')->paginate(20)->withQueryString();
 
         return view('faturacao::fornecedores.index', compact('fornecedores'));
@@ -31,6 +34,7 @@ class FornecedorController extends Controller
 
     public function atualizar(Request $request, int $fornecedorId): RedirectResponse
     {
+        abort_unless($request->user()->can(PapeisFaturacao::COMPRAS_GERIR), 403);
         $empresaId = (int) $request->user()->empresa_id;
         // Resolver depois de IdentificarTenant; evitar route model binding prematuro.
         $fornecedor = Fornecedor::query()->findOrFail($fornecedorId);
@@ -53,6 +57,7 @@ class FornecedorController extends Controller
 
     public function alternarEstado(Request $request, int $fornecedorId): RedirectResponse
     {
+        abort_unless($request->user()->can(PapeisFaturacao::COMPRAS_GERIR), 403);
         $fornecedor = Fornecedor::query()->findOrFail($fornecedorId);
         abort_unless((int) $fornecedor->empresa_id === (int) $request->user()->empresa_id, 404);
 
@@ -63,6 +68,7 @@ class FornecedorController extends Controller
 
     public function guardar(Request $request): RedirectResponse
     {
+        abort_unless($request->user()->can(PapeisFaturacao::COMPRAS_GERIR), 403);
         $empresaId = (int) $request->user()->empresa_id;
         $dados = $request->validate([
             'nome' => ['required', 'string', 'max:180'],
