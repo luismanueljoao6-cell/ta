@@ -3,8 +3,8 @@
 namespace Modules\Armazem\Providers;
 
 use Illuminate\Support\ServiceProvider;
-use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Armazem\Support\PapeisArmazem;
+use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Services\MenuRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\Core\Support\Acesso;
