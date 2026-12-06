@@ -148,5 +148,4 @@ class PapeisArmazemTest extends TestCase
         $this->assertNotSame($gestorA->id, $gestorB->id);
         $this->assertNotSame($operadorA->id, $operadorB->id);
     }
-
 }
