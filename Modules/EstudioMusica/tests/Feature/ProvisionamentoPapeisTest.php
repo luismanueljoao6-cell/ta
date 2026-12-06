@@ -214,4 +214,27 @@ class ProvisionamentoPapeisTest extends TestCase
         $this->actingAs($gestorEquipa)->get(route('estudiomusica.termos.index'))->assertForbidden();
         $this->actingAs($gestorEquipa)->get(route('estudiomusica.salas.index'))->assertForbidden();
     }
+
+    public function test_gestor_recebe_supervisao_operacional_sem_capacidades_tecnicas_do_engenheiro(): void
+    {
+        $admin = $this->registar('510000007', 'gestor-estudio@example.test', ['estudio']);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $admin->empresa_id);
+
+        $gestor = Role::query()->where('empresa_id', $admin->empresa_id)->where('name', 'Gestor')->firstOrFail();
+        $rececao = Role::query()->where('empresa_id', $admin->empresa_id)->where('name', PapeisEstudio::RECECAO)->firstOrFail();
+        $engenheiro = Role::query()->where('empresa_id', $admin->empresa_id)->where('name', PapeisEstudio::ENGENHEIRO)->firstOrFail();
+
+        $this->assertTrue($gestor->hasPermissionTo('estudiomusica.gerir-salas'));
+        $this->assertTrue($gestor->hasPermissionTo('estudiomusica.gerir-projetos'));
+        $this->assertTrue($gestor->hasPermissionTo('estudiomusica.emitir-cobranca'));
+        $this->assertTrue($gestor->hasPermissionTo(PapeisEstudio::EQUIPA_GERIR));
+        $this->assertTrue($gestor->hasPermissionTo(PapeisEstudio::TERMOS_PUBLICAR));
+        $this->assertFalse($gestor->hasPermissionTo('estudiomusica.upload-audio'));
+
+        $this->assertFalse($rececao->hasPermissionTo(PapeisEstudio::EQUIPA_GERIR));
+        $this->assertFalse($engenheiro->hasPermissionTo(PapeisEstudio::EQUIPA_GERIR));
+        $this->assertTrue($engenheiro->hasPermissionTo('estudiomusica.upload-audio'));
+    }
 }
