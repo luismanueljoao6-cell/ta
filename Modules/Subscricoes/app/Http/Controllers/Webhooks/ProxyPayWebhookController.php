@@ -80,13 +80,7 @@ class ProxyPayWebhookController extends Controller
         ]);
 
         try {
-            ProcessarPagamentoConfirmadoJob::dispatch(
-                $gateway,
-                $notificacao['referencia_externa'],
-                $notificacao['payload'],
-                $notificacao['valor'] ?? null,
-                $evento->id,
-            );
+            ProcessarPagamentoConfirmadoJob::dispatch((int) $evento->id);
         } catch (Throwable $e) {
             Log::critical('Webhook guardado, mas o processamento falhou/não foi despachado — a reconciliação reprocessa', [
                 'gateway' => $gateway,
