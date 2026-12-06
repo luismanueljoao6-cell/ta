@@ -220,7 +220,7 @@ class GestaoPapeisUtilizadoresTest extends TestCase
 
         $this->actingAs($admin)
             ->put(route('core.utilizadores.papel', $alvo), ['papel' => 'Operador'])
-            ->assertForbidden();
+            ->assertNotFound();
 
         app(PermissionRegistrar::class)->setPermissionsTeamId((int) $alvo->empresa_id);
         $this->assertTrue($alvo->fresh()->hasRole('Utilizador'));
