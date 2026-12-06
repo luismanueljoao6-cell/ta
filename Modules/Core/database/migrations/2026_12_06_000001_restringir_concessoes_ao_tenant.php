@@ -52,9 +52,9 @@ return new class extends Migration
         });
 
         Schema::table('concessoes_permissoes', function (Blueprint $table) {
-            $table->dropForeign('concessoes_permissoes_utilizador_id_foreign');
-            $table->dropForeign('concessoes_permissoes_concedida_por_id_foreign');
-            $table->dropForeign('concessoes_permissoes_revogada_por_id_foreign');
+            $table->dropForeign(['utilizador_id']);
+            $table->dropForeign(['concedida_por_id']);
+            $table->dropForeign(['revogada_por_id']);
 
             $table->foreign(['empresa_id', 'utilizador_id'], 'concessoes_destinatario_empresa_fk')
                 ->references(['empresa_id', 'id'])
@@ -78,9 +78,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('concessoes_permissoes', function (Blueprint $table) {
-            $table->dropForeign('concessoes_destinatario_empresa_fk');
-            $table->dropForeign('concessoes_concedente_empresa_fk');
-            $table->dropForeign('concessoes_revogador_empresa_fk');
+            $table->dropForeign(['empresa_id', 'utilizador_id']);
+            $table->dropForeign(['empresa_id', 'concedida_por_id']);
+            $table->dropForeign(['empresa_id', 'revogada_por_id']);
 
             $table->foreign('utilizador_id')->references('id')->on('users')->cascadeOnDelete();
             $table->foreign('concedida_por_id')->references('id')->on('users')->nullOnDelete();
