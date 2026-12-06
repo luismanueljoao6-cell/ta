@@ -87,4 +87,32 @@ class EquipaPapeisTest extends TestCase
         $registrar->setPermissionsTeamId($empresaB->id);
         $this->assertFalse(Acesso::pode($admin, 'atelier.equipa.gerir'));
     }
+
+    public function test_matriz_global_de_gestor_e_operador_e_provisionada_sem_elevar_especialistas(): void
+    {
+        $empresa = Empresa::create(['nome_comercial' => 'Atelier Matriz', 'nif' => '400000205']);
+        PapeisAtelier::provisionar((int) $empresa->id);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+
+        $gestor = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->firstOrFail();
+        $operador = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->firstOrFail();
+        $costureira = Role::query()->where('empresa_id', $empresa->id)->where('name', config('atelier.papel_costureira'))->firstOrFail();
+
+        $this->assertTrue($gestor->hasPermissionTo('atelier.crm.gerir'));
+        $this->assertTrue($gestor->hasPermissionTo('atelier.equipa.gerir'));
+        $this->assertTrue($gestor->hasPermissionTo('atelier.campanhas.gerir'));
+        $this->assertFalse($gestor->hasPermissionTo('atelier.pedidos.financeiro'));
+        $this->assertFalse($gestor->hasPermissionTo('atelier.perfil.gerir'));
+
+        $this->assertTrue($operador->hasPermissionTo('atelier.pedidos.gerir'));
+        $this->assertTrue($operador->hasPermissionTo('atelier.crm.gerir'));
+        $this->assertFalse($operador->hasPermissionTo('atelier.equipa.gerir'));
+        $this->assertFalse($operador->hasPermissionTo('atelier.perfil.gerir'));
+
+        $this->assertTrue($costureira->hasPermissionTo('atelier.pedidos.estado'));
+        $this->assertFalse($costureira->hasPermissionTo('atelier.crm.gerir'));
+        $this->assertFalse($costureira->hasPermissionTo('atelier.equipa.gerir'));
+    }
 }
