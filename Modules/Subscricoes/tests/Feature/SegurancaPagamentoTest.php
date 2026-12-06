@@ -15,6 +15,7 @@ use Modules\Subscricoes\Jobs\VerificarSubscricoesExpiradasJob;
 use Modules\Subscricoes\Models\Pagamento;
 use Modules\Subscricoes\Models\Plano;
 use Modules\Subscricoes\Models\Subscricao;
+use Modules\Subscricoes\Models\WebhookEvento;
 use Modules\Subscricoes\Services\Gateways\Contracts\GatewayPagamentoInterface;
 use Modules\Subscricoes\Services\Gateways\ProxyPayGateway;
 use Modules\Subscricoes\Services\PagamentoService;
@@ -24,7 +25,11 @@ use Tests\TestCase;
 
 class GatewayPagamentoTeste implements GatewayPagamentoInterface
 {
-    public function __construct(private bool $falha = false) {}
+    public function __construct(
+        private bool $falha = false,
+        private ?string $valorWebhook = null,
+        private ?string $referenciaWebhook = null,
+    ) {}
 
     public function identificador(): string
     {
@@ -47,7 +52,17 @@ class GatewayPagamentoTeste implements GatewayPagamentoInterface
 
     public function interpretarNotificacao(Request $request): array
     {
-        return ['referencia_externa' => 'x', 'estado' => 'confirmado', 'payload' => []];
+        $notificacao = [
+            'referencia_externa' => $this->referenciaWebhook ?? 'x',
+            'estado' => 'confirmado',
+            'payload' => [],
+        ];
+
+        if ($this->valorWebhook !== null) {
+            $notificacao['valor'] = $this->valorWebhook;
+        }
+
+        return $notificacao;
     }
 }
 
@@ -55,11 +70,14 @@ class SegurancaPagamentoTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function usarGateway(bool $falha = false): void
-    {
+    protected function usarGateway(
+        bool $falha = false,
+        ?string $valorWebhook = null,
+        ?string $referenciaWebhook = null,
+    ): void {
         $this->app->singleton(
             GatewayPagamentoInterface::class,
-            fn () => new GatewayPagamentoTeste($falha)
+            fn () => new GatewayPagamentoTeste($falha, $valorWebhook, $referenciaWebhook)
         );
     }
 
@@ -165,8 +183,17 @@ class SegurancaPagamentoTest extends TestCase
         [$empresa, $plano] = $this->cenario('810000004');
         $pagamento = app(SubscricaoService::class)->iniciar($empresa, $plano);
 
-        (new ProcessarPagamentoConfirmadoJob('gateway-teste', (string) $pagamento->referencia_externa, [], null))
-            ->handle(app(PagamentoService::class));
+        $evento = WebhookEvento::query()->create([
+            'empresa_id' => $empresa->id,
+            'gateway' => 'gateway-teste',
+            'chave_evento' => hash('sha256', 'sem-valor-'.$empresa->id),
+            'corpo_bruto' => '{}',
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+        app(TenantManager::class)->set((int) $empresa->id);
+
+        (new ProcessarPagamentoConfirmadoJob((int) $evento->id))
+            ->handle(app(PagamentoService::class), app(GatewayPagamentoInterface::class));
 
         $this->assertSame('pendente', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
         $this->assertSame('trial', $empresa->fresh()->estado_subscricao);
@@ -178,8 +205,18 @@ class SegurancaPagamentoTest extends TestCase
         [$empresa, $plano] = $this->cenario('810000005');
         $pagamento = app(SubscricaoService::class)->iniciar($empresa, $plano);
 
-        (new ProcessarPagamentoConfirmadoJob('gateway-teste', (string) $pagamento->referencia_externa, [], '9900.00'))
-            ->handle(app(PagamentoService::class));
+        $this->usarGateway(false, '9900.00', (string) $pagamento->referencia_externa);
+        $evento = WebhookEvento::query()->create([
+            'empresa_id' => $empresa->id,
+            'gateway' => 'gateway-teste',
+            'chave_evento' => hash('sha256', 'com-valor-'.$empresa->id),
+            'corpo_bruto' => '{}',
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+        app(TenantManager::class)->set((int) $empresa->id);
+
+        (new ProcessarPagamentoConfirmadoJob((int) $evento->id))
+            ->handle(app(PagamentoService::class), app(GatewayPagamentoInterface::class));
 
         $this->assertSame('confirmado', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
         $this->assertSame('ativa', $empresa->fresh()->estado_subscricao);
