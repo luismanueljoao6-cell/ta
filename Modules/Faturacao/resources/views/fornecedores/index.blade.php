@@ -8,7 +8,17 @@
     </div>
     @if (session('sucesso'))<div class="rounded-md bg-emerald-50 p-3 text-sm text-emerald-700">{{ session('sucesso') }}</div>@endif
     @if ($errors->any())<div class="rounded-md bg-rose-50 p-3 text-sm text-rose-700">{{ $errors->first() }}</div>@endif
-    <form method="GET" class="flex flex-wrap gap-2"><input name="q" value="{{ request('q') }}" placeholder="Nome, NIF ou telefone" class="rounded-md border px-3 py-2"><select name="estado" class="rounded-md border px-3 py-2"><option value="ativos" @selected(request('estado', 'ativos') === 'ativos')>Ativos</option><option value="inativos" @selected(request('estado') === 'inativos')>Inativos</option><option value="todos" @selected(request('estado') === 'todos')>Todos</option></select><button class="rounded-md bg-slate-900 px-4 py-2 text-white">Filtrar</button></form>
+    <form method="GET" class="flex flex-wrap gap-2">
+        <input name="q" value="{{ request('q') }}" placeholder="Nome, NIF ou telefone" class="rounded-md border px-3 py-2">
+        @can('faturacao.compras.gerir')
+            <select name="estado" class="rounded-md border px-3 py-2">
+                <option value="ativos" @selected(request('estado', 'ativos') === 'ativos')>Ativos</option>
+                <option value="inativos" @selected(request('estado') === 'inativos')>Inativos</option>
+                <option value="todos" @selected(request('estado') === 'todos')>Todos</option>
+            </select>
+        @endcan
+        <button class="rounded-md bg-slate-900 px-4 py-2 text-white">Filtrar</button>
+    </form>
     @can('faturacao.compras.gerir')
     <section class="rounded-lg border bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 class="mb-3 font-semibold">Novo fornecedor</h2>
