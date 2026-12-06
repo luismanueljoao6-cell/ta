@@ -272,5 +272,4 @@ class ConfirmacaoManualTest extends TestCase
         $this->assertArrayNotHasKey('operador_email', $propriedades);
         $this->assertStringNotContainsString($operador->email, (string) $linha->properties);
     }
-
 }

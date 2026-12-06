@@ -176,6 +176,7 @@ class ContratosPublicosTest extends TestCase
 
             $this->assertSame(7, $contexto->id());
             $this->assertFalse($contexto->emBypass());
+
             return 'feito';
         });
 
@@ -205,5 +206,4 @@ class ContratosPublicosTest extends TestCase
         $this->assertNull($contexto->id());
         $this->assertFalse($contexto->emBypass());
     }
-
 }
