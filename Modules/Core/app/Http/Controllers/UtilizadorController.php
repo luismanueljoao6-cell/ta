@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Modules\Core\Contracts\AuditLoggerInterface;
+use Modules\Core\Contracts\CatalogoCapacidadesInterface;
 use Modules\Core\Contracts\LimitesDaEmpresa;
 use Modules\Core\Http\Requests\ConfirmarPalavraPasseRequest;
 use Modules\Core\Http\Requests\ConvidarUtilizadorRequest;
@@ -51,8 +52,27 @@ class UtilizadorController extends Controller
         $this->authorize('viewAny', Convite::class);
         $this->garantirPermissao($request->user(), PapeisCore::UTILIZADORES_VER);
 
+        $utilizadores = $request->user()->empresa->utilizadores()->orderBy('name')->get();
+        $capacidadesCatalogadas = app(CatalogoCapacidadesInterface::class)->todas();
+
+        // Consulta o resolver central para apresentar apenas capacidades realmente efetivas.
+        // Não calcula permissões por papel nesta camada nem confia em pivots diretos do Spatie.
+        $capacidadesPorUtilizador = $utilizadores->mapWithKeys(function (User $utilizador) use ($capacidadesCatalogadas): array {
+            $efetivas = collect($capacidadesCatalogadas)
+                ->filter(fn (array $capacidade): bool => $utilizador->can($capacidade['id']))
+                ->groupBy('modulo');
+
+            return [
+                $utilizador->id => [
+                    'papeis' => $utilizador->getRoleNames()->values(),
+                    'capacidades' => $efetivas,
+                ],
+            ];
+        });
+
         return view('core::utilizadores.index', [
-            'utilizadores' => $request->user()->empresa->utilizadores()->orderBy('name')->get(),
+            'utilizadores' => $utilizadores,
+            'capacidadesPorUtilizador' => $capacidadesPorUtilizador,
             // A TenantScope do model restringe aos convites desta empresa.
             'convites' => Convite::query()->pendentes()->latest()->get(),
             'concessoes' => ConcessaoPermissao::query()
