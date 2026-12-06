@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Armazem\Support\PapeisArmazem;
 use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
+use Modules\Core\Support\Servico;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -189,4 +191,61 @@ class PapeisArmazemTest extends TestCase
         $this->assertNotSame($gestorA->id, $gestorB->id);
         $this->assertNotSame($operadorA->id, $operadorB->id);
     }
+
+    public function test_rotas_http_respeitam_as_capacidades_do_gestor_e_operador(): void
+    {
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa Autorizacao HTTP',
+            'nif' => '630200108',
+        ]);
+        $empresa->aderirServicos([Servico::Faturacao]);
+
+        $gestor = User::create([
+            'empresa_id' => $empresa->id,
+            'name' => 'Gestor Armazem',
+            'email' => 'gestor-http@teste.ao',
+            'password' => 'Senha-Forte-123!',
+        ]);
+        $operador = User::create([
+            'empresa_id' => $empresa->id,
+            'name' => 'Operador Armazem',
+            'email' => 'operador-http@teste.ao',
+            'password' => 'Senha-Forte-123!',
+        ]);
+
+        PapeisArmazem::provisionar((int) $empresa->id);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+        $gestor->assignRole(Role::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('name', 'Gestor')
+            ->firstOrFail());
+        $operador->assignRole(Role::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('name', 'Operador')
+            ->firstOrFail());
+        $registrar->setPermissionsTeamId(null);
+        $registrar->forgetCachedPermissions();
+
+        // O Operador não pode aprovar inventários nem configurar armazéns.
+        $this->actingAs($operador)
+            ->post(route('armazem.inventarios.aprovar', 999999))
+            ->assertForbidden();
+        $this->post(route('armazem.store'), [
+            'nome' => 'Armazém não autorizado',
+            'codigo' => 'NAO-AUTORIZADO',
+        ])->assertForbidden();
+
+        // O Gestor passa pela autorização de aprovação, mas continua sem
+        // permissão para alterar a configuração estrutural do armazém.
+        $this->actingAs($gestor)
+            ->post(route('armazem.inventarios.aprovar', 999999))
+            ->assertNotFound();
+        $this->post(route('armazem.store'), [
+            'nome' => 'Armazém não autorizado',
+            'codigo' => 'NAO-AUTORIZADO',
+        ])->assertForbidden();
+    }
+
 }
