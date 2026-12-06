@@ -238,4 +238,28 @@ class ProvisionamentoPapeisTest extends TestCase
         $this->assertFalse($engenheiro->hasPermissionTo(PapeisEstudio::EQUIPA_GERIR));
         $this->assertTrue($engenheiro->hasPermissionTo('estudiomusica.upload-audio'));
     }
+
+    public function test_gestor_tem_acesso_http_as_areas_operacionais_aprovadas(): void
+    {
+        $admin = $this->registar('510000008', 'gestor-http-estudio@example.test', ['estudio']);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $admin->empresa_id);
+
+        $gestor = User::create([
+            'empresa_id' => $admin->empresa_id,
+            'name' => 'Gestor HTTP Estúdio',
+            'email' => 'gestor-http-estudio-utilizador@example.test',
+            'password' => Hash::make('Senha-segura-123'),
+            'ativo' => true,
+        ]);
+        $gestor->assignRole(Role::query()
+            ->where('empresa_id', $admin->empresa_id)
+            ->where('name', 'Gestor')
+            ->firstOrFail());
+
+        $this->actingAs($gestor)->get(route('estudiomusica.salas.index'))->assertOk();
+        $this->actingAs($gestor)->get(route('estudiomusica.equipa.index'))->assertOk();
+        $this->actingAs($gestor)->get(route('estudiomusica.termos.index'))->assertOk();
+    }
 }
