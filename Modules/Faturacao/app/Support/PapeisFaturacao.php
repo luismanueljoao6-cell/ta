@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Support;
 
 use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
 use Modules\Core\Services\RegistoEmpresaService;
 use Modules\Core\Support\Servico;
 use Spatie\Permission\Models\Permission;
@@ -77,6 +78,22 @@ final class PapeisFaturacao
         self::COMPRAS_PREPARAR,
         self::STOCK_MOVIMENTAR,
     ];
+
+    public static function podeAceder(?User $utilizador): bool
+    {
+        if ($utilizador === null) {
+            return false;
+        }
+
+        if (
+            $utilizador->hasAnyRole(['Costureira', 'Engenheiro'])
+            && ! $utilizador->hasRole('Administrador')
+        ) {
+            return false;
+        }
+
+        return $utilizador->can(self::ACESSO);
+    }
 
     public static function provisionar(int $empresaId): void
     {
