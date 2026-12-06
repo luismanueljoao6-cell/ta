@@ -432,6 +432,17 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $this->actingAs($operador)
             ->post(route('faturacao.stock.store'), [
                 'produto_id' => $produto->id,
+                'tipo' => 'entrada',
+                'quantidade' => '1.000',
+                'motivo' => 'Entrada autorizada',
+                'chave_idempotencia' => (string) Str::uuid(),
+            ])
+            ->assertRedirect(route('faturacao.stock.index'))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($operador)
+            ->post(route('faturacao.stock.store'), [
+                'produto_id' => $produto->id,
                 'tipo' => 'ajuste',
                 'quantidade' => '1.000',
                 'motivo' => 'Ajuste não autorizado',
