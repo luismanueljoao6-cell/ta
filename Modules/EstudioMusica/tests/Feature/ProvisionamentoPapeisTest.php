@@ -241,6 +241,7 @@ class ProvisionamentoPapeisTest extends TestCase
 
     public function test_gestor_tem_acesso_http_as_areas_operacionais_aprovadas(): void
     {
+        $this->withoutVite();
         $admin = $this->registar('510000008', 'gestor-http-estudio@example.test', ['estudio']);
 
         $registrar = app(PermissionRegistrar::class);
