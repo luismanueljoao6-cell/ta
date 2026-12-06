@@ -253,6 +253,7 @@ class ProvisionamentoPapeisTest extends TestCase
             'email' => 'gestor-http-estudio-utilizador@example.test',
             'password' => Hash::make('Senha-segura-123'),
             'ativo' => true,
+            'email_verified_at' => now(),
         ]);
         $gestor->assignRole(Role::query()
             ->where('empresa_id', $admin->empresa_id)
