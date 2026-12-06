@@ -5,12 +5,14 @@ namespace Modules\Faturacao\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
 use Modules\Core\Support\Servico;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Support\PapeisFaturacao;
 use Spatie\Permission\Models\Permission;
@@ -399,5 +401,30 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $this->get(route('faturacao.saft.criar'))->assertForbidden();
         $this->post(route('faturacao.faturas.anular', $emitida->id))->assertForbidden();
         $this->post(route('faturacao.faturas.corrigir', $emitida->id))->assertForbidden();
+    }
+
+    public function test_operador_regista_entradas_e_saidas_mas_nao_pode_fazer_ajustes_diretos(): void
+    {
+        $operador = $this->criarUtilizador($this->empresaA, 'operador-stock@a.ao', 'Operador');
+        $produto = Produto::create([
+            'empresa_id' => $this->empresaA->id,
+            'nome' => 'Produto para movimentos',
+            'unidade' => 'un',
+            'preco_unitario' => '100.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => true,
+            'stock_minimo' => '0.000',
+        ]);
+
+        $this->actingAs($operador)
+            ->post(route('faturacao.stock.store'), [
+                'produto_id' => $produto->id,
+                'tipo' => 'ajuste',
+                'quantidade' => '1.000',
+                'motivo' => 'Ajuste não autorizado',
+                'chave_idempotencia' => (string) Str::uuid(),
+            ])
+            ->assertForbidden();
     }
 }
