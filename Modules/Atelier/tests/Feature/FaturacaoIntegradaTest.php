@@ -7,6 +7,7 @@ use Modules\Atelier\Exceptions\PedidoException;
 use Modules\Atelier\Models\Pedido;
 use Modules\Atelier\Models\PedidoMaterial;
 use Modules\Atelier\Services\PedidoFaturacaoService;
+use Modules\Atelier\Services\PedidoStatusService;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Cliente;
@@ -187,6 +188,60 @@ class FaturacaoIntegradaTest extends TestCase
         }
 
         $this->assertNull($pedido->fresh()->recibo_saldo_final_id);
+    }
+
+    public function test_sinal_legado_nao_reduz_saldo_nem_permite_entrega(): void
+    {
+        [, $cliente] = $this->criarEmpresaComCliente('500000014');
+        $pedido = $this->novoPedido($cliente, 1000);
+
+        $reciboLegado = app(ReciboService::class)->emitir(
+            (int) $pedido->empresa_id,
+            (int) $pedido->cliente_id,
+            '1140.00',
+            'dinheiro',
+            null,
+        );
+        $pedido->update([
+            'valor_sinal' => '1140.00',
+            'recibo_sinal_id' => $reciboLegado->id,
+        ]);
+
+        $fatura = $this->servico()->gerarFaturaFinalRascunho($pedido);
+        app(FaturaService::class)->emitir($fatura);
+        $pedido->update(['status' => 'pronto_para_retirada']);
+
+        $this->assertSame(114000, $pedido->fresh()->saldoEmFaltaEmCentimos());
+
+        try {
+            app(PedidoStatusService::class)->avancarPara($pedido->fresh(), 'entregue');
+            $this->fail('Um RC avulso sem FA não pode liquidar a fatura final.');
+        } catch (PedidoException $e) {
+            $this->assertSame('pronto_para_retirada', $pedido->fresh()->status);
+        }
+    }
+
+    public function test_recibo_ligado_a_ft_liquida_pedido_mesmo_sem_ponteiro_legado(): void
+    {
+        [, $cliente] = $this->criarEmpresaComCliente('500000015');
+        $pedido = $this->novoPedido($cliente, 1000);
+        $fatura = $this->servico()->gerarFaturaFinalRascunho($pedido);
+        app(FaturaService::class)->emitir($fatura);
+
+        app(ReciboService::class)->emitir(
+            (int) $pedido->empresa_id,
+            (int) $pedido->cliente_id,
+            '1140.00',
+            'transferencia',
+            (int) $fatura->id,
+        );
+        $pedido->update(['status' => 'pronto_para_retirada']);
+
+        $this->assertSame(0, $pedido->fresh()->saldoEmFaltaEmCentimos());
+
+        $entregue = app(PedidoStatusService::class)->avancarPara($pedido->fresh(), 'entregue');
+
+        $this->assertSame('entregue', $entregue->status);
     }
 
     public function test_pagamento_final_sem_sinal_usa_saldo_oficial_do_gateway(): void

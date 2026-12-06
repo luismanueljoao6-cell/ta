@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Log;
 use Modules\Atelier\Events\PedidoMudouEstado;
 use Modules\Atelier\Exceptions\PedidoException;
 use Modules\Atelier\Models\Pedido;
+use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Fatura;
-use Modules\Faturacao\Support\Dinheiro;
 
 class PedidoStatusService
 {
@@ -103,9 +103,10 @@ class PedidoStatusService
             throw PedidoException::entregaSemFaturaEmitida();
         }
 
-        $saldo = Dinheiro::centimos($fatura->valor_total) - Dinheiro::centimos($pedido->valor_sinal ?? 0);
-
-        if ($saldo > 0 && $pedido->recibo_saldo_final_id === null) {
+        // A entrega depende do saldo fiscal real, não do valor_sinal legado.
+        // Um RC avulso sem FA não liquida a FT; recibos associados à FT pelo
+        // módulo Faturação são reconhecidos mesmo sem o ponteiro legado no pedido.
+        if (app(FaturacaoGateway::class)->saldoEmCentimos($fatura) > 0) {
             throw PedidoException::entregaComSaldoPorPagar();
         }
     }

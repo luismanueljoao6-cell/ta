@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Core\Models\User;
 use Modules\Core\Traits\BelongsToTenant;
+use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Recibo;
@@ -159,13 +160,21 @@ class Pedido extends Model
     }
 
     /**
-     * Saldo em falta para a entrega, depois de descontado o sinal já pago.
-     * Usado tanto na view do pedido como por PedidoFaturacaoService ao
-     * emitir o recibo do saldo final.
+     * Saldo fiscal em falta. Um recibo legado sem FA associada não pode ser
+     * abatido manualmente ao total do pedido; quando existe FT, a Faturação
+     * é a única fonte de verdade para recibos, notas e abatimentos.
      */
     public function saldoEmFaltaEmCentimos(): int
     {
-        return $this->totalComIvaEmCentimos() - Dinheiro::centimos($this->valor_sinal ?? 0);
+        if ($this->fatura_id === null) {
+            return $this->totalComIvaEmCentimos();
+        }
+
+        $fatura = Fatura::withoutGlobalScopes()
+            ->where('empresa_id', $this->empresa_id)
+            ->findOrFail($this->fatura_id);
+
+        return max(0, app(FaturacaoGateway::class)->saldoEmCentimos($fatura));
     }
 
     public function saldoEmFalta(): float
