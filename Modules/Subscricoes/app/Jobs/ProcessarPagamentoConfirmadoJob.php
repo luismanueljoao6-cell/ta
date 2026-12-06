@@ -99,7 +99,7 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
                 'Notificação não interpretável; revisão manual necessária.'
             );
 
-            $this->fail(new DomainException('Notificação não interpretável; revisão manual necessária.'));
+            return;
         } catch (DomainException $e) {
             Log::critical('Pagamento recebido rejeitado por regra de negócio.', [
                 'webhook_evento_id' => $evento->id,
@@ -111,7 +111,7 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
                 'Notificação rejeitada por regra de negócio; revisão manual necessária.'
             );
 
-            $this->fail(new DomainException('Notificação rejeitada por regra de negócio.'));
+            return;
         } catch (Throwable $e) {
             Log::error('Processamento de webhook falhou; será aplicada nova tentativa.', [
                 'webhook_evento_id' => $evento->id,
