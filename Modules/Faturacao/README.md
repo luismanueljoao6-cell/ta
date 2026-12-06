@@ -437,20 +437,29 @@ implicitamente em RG.
 Esta flag não representa certificação do software pela AGT.
 ## Autorização por empresa
 
-As rotas autenticadas usam o middleware `permission:` do Spatie, sempre depois
-de `tenant`. O catálogo `Support\PapeisFaturacao` provisiona as permissões
-por empresa através do `TenantProvisionerRegistry`:
+As rotas autenticadas usam o middleware `permission:` depois de `tenant`.
+O catálogo `Support\\PapeisFaturacao` provisiona capacidades por empresa,
+de forma aditiva e idempotente:
 
-- `faturacao.acesso`: acesso às áreas correntes e criação/gestão de rascunhos.
-- `faturacao.compras.gerir`: fornecedores e compras.
-- `faturacao.stock.gerir`: consulta e movimentos de stock.
-- `faturacao.fiscal.gerir`: emissão/anulação/correção de documentos, recibos
-  fiscais, evidências do adquirente e exportação SAF-T.
+- `faturacao.acesso`: áreas correntes, clientes e criação/gestão de rascunhos.
+- **Gestor**: consulta documentos, emite faturas e recibos, gere catálogo,
+  supervisiona orçamentos, fornecedores, compras e stock.
+- **Operador**: consulta produtos/clientes, cria orçamentos e rascunhos,
+  prepara compras e regista entradas/saídas de stock.
+- **Administrador**: recebe o catálogo completo, incluindo anulações,
+  correções, notas fiscais, evidências do adquirente e SAF-T.
+- **Operador** não consulta documentos emitidos, recibos ou notas, não gere
+  produtos/fornecedores, não aprova/recebe/paga/cancela compras, não altera
+  estados/converte orçamentos e não faz ajustes diretos de stock.
+- Costureira e Engenheiro continuam excluídos do acesso base; Administrador
+  mantém a exceção mesmo quando acumula um papel especializado.
 
-O provisionamento é aditivo e idempotente. O papel Administrador recebe o
-catálogo completo. Os papéis existentes recebem apenas o acesso base, com
-exclusão dos papéis especializados Costureira e Engenheiro; nenhum papel
-operacional recebe automaticamente capacidades fiscais.
+As permissões `faturacao.documentos.emitir`, `faturacao.documentos.ver`,
+`faturacao.catalogo.gerir`, `faturacao.orcamentos.supervisionar`,
+`faturacao.compras.preparar` e `faturacao.stock.movimentar` separam as
+operações delegáveis das operações fiscais reservadas. A emissão continua
+sujeita às regras de regime IVA, assinatura, comunicação AGT e subscrição;
+permissões não contornam esses bloqueios.
 
 Para empresas já existentes, depois de implantar a versão, executar uma vez:
 
