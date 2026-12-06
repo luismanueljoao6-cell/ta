@@ -117,4 +117,23 @@ class EquipaPapeisTest extends TestCase
         $this->assertFalse($costureira->hasPermissionTo('atelier.crm.gerir'));
         $this->assertFalse($costureira->hasPermissionTo('atelier.equipa.gerir'));
     }
+
+    public function test_gestor_e_operador_respeitam_a_matriz_nas_rotas_http_da_equipa(): void
+    {
+        $this->withoutVite();
+        $empresa = Empresa::create(['nome_comercial' => 'Atelier HTTP Matriz', 'nif' => '400000206']);
+        PapeisAtelier::provisionar((int) $empresa->id);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+
+        $gestor = User::create(['empresa_id' => $empresa->id, 'name' => 'Gestor HTTP', 'email' => 'gestor-http@atelier.test', 'password' => bcrypt('segredo123'), 'ativo' => true]);
+        $operador = User::create(['empresa_id' => $empresa->id, 'name' => 'Operador HTTP', 'email' => 'operador-http@atelier.test', 'password' => bcrypt('segredo123'), 'ativo' => true]);
+
+        $gestor->assignRole(Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->firstOrFail());
+        $operador->assignRole(Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->firstOrFail());
+
+        $this->actingAs($gestor)->get(route('atelier.equipa.index'))->assertOk();
+        $this->actingAs($operador)->get(route('atelier.equipa.index'))->assertForbidden();
+    }
 }
