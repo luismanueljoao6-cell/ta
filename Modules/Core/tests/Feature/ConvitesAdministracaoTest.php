@@ -102,15 +102,35 @@ class ConvitesAdministracaoTest extends TestCase
         Notification::assertSentOnDemand(ConviteDeUtilizador::class);
     }
 
-    public function test_email_ja_registado_e_recusado_na_validacao(): void
+    public function test_email_ja_registado_na_propria_empresa_e_recusado_sem_expor_detalhes(): void
     {
         $admin = $this->criarUtilizador($this->criarEmpresa('530000002'));
 
         $this->actingAs($admin)
             ->post(route('core.utilizadores.store'), ['email' => $admin->email])
-            ->assertSessionHasErrors('email');
+            ->assertSessionHas('erro', ConviteService::MENSAGEM_EMAIL_INDISPONIVEL);
 
         $this->assertDatabaseCount('convites', 0);
+    }
+
+    public function test_nao_revela_se_o_email_pertence_a_outra_empresa_e_ignora_maiusculas(): void
+    {
+        $empresaA = $this->criarEmpresa('530000015');
+        $empresaB = $this->criarEmpresa('530000016');
+        $adminA = $this->criarUtilizador($empresaA);
+        $adminB = $this->criarUtilizador($empresaB);
+
+        $adminB->forceFill(['email' => 'Conta-Privada@Teste.ao'])->save();
+
+        $this->actingAs($adminA)
+            ->post(route('core.utilizadores.store'), ['email' => 'conta-privada@teste.ao'])
+            ->assertSessionHas('erro', ConviteService::MENSAGEM_EMAIL_INDISPONIVEL)
+            ->assertSessionMissing('errors');
+
+        $this->assertDatabaseMissing('convites', [
+            'empresa_id' => $empresaA->id,
+            'email' => 'conta-privada@teste.ao',
+        ]);
     }
 
     public function test_administrador_ve_os_convites_pendentes_e_nao_os_revogados(): void
