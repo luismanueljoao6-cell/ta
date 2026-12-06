@@ -185,15 +185,15 @@ class WebhookInboxTest extends TestCase
             'estado' => WebhookEvento::RECEBIDO,
         ]);
 
-        $gateway = \\Mockery::mock(GatewayPagamentoInterface::class);
+        $gateway = \Mockery::mock(GatewayPagamentoInterface::class);
         $gateway->shouldReceive('identificador')->andReturn('proxypay');
         $this->app->instance(GatewayPagamentoInterface::class, $gateway);
 
-        $pagamentoService = \\Mockery::mock(PagamentoService::class);
+        $pagamentoService = \Mockery::mock(PagamentoService::class);
         $pagamentoService->shouldReceive('localizarPorReferencia')
             ->once()
             ->with('ref-privada-123')
-            ->andThrow(new \\RuntimeException($segredo));
+            ->andThrow(new \RuntimeException($segredo));
         $this->app->instance(PagamentoService::class, $pagamentoService);
 
         Log::spy();
