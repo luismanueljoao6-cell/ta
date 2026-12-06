@@ -122,6 +122,7 @@ class EquipaPapeisTest extends TestCase
         $this->assertTrue($operador->hasPermissionTo('atelier.crm.gerir'));
         $this->assertFalse($operador->hasPermissionTo('atelier.equipa.gerir'));
         $this->assertFalse($operador->hasPermissionTo('atelier.perfil.gerir'));
+        $this->assertFalse($operador->hasPermissionTo('atelier.orcamentos.gerir'));
 
         $this->assertTrue($costureira->hasPermissionTo('atelier.pedidos.estado'));
         $this->assertFalse($costureira->hasPermissionTo('atelier.crm.gerir'));
