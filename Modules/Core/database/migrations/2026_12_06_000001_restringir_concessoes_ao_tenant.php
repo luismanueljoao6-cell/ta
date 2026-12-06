@@ -10,11 +10,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // A FK composta só pode apontar para uma chave candidata explícita.
-        Schema::table('users', function (Blueprint $table) {
-            $table->unique(['empresa_id', 'id'], 'users_empresa_id_id_unique');
-        });
-
         // Não corrigir silenciosamente dados antigos: uma concessão inconsistente
         // exige revisão antes de activar a restrição no ambiente.
         $destinatarioInvalido = DB::table('concessoes_permissoes as c')
@@ -51,6 +46,11 @@ return new class extends Migration
                 'Existem concessões com utilizadores de outra empresa. Corrija os registos após auditoria antes de repetir esta migração.'
             );
         }
+
+        // A FK composta só pode apontar para uma chave candidata explícita.
+        Schema::table('users', function (Blueprint $table) {
+            $table->unique(['empresa_id', 'id'], 'users_empresa_id_id_unique');
+        });
 
         Schema::table('concessoes_permissoes', function (Blueprint $table) {
             $table->dropForeign('concessoes_permissoes_utilizador_id_foreign');
