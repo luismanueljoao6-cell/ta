@@ -40,16 +40,16 @@ class FaturacaoServiceProvider extends ServiceProvider
         $this->commands([ValidarSafTCommand::class, VerificarChavesCommand::class, AuditarSnapshotsFiscaisCommand::class]);
 
         $menu = $this->app->make(MenuRegistry::class);
-        $podeAceder = fn () => auth()->user()?->can(PapeisFaturacao::ACESSO) ?? false;
+        $podeAceder = fn () => PapeisFaturacao::podeAceder(auth()->user());
         $menu->adicionar('faturacao.painel', 'Visão geral', 10, null, $podeAceder);
         $menu->adicionar('faturacao.faturas.index', 'Faturas', 20, null, $podeAceder);
         $menu->adicionar('faturacao.orcamentos.index', 'Orçamentos', 22, null, $podeAceder);
-        $menu->adicionar('faturacao.notas.index', 'Notas de crédito e débito', 25, null, fn () => auth()->user()?->can(PapeisFaturacao::FISCAL_GERIR) ?? false);
-        $menu->adicionar('faturacao.recibos.index', 'Recibos', 27, null, fn () => auth()->user()?->can(PapeisFaturacao::DOCUMENTOS_VER) ?? false);
+        $menu->adicionar('faturacao.notas.index', 'Notas de crédito e débito', 25, null, fn () => $podeAceder() && (auth()->user()?->can(PapeisFaturacao::FISCAL_GERIR) ?? false));
+        $menu->adicionar('faturacao.recibos.index', 'Recibos', 27, null, fn () => $podeAceder() && (auth()->user()?->can(PapeisFaturacao::DOCUMENTOS_VER) ?? false));
         $menu->adicionar('faturacao.clientes.index', 'Clientes', 30, null, $podeAceder);
         $menu->adicionar('faturacao.produtos.index', 'Produtos', 40, null, $podeAceder);
-        $menu->adicionar('faturacao.stock.index', 'Gestão de stock', 45, null, fn () => auth()->user()?->can(PapeisFaturacao::STOCK_MOVIMENTAR) ?? false);
-        $menu->adicionar('faturacao.fornecedores.index', 'Fornecedores', 50, null, fn () => auth()->user()?->can(PapeisFaturacao::COMPRAS_PREPARAR) ?? false);
+        $menu->adicionar('faturacao.stock.index', 'Gestão de stock', 45, null, fn () => $podeAceder() && (auth()->user()?->can(PapeisFaturacao::STOCK_MOVIMENTAR) ?? false));
+        $menu->adicionar('faturacao.fornecedores.index', 'Fornecedores', 50, null, fn () => $podeAceder() && (auth()->user()?->can(PapeisFaturacao::COMPRAS_PREPARAR) ?? false));
         $menu->adicionar('faturacao.compras.index', 'Compras', 55, null, fn () => auth()->user()?->can(PapeisFaturacao::COMPRAS_PREPARAR) ?? false);
         $menu->adicionar('faturacao.saft.criar', 'SAF-T (AO)', 80, null, fn () => auth()->user()?->can(PapeisFaturacao::FISCAL_GERIR) ?? false);
 
