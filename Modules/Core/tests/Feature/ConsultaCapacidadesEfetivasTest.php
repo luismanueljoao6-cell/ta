@@ -1,15 +1,15 @@
 <?php
 
-namespace Modules\\Core\\Tests\\Feature;
+namespace Modules\Core\Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Core\\Models\\User;
-use Modules\\Core\\Support\\PapeisCore;
-use Modules\\Faturacao\\Support\\PapeisFaturacao;
-use Spatie\\Permission\\Models\\Role;
-use Spatie\\Permission\\PermissionRegistrar;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
+use Modules\Core\Support\PapeisCore;
+use Modules\Faturacao\Support\PapeisFaturacao;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
 
 class ConsultaCapacidadesEfetivasTest extends TestCase
 {
