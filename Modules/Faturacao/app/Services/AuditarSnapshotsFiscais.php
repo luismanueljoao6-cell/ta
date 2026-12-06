@@ -88,6 +88,7 @@ class AuditarSnapshotsFiscais
 
         $emitente = is_array($snapshot['emitente'] ?? null) ? $snapshot['emitente'] : [];
         $adquirente = is_array($snapshot['adquirente'] ?? null) ? $snapshot['adquirente'] : [];
+        $empresaSnapshotId = (int) ($emitente['empresa_id'] ?? 0);
 
         if ((int) ($emitente['empresa_id'] ?? 0) !== $empresaId) {
             $problemas[] = 'O identificador da empresa no snapshot não corresponde ao documento.';
@@ -105,7 +106,7 @@ class AuditarSnapshotsFiscais
         if (! preg_match('/^C[a-f0-9]{29}$/', $customerId)) {
             $problemas[] = 'O snapshot não contém um CustomerID histórico válido.';
         } elseif (isset($adquirente['cliente_id'])
-            && $customerId !== IdentificadorHistoricoSafT::customerId($empresaId, $adquirente)) {
+            && $customerId !== IdentificadorHistoricoSafT::customerId($empresaSnapshotId, $adquirente)) {
             $problemas[] = 'O CustomerID histórico não corresponde à identidade congelada do adquirente.';
         }
 
@@ -162,7 +163,7 @@ class AuditarSnapshotsFiscais
                     if (($linha['produto']['id'] ?? null) !== null && ! preg_match('/^P[a-f0-9]{59}$/', (string) $productCode)) {
                         $problemas[] = "A linha {$indice} não contém um ProductCode histórico válido.";
                     } elseif (($linha['produto']['id'] ?? null) !== null
-                        && $productCode !== IdentificadorHistoricoSafT::productCode($empresaId, $linha['produto'])) {
+                        && $productCode !== IdentificadorHistoricoSafT::productCode($empresaSnapshotId, $linha['produto'])) {
                         $problemas[] = "O ProductCode histórico da linha {$indice} não corresponde à identidade congelada do produto.";
                     }
                     if (($linha['produto']['id'] ?? null) === null && $productCode !== null) {
