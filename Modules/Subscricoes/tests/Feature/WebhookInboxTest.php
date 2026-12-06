@@ -167,6 +167,72 @@ class WebhookInboxTest extends TestCase
         $this->assertSame(WebhookEvento::PROCESSADO, $evento->fresh()->estado);
     }
 
+    public function test_falha_terminal_na_fila_nao_persiste_dados_sensiveis_nem_em_failed_jobs(): void
+    {
+        $segredo = 'CANARIO-NAO-PERSISTIR-REF-VALOR-PAYLOAD';
+        config(['queue.default' => 'database']);
+
+        $evento = WebhookEvento::query()->create([
+            'gateway' => 'proxypay',
+            'chave_evento' => hash('sha256', 'fila-terminal-segura'),
+            'referencia_externa' => 'ref-privada-123',
+            'valor' => '9900.00',
+            'corpo_bruto' => json_encode([
+                'reference_id' => 'ref-privada-123',
+                'amount' => '9900.00',
+                'token' => $segredo,
+            ], JSON_THROW_ON_ERROR),
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+
+        $gateway = \\Mockery::mock(GatewayPagamentoInterface::class);
+        $gateway->shouldReceive('identificador')->andReturn('proxypay');
+        $this->app->instance(GatewayPagamentoInterface::class, $gateway);
+
+        $pagamentoService = \\Mockery::mock(PagamentoService::class);
+        $pagamentoService->shouldReceive('localizarPorReferencia')
+            ->once()
+            ->with('ref-privada-123')
+            ->andThrow(new \\RuntimeException($segredo));
+        $this->app->instance(PagamentoService::class, $pagamentoService);
+
+        Log::spy();
+
+        $job = new ProcessarPagamentoConfirmadoJob((int) $evento->id);
+        $job->tries = 1;
+        Queue::connection('database')->push($job);
+
+        $payloadFila = (string) DB::table('jobs')->value('payload');
+        $this->assertNotSame('', $payloadFila);
+        $this->assertStringNotContainsString($segredo, $payloadFila);
+        $dadosFila = json_decode($payloadFila, true, 512, JSON_THROW_ON_ERROR);
+        $comando = base64_decode($dadosFila['data']['command'], true);
+        $this->assertIsString($comando);
+        $this->assertStringNotContainsString($segredo, $comando);
+        $this->assertStringNotContainsString('ref-privada-123', $comando);
+        $this->assertStringNotContainsString('9900.00', $comando);
+
+        Artisan::call('queue:work', [
+            'connection' => 'database',
+            '--once' => true,
+            '--sleep' => 0,
+            '--tries' => 1,
+        ]);
+
+        $falha = DB::table('failed_jobs')->latest('id')->first();
+        $this->assertNotNull($falha);
+        $this->assertStringNotContainsString($segredo, (string) $falha->payload);
+        $this->assertStringNotContainsString($segredo, (string) $falha->exception);
+        $this->assertStringNotContainsString('ref-privada-123', (string) $falha->payload);
+        $this->assertStringNotContainsString('9900.00', (string) $falha->payload);
+        $this->assertSame('Falha interna ao processar o pagamento.', $evento->fresh()->motivo_falha);
+
+        Log::shouldHaveReceived('error')->once()->withArgs(
+            fn (string $mensagem, array $contexto): bool => $mensagem === 'Processamento de webhook falhou; será aplicada nova tentativa.'
+                && ! str_contains(json_encode($contexto), $segredo)
+        );
+    }
+
     public function test_job_serializa_apenas_id_e_nao_persiste_excecao_original(): void
     {
         $segredo = 'token-e-dados-internos-NAO-PERSISTIR';
