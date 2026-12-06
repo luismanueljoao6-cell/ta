@@ -38,7 +38,7 @@ class RegistoSessaoSeguraTest extends TestCase
             'nome_comercial' => 'Empresa de Teste',
             'nif' => '450000002',
             'name' => 'Administrador',
-            'email' => 'admin-registo-2@example.test',
+            'email' => '  Admin-Registo-2@Example.Test  ',
             'password' => 'password-segura',
             'password_confirmation' => 'password-segura',
             'aceita_termos' => '1',
