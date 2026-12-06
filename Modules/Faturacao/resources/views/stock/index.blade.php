@@ -55,13 +55,17 @@
                 <select name="tipo" required class="rounded-md border border-slate-300 px-3 py-2 dark:border-zinc-700">
                     <option value="entrada" @selected(old('tipo') === 'entrada')>Entrada</option>
                     <option value="saida" @selected(old('tipo') === 'saida')>Saída</option>
-                    <option value="ajuste" @selected(old('tipo') === 'ajuste')>Ajuste / contagem física</option>
+                    @can('faturacao.stock.gerir')
+                        <option value="ajuste" @selected(old('tipo') === 'ajuste')>Ajuste / contagem física</option>
+                    @endcan
                 </select>
             </label>
             <label class="grid gap-1 text-sm text-slate-600 dark:text-zinc-300">
                 Quantidade
                 <input name="quantidade" type="number" min="0" step="0.001" value="{{ old('quantidade') }}" required class="rounded-md border border-slate-300 px-3 py-2 dark:border-zinc-700">
-                <span class="text-xs text-slate-400">No ajuste, indica o saldo físico final.</span>
+                @can('faturacao.stock.gerir')
+                    <span class="text-xs text-slate-400">No ajuste, indica o saldo físico final.</span>
+                @endcan
             </label>
             <label class="grid gap-1 text-sm text-slate-600 dark:text-zinc-300">
                 Motivo
