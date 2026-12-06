@@ -1,15 +1,15 @@
 <?php
 
-namespace Modules\\Core\\Services;
+namespace Modules\Core\Services;
 
 use DomainException;
-use Illuminate\\Support\\Facades\\DB;
-use Modules\\Core\\Contracts\\AuditLoggerInterface;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Core\\Models\\User;
-use Modules\\Core\\Support\\PapeisCore;
-use Spatie\\Permission\\Models\\Role;
-use Spatie\\Permission\\PermissionRegistrar;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Contracts\AuditLoggerInterface;
+use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
+use Modules\Core\Support\PapeisCore;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Altera apenas o papel global de um utilizador, preservando os papéis
@@ -82,21 +82,21 @@ final class ServicoGestaoPapeis
                     }
                 }
 
-                $papelAtual = Role::query()
+                $papelNovo = Role::query()
                     ->where('empresa_id', $empresaId)
                     ->where('guard_name', 'web')
                     ->where('name', $novoPapel)
                     ->first();
 
-                if ($papelAtual === null && $novoPapel === 'Utilizador') {
-                    $papelAtual = Role::firstOrCreate([
+                if ($papelNovo === null && $novoPapel === 'Utilizador') {
+                    $papelNovo = Role::firstOrCreate([
                         'empresa_id' => $empresaId,
                         'guard_name' => 'web',
                         'name' => 'Utilizador',
                     ]);
                 }
 
-                if ($papelAtual === null) {
+                if ($papelNovo === null) {
                     throw new DomainException('O papel ainda não está provisionado nesta empresa.');
                 }
 
@@ -122,7 +122,7 @@ final class ServicoGestaoPapeis
                     }
                 }
 
-                $alvoAtual->assignRole($papelAtual);
+                $alvoAtual->assignRole($papelNovo);
                 $alvoAtual->unsetRelation('roles');
                 $alvoAtual->unsetRelation('permissions');
 
