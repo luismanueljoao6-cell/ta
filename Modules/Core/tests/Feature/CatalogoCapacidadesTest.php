@@ -47,7 +47,6 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertNull($catalogo->encontrar('faturacao.documentos.emitir'));
     }
 
-
     public function test_registo_invalido_nao_deixa_capacidades_parciais(): void
     {
         $catalogo = new CatalogoCapacidades;
