@@ -50,11 +50,16 @@ class CompraController extends Controller
             ->paginate(20)
             ->withQueryString();
 
+        $podeGerirCompras = $request->user()->can(PapeisFaturacao::COMPRAS_GERIR);
         $baseFinanceira = Compra::query()->where('estado', 'recebida')->whereColumn('total_pago', '<', 'total');
-        $indicadores = [
+        $indicadores = $podeGerirCompras ? [
             'saldo_em_divida' => (string) ($baseFinanceira->sum(DB::raw('total - total_pago')) ?? '0.00'),
             'compras_vencidas' => (clone $baseFinanceira)->whereNotNull('data_vencimento')->whereDate('data_vencimento', '<', today())->count(),
             'saldo_vencido' => (string) ((clone $baseFinanceira)->whereNotNull('data_vencimento')->whereDate('data_vencimento', '<', today())->sum(DB::raw('total - total_pago')) ?? '0.00'),
+        ] : [
+            'saldo_em_divida' => '0.00',
+            'compras_vencidas' => 0,
+            'saldo_vencido' => '0.00',
         ];
 
         return view('faturacao::compras.index', compact('compras', 'indicadores'));
