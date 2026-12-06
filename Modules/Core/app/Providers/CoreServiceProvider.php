@@ -25,6 +25,7 @@ use Modules\Core\Console\Commands\RestaurarEmpresaCommand;
 use Modules\Core\Console\Commands\SincronizarPermissoesCommand;
 use Modules\Core\Console\Commands\VerificarPermissoesCommand;
 use Modules\Core\Contracts\AuditLoggerInterface;
+use Modules\Core\Contracts\CatalogoCapacidadesInterface;
 use Modules\Core\Contracts\AuthorizationInterface;
 use Modules\Core\Contracts\FeatureAccessInterface;
 use Modules\Core\Contracts\LimitesDaEmpresa;
@@ -53,6 +54,7 @@ use Modules\Core\Policies\UserPolicy;
 use Modules\Core\Repositories\Contracts\EmpresaRepositoryInterface;
 use Modules\Core\Repositories\EmpresaRepository;
 use Modules\Core\Services\AuditLogger;
+use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Services\AuditPropertySanitizer;
 use Modules\Core\Services\Authorization;
 use Modules\Core\Services\FeatureAccess;
@@ -87,7 +89,9 @@ class CoreServiceProvider extends ServiceProvider
         // Idem para o MenuRegistry — cada módulo instalado regista aqui os
         // seus próprios itens (ver boot() de cada ServiceProvider); tem de
         // ser a MESMA instância em toda a aplicação, daí o singleton.
-        $this->app->singleton(MenuRegistry::class);\n        $this->app->singleton(CatalogoCapacidades::class);\n        $this->app->singleton(CatalogoCapacidadesInterface::class, fn ($app) => $app->make(CatalogoCapacidades::class));
+        $this->app->singleton(MenuRegistry::class);
+        $this->app->singleton(CatalogoCapacidades::class);
+        $this->app->singleton(CatalogoCapacidadesInterface::class, fn ($app) => $app->make(CatalogoCapacidades::class));
         $this->app->singleton(TenantProvisionerRegistry::class);
         $this->app->singleton(NotificationChannelRegistry::class);
         $this->app->singleton(AuditPropertySanitizer::class);
