@@ -388,19 +388,22 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $this->post(route('faturacao.orcamentos.guardar'), [])->assertSessionHasErrors();
         $this->post(route('faturacao.compras.guardar'), [])->assertSessionHasErrors();
 
-        foreach ([
-            fn () => $this->get(route('faturacao.recibos.index')),
-            fn () => $this->get(route('faturacao.clientes.conta-corrente', $this->clienteA->id)),
-            fn () => $this->get(route('faturacao.notas.index')),
-            fn () => $this->get(route('faturacao.saft.criar')),
-            fn () => $this->post(route('faturacao.faturas.emitir', $rascunho->id)),
-            fn () => $this->post(route('faturacao.recibos.guardar'), []),
-            fn () => $this->post(route('faturacao.fornecedores.store'), []),
-            fn () => $this->post(route('faturacao.produtos.store'), []),
-            fn () => $this->post(route('faturacao.produtos.categorias.store'), []),
-            fn () => $this->post(route('faturacao.compras.receber', 999999)),
-        ] as $pedido) {
-            $pedido()->assertForbidden();
+        $pedidosProibidos = [
+            'listar recibos' => fn () => $this->get(route('faturacao.recibos.index')),
+            'consultar conta corrente' => fn () => $this->get(route('faturacao.clientes.conta-corrente', $this->clienteA->id)),
+            'listar notas fiscais' => fn () => $this->get(route('faturacao.notas.index')),
+            'aceder ao SAF-T' => fn () => $this->get(route('faturacao.saft.criar')),
+            'emitir fatura' => fn () => $this->post(route('faturacao.faturas.emitir', $rascunho->id)),
+            'criar recibo' => fn () => $this->post(route('faturacao.recibos.guardar'), []),
+            'criar fornecedor' => fn () => $this->post(route('faturacao.fornecedores.store'), []),
+            'criar produto' => fn () => $this->post(route('faturacao.produtos.store'), []),
+            'criar categoria' => fn () => $this->post(route('faturacao.produtos.categorias.store'), []),
+            'receber compra' => fn () => $this->post(route('faturacao.compras.receber', 999999)),
+        ];
+
+        foreach ($pedidosProibidos as $operacao => $pedido) {
+            $resposta = $pedido();
+            $this->assertSame(403, $resposta->getStatusCode(), "O Operador não devia poder {$operacao}.");
         }
 
         $this->get(route('faturacao.clientes.index'))
