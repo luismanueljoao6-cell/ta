@@ -194,4 +194,27 @@ class FaturasApiTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $fatura->id);
     }
+
+    public function test_api_bloqueia_papeis_especializados_mesmo_com_acesso_de_operador(): void
+    {
+        $utilizador = $this->criarUtilizador($this->empresaA, 'api-operador-costureira@example.test', false);
+        PapeisFaturacao::provisionar((int) $this->empresaA->id);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId($this->empresaA->id);
+        $utilizador->assignRole(Role::query()->where('name', 'Operador')->firstOrFail());
+        $utilizador->assignRole(Role::firstOrCreate([
+            'name' => 'Costureira',
+            'guard_name' => 'web',
+            'empresa_id' => $this->empresaA->id,
+        ]));
+        $registrar->setPermissionsTeamId(null);
+        $registrar->forgetCachedPermissions();
+
+        $token = $utilizador->createToken('papel-especializado', [PapeisFaturacao::ACESSO])->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/v1/faturacao/faturas')
+            ->assertForbidden();
+    }
 }
