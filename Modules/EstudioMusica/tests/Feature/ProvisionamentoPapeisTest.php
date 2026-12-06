@@ -51,6 +51,7 @@ class ProvisionamentoPapeisTest extends TestCase
         }
 
         $this->assertSame(2, Role::where('name', 'Administrador')->count());
+        $this->assertSame(2, Role::where('name', 'Gestor')->count());
     }
 
     public function test_empresa_sem_estudio_nao_recebe_os_papeis_do_estudio(): void
