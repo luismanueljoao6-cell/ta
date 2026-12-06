@@ -204,6 +204,9 @@ Route::middleware(['auth', 'tenant', 'subscricao.ativa'])->group(function () {
     Route::put('/utilizadores/{utilizador}/papel', [UtilizadorController::class, 'alterarPapel'])
         ->middleware('acesso:core.utilizadores.gerir')
         ->name('core.utilizadores.papel');
+    Route::put('/utilizadores/{utilizador}/papel', [UtilizadorController::class, 'alterarPapel'])
+        ->middleware('acesso:core.utilizadores.gerir')
+        ->name('core.utilizadores.papel');
     Route::post('/utilizadores/{utilizador}/alternar-ativo', [UtilizadorController::class, 'alternarAtivo'])
         ->middleware('acesso:core.utilizadores.gerir')
         ->name('core.utilizadores.alternar-ativo');
