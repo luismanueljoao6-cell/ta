@@ -25,6 +25,7 @@ use Spatie\Permission\Models\Role;
 class ConviteService
 {
     public const MENSAGEM_INVALIDO = 'Este convite é inválido ou expirou. Pede um novo ao administrador da empresa.';
+    public const MENSAGEM_EMAIL_INDISPONIVEL = 'Não é possível emitir um convite para este endereço.';
 
     public function __construct(
         protected TenantManager $tenants,
@@ -103,8 +104,10 @@ class ConviteService
                     throw new DomainException('Só um Administrador pode convidar Gestores ou Administradores.');
                 }
 
-                if (User::query()->where('email', $email)->exists()) {
-                    throw new DomainException('Já existe uma conta registada com este e-mail.');
+                // A pesquisa é global e sem distinção de maiúsculas/minúsculas.
+                // A resposta não confirma se o endereço pertence a outra empresa.
+                if (User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
+                    throw new DomainException(self::MENSAGEM_EMAIL_INDISPONIVEL);
                 }
 
                 // Se a validação a seguir falhar, a transação desfaz esta revogação.
