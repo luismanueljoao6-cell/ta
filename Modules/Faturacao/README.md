@@ -448,9 +448,9 @@ de forma aditiva e idempotente:
   prepara compras e regista entradas/saídas de stock.
 - **Administrador**: recebe o catálogo completo, incluindo anulações,
   correções, notas fiscais, evidências do adquirente e SAF-T.
-- **Operador** não consulta documentos emitidos, recibos ou notas, não gere
-  produtos/fornecedores, não aprova/recebe/paga/cancela compras, não altera
-  estados/converte orçamentos e não faz ajustes diretos de stock.
+- **Operador** não consulta documentos emitidos, recibos, notas ou conta corrente
+  de clientes, não gere produtos/fornecedores, não aprova/recebe/paga/cancela
+  compras, não altera estados/converte orçamentos e não faz ajustes diretos de stock.
 - Costureira e Engenheiro continuam excluídos do acesso base; Administrador
   mantém a exceção mesmo quando acumula um papel especializado.
 
