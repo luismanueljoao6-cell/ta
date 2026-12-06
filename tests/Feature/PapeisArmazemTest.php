@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Modules\Armazem\Support\PapeisArmazem;
-use Modules\Core\Models\Empresa;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
-use Tests\TestCase;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Modules\\Armazem\\Support\\PapeisArmazem;
+use Modules\\Core\\Models\\Empresa;
+use Spatie\\Permission\\Models\\Permission;
+use Spatie\\Permission\\Models\\Role;
+use Spatie\\Permission\\PermissionRegistrar;
+use Tests\\TestCase;
 
 class PapeisArmazemTest extends TestCase
 {
@@ -120,6 +120,47 @@ class PapeisArmazemTest extends TestCase
         $this->assertTrue($gestor->hasPermissionTo('armazem.inventarios.aprovar'));
         $this->assertTrue($gestor->hasPermissionTo('armazem.stock.minimos.gerir'));
         $this->assertFalse($gestor->hasPermissionTo('armazem.gerir'));
+    }
+
+    public function test_provisionamento_e_aditivo_idempotente_nos_papeis_operacionais(): void
+    {
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa Papeis Idempotentes',
+            'nif' => '630200107',
+        ]);
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+
+        $permissaoPersonalizada = Permission::firstOrCreate([
+            'name' => 'armazem.relatorio.interno.ver',
+            'guard_name' => 'web',
+        ]);
+
+        PapeisArmazem::provisionar((int) $empresa->id);
+
+        $gestor = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->firstOrFail();
+        $operador = Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->firstOrFail();
+
+        $gestor->givePermissionTo($permissaoPersonalizada);
+        $operador->givePermissionTo($permissaoPersonalizada);
+
+        PapeisArmazem::provisionar((int) $empresa->id);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+
+        $gestor->refresh();
+        $operador->refresh();
+
+        $this->assertTrue($gestor->hasPermissionTo($permissaoPersonalizada));
+        $this->assertTrue($operador->hasPermissionTo($permissaoPersonalizada));
+        $this->assertSame(
+            1,
+            Role::query()->where('empresa_id', $empresa->id)->where('name', 'Gestor')->count(),
+        );
+        $this->assertSame(
+            1,
+            Role::query()->where('empresa_id', $empresa->id)->where('name', 'Operador')->count(),
+        );
     }
 
     public function test_papeis_operacionais_sao_isolados_por_empresa(): void
