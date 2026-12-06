@@ -59,6 +59,22 @@ final class PapeisEstudio
         'estudiomusica.upload-audio',
     ];
 
+    /**
+     * Capacidades existentes que correspondem à supervisão operacional
+     * aprovada. Não inclui upload/edição técnica de áudio reservado ao Engenheiro.
+     */
+    public const PERMISSOES_GESTOR = [
+        'estudiomusica.gerir-salas',
+        'estudiomusica.gerir-projetos',
+        'estudiomusica.atualizar-estado-projeto',
+        'estudiomusica.emitir-cobranca',
+        'estudiomusica.gerir-sessoes',
+        'estudiomusica.checkin-checkout',
+        'estudiomusica.gerir-marketing',
+        self::EQUIPA_GERIR,
+        self::TERMOS_PUBLICAR,
+    ];
+
     public static function provisionar(int $empresaId): void
     {
         if (! class_exists(PermissionRegistrar::class)) {
@@ -81,6 +97,7 @@ final class PapeisEstudio
             self::papel(RegistoEmpresaService::PAPEL_ADMINISTRADOR, $empresaId)->givePermissionTo($permissoes);
             self::papel(self::RECECAO, $empresaId)->givePermissionTo(self::PERMISSOES_RECECAO);
             self::papel(self::ENGENHEIRO, $empresaId)->givePermissionTo(self::PERMISSOES_ENGENHEIRO);
+            self::papel('Gestor', $empresaId)->givePermissionTo(self::PERMISSOES_GESTOR);
         } finally {
             // Nunca deixa a equipa/cache de outra empresa "vazar" para o chamador.
             $registrar->setPermissionsTeamId($equipaAnterior);
