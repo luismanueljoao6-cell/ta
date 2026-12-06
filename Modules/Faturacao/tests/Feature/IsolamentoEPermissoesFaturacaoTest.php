@@ -155,6 +155,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $registrar = app(PermissionRegistrar::class);
         $registrar->setPermissionsTeamId($this->empresaA->id);
         $gestorComPapelRestrito->assignRole(Role::firstOrCreate(['name' => 'Costureira', 'guard_name' => 'web', 'empresa_id' => $this->empresaA->id]));
+        $this->assertFalse(PapeisFaturacao::podeAceder($gestorComPapelRestrito->fresh()));
         $registrar->setPermissionsTeamId(null);
         $registrar->forgetCachedPermissions();
 
@@ -173,6 +174,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $registrar = app(PermissionRegistrar::class);
         $registrar->setPermissionsTeamId($this->empresaA->id);
         $misto->assignRole(Role::firstOrCreate(['name' => 'Costureira', 'guard_name' => 'web', 'empresa_id' => $this->empresaA->id]));
+        $this->assertTrue(PapeisFaturacao::podeAceder($misto->fresh()));
         $registrar->setPermissionsTeamId(null);
         $registrar->forgetCachedPermissions();
 
