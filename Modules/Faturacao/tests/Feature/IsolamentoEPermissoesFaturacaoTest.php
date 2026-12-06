@@ -386,6 +386,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
 
         foreach ([
             fn () => $this->get(route('faturacao.recibos.index')),
+            fn () => $this->get(route('faturacao.clientes.conta-corrente', $this->clienteA->id)),
             fn () => $this->get(route('faturacao.notas.index')),
             fn () => $this->get(route('faturacao.saft.criar')),
             fn () => $this->post(route('faturacao.faturas.emitir', $rascunho->id)),
@@ -414,6 +415,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $this->get(route('faturacao.compras.index'))->assertOk();
         $this->get(route('faturacao.stock.index'))->assertOk();
         $this->get(route('faturacao.recibos.index'))->assertOk();
+        $this->get(route('faturacao.clientes.conta-corrente', $this->clienteA->id))->assertOk();
 
         $this->get(route('faturacao.notas.index'))->assertForbidden();
         $this->get(route('faturacao.saft.criar'))->assertForbidden();
