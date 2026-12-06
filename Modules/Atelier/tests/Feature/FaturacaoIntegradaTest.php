@@ -168,7 +168,15 @@ class FaturacaoIntegradaTest extends TestCase
             ['descricao' => 'Fecho de correr', 'quantidade' => 2, 'valor_unitario' => 500],
         ]);
 
-        $this->servico()->registarSinal($pedido, 5000, 'transferencia');
+        $reciboLegado = app(ReciboService::class)->emitir(
+            (int) $pedido->empresa_id,
+            (int) $pedido->cliente_id,
+            '5000.00',
+            'transferencia',
+            null,
+        );
+        $pedido->update(['valor_sinal' => '5000.00', 'recibo_sinal_id' => $reciboLegado->id]);
+
         $fatura = $this->servico()->gerarFaturaFinalRascunho($pedido);
         app(FaturaService::class)->emitir($fatura);
 
@@ -201,9 +209,15 @@ class FaturacaoIntegradaTest extends TestCase
         [, $cliente] = $this->criarEmpresaComCliente('500000012');
         $pedido = $this->novoPedido($cliente, 1000); // total com IVA = 1140
 
-        $this->servico()->registarSinal($pedido, 1140, 'dinheiro');
         $fatura = $this->servico()->gerarFaturaFinalRascunho($pedido);
         app(FaturaService::class)->emitir($fatura);
+        app(ReciboService::class)->emitir(
+            (int) $pedido->empresa_id,
+            (int) $pedido->cliente_id,
+            '1140.00',
+            'dinheiro',
+            (int) $fatura->id,
+        );
 
         $this->expectException(PedidoException::class);
 
