@@ -134,7 +134,7 @@ declarada **na rota**; autorização feita dentro do controlador não aparece. C
 | faturacao | GET | `faturacao` | `faturacao.painel` | permissao | `permission:faturacao.acesso` |
 | faturacao | GET | `faturacao/clientes` | `faturacao.clientes.index` | permissao | `permission:faturacao.acesso` |
 | faturacao | POST | `faturacao/clientes` | `faturacao.clientes.store` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/clientes/{cliente}/conta-corrente` | `faturacao.clientes.conta-corrente` | permissao | `permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/clientes/{cliente}/conta-corrente` | `faturacao.clientes.conta-corrente` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.ver` |
 | faturacao | GET | `faturacao/compras` | `faturacao.compras.index` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
 | faturacao | POST | `faturacao/compras` | `faturacao.compras.guardar` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
 | faturacao | GET | `faturacao/compras/criar` | `faturacao.compras.criar` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
