@@ -36,45 +36,11 @@ class PedidoFaturacaoService
     /**
      * @throws PedidoException|Throwable
      */
-    public function registarSinal(Pedido $pedido, string|int $valor, string $meioPagamento): Recibo
+    public function registarSinal(Pedido $pedido, string|int $valor, string $meioPagamento): never
     {
-        return DB::transaction(function () use ($pedido, $valor, $meioPagamento) {
-            $original = $pedido;
-            $pedido = $this->bloquear($pedido);
-
-            if ($pedido->estaFinalizado()) {
-                throw new PedidoException('Não é possível registar o sinal de um pedido entregue ou cancelado.');
-            }
-
-            if ($pedido->jaTemSinalRegistado()) {
-                throw PedidoException::sinalJaRegistado();
-            }
-
-            if (Dinheiro::centimos($valor) <= 0) {
-                throw PedidoException::valorInvalido();
-            }
-
-            if (Dinheiro::centimos($valor) > $pedido->totalComIvaEmCentimos()) {
-                throw new PedidoException('O sinal não pode exceder o valor total do pedido.');
-            }
-
-            $recibo = $this->faturacao->emitirRecibo(
-                (int) $pedido->empresa_id,
-                (int) $pedido->cliente_id,
-                $valor,
-                $meioPagamento,
-                null,
-            );
-
-            $pedido->update([
-                'valor_sinal' => Dinheiro::formatar(Dinheiro::centimos($valor)),
-                'recibo_sinal_id' => $recibo->id,
-            ]);
-
-            $original->setRawAttributes($pedido->getAttributes(), true);
-
-            return $recibo;
-        });
+        throw new PedidoException(
+            'O registo de sinal está bloqueado: o adiantamento tem de ser facturado como FA e o fluxo de recibo/abatimento ainda aguarda validação AGT.'
+        );
     }
 
     /**
