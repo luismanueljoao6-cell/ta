@@ -132,7 +132,7 @@ class CoreServiceProvider extends ServiceProvider
             PapeisCore::UTILIZADORES_CONVIDAR => ['descricao' => 'Convidar utilizadores para a empresa', 'delegavel' => false, 'reservada' => false],
             PapeisCore::UTILIZADORES_GERIR => ['descricao' => 'Gerir contas e estado dos utilizadores', 'delegavel' => false, 'reservada' => false],
             PapeisCore::UTILIZADORES_2FA_REPOR => ['descricao' => 'Repor a autenticação de dois fatores de um utilizador', 'delegavel' => false, 'reservada' => true],
-            PapeisCore::UTILIZADORES_PERMISSOES_DELEGAR => ['descricao' => 'Delegar capacidades operacionais autorizadas', 'delegavel' => false, 'reservada' => true],
+            PapeisCore::UTILIZADORES_PERMISSOES_DELEGAR => ['descricao' => 'Delegar capacidades operacionais autorizadas', 'delegavel' => false, 'reservada' => false],
         ]);
 
         // Substitui o callback automático do Spatie: o Core decide permissões
