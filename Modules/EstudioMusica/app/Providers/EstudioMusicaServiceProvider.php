@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\Events\NotificationStateChanged;
 use Modules\Core\Notifications\NotificationChannelRegistry;
+use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\EstudioMusica\Console\Commands\EnviarCampanhaGenericaCommand;
 use Modules\EstudioMusica\Console\Commands\ExportarDadosArtistaCommand;
@@ -72,6 +73,8 @@ class EstudioMusicaServiceProvider extends ServiceProvider
     {
         $this->loadViewsFrom(__DIR__.'/../../resources/views', 'estudiomusica');
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+        $this->registarCatalogoCapacidades();
 
         /** @var Router $router */
         $router = $this->app['router'];
@@ -206,5 +209,42 @@ class EstudioMusicaServiceProvider extends ServiceProvider
         }
 
         return $classe;
+    }
+
+    /** O Estúdio mantém a propriedade das suas capacidades e respetivos metadados. */
+    protected function registarCatalogoCapacidades(): void
+    {
+        $descricoes = [
+            'estudiomusica.gerir-salas' => 'Gerir salas e recursos do estúdio',
+            'estudiomusica.gerir-projetos' => 'Gerir projetos musicais',
+            'estudiomusica.atualizar-estado-projeto' => 'Atualizar o estado dos projetos',
+            'estudiomusica.emitir-cobranca' => 'Emitir cobranças de sessões e serviços',
+            'estudiomusica.gerir-sessoes' => 'Gerir sessões e respetiva agenda',
+            'estudiomusica.checkin-checkout' => 'Registar entrada e saída de sessões',
+            'estudiomusica.upload-audio' => 'Carregar ficheiros de áudio dos projetos',
+            'estudiomusica.gerir-marketing' => 'Gerir ações de marketing do estúdio',
+            PapeisEstudio::EQUIPA_GERIR => 'Gerir os utilizadores da equipa do estúdio',
+            PapeisEstudio::TERMOS_PUBLICAR => 'Publicar e atualizar os termos do estúdio',
+        ];
+
+        $delegaveis = [
+            'estudiomusica.gerir-salas',
+            'estudiomusica.gerir-projetos',
+            'estudiomusica.emitir-cobranca',
+            'estudiomusica.gerir-sessoes',
+            PapeisEstudio::EQUIPA_GERIR,
+            PapeisEstudio::TERMOS_PUBLICAR,
+        ];
+
+        $capacidades = [];
+        foreach ($descricoes as $id => $descricao) {
+            $capacidades[$id] = [
+                'descricao' => $descricao,
+                'delegavel' => in_array($id, $delegaveis, true),
+                'reservada' => false,
+            ];
+        }
+
+        $this->app->make(CatalogoCapacidades::class)->registar('estudiomusica', $capacidades);
     }
 }

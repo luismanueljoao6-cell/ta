@@ -4,9 +4,13 @@ namespace Modules\Core\Tests\Feature;
 
 use InvalidArgumentException;
 use LogicException;
+use Modules\Armazem\Support\PapeisArmazem;
+use Modules\Atelier\Support\PapeisAtelier;
 use Modules\Core\Contracts\CatalogoCapacidadesInterface;
 use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Support\PapeisCore;
+use Modules\EstudioMusica\Support\PapeisEstudio;
+use Modules\Faturacao\Support\PapeisFaturacao;
 use Tests\TestCase;
 
 class CatalogoCapacidadesTest extends TestCase
@@ -110,5 +114,37 @@ class CatalogoCapacidadesTest extends TestCase
                 'reservada' => true,
             ],
         ]);
+    }
+
+    public function test_modulos_registam_todas_as_suas_capacidades_sem_alterar_a_matriz(): void
+    {
+        $catalogo = app(CatalogoCapacidadesInterface::class);
+
+        $esperadas = [
+            'armazem' => PapeisArmazem::PERMISSOES,
+            'atelier' => PapeisAtelier::PERMISSOES,
+            'estudiomusica' => array_merge(PapeisEstudio::PERMISSOES, PapeisEstudio::PERMISSOES_ADMINISTRACAO),
+            'faturacao' => PapeisFaturacao::PERMISSOES,
+        ];
+
+        foreach ($esperadas as $modulo => $ids) {
+            $registadas = array_column($catalogo->doModulo($modulo), 'id');
+            $this->assertEqualsCanonicalizing($ids, $registadas, "O catálogo do módulo [{$modulo}] está incompleto ou contém extras.");
+        }
+
+        $fiscal = $catalogo->encontrar(PapeisFaturacao::FISCAL_GERIR);
+        $this->assertNotNull($fiscal);
+        $this->assertFalse($fiscal['delegavel']);
+        $this->assertTrue($fiscal['reservada']);
+
+        $financeiroAtelier = $catalogo->encontrar('atelier.pedidos.financeiro');
+        $this->assertNotNull($financeiroAtelier);
+        $this->assertFalse($financeiroAtelier['delegavel']);
+        $this->assertFalse($financeiroAtelier['reservada']);
+
+        $configuracaoArmazem = $catalogo->encontrar('armazem.gerir');
+        $this->assertNotNull($configuracaoArmazem);
+        $this->assertFalse($configuracaoArmazem['delegavel']);
+        $this->assertTrue($configuracaoArmazem['reservada']);
     }
 }

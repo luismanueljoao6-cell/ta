@@ -23,6 +23,7 @@ use Modules\Atelier\Notifications\Outbox\AtelierWhatsAppOutboxChannel;
 use Modules\Atelier\Support\PapeisAtelier;
 use Modules\Core\Events\NotificationStateChanged;
 use Modules\Core\Notifications\NotificationChannelRegistry;
+use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Services\MenuRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\Core\Support\Acesso;
@@ -38,6 +39,8 @@ class AtelierServiceProvider extends ServiceProvider
     {
         $this->loadViewsFrom(__DIR__.'/../../resources/views', 'atelier');
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+        $this->registarCatalogoCapacidades();
 
         $this->app->register(RouteServiceProvider::class);
 
@@ -141,5 +144,45 @@ class AtelierServiceProvider extends ServiceProvider
                 ->name('atelier:campanhas-reconciliar')
                 ->withoutOverlapping();
         });
+    }
+
+    /** O Atelier declara as capacidades do seu domínio sem expor regras internas ao Core. */
+    protected function registarCatalogoCapacidades(): void
+    {
+        $descricoes = [
+            'atelier.pedidos.ver' => 'Consultar pedidos do Atelier',
+            'atelier.pedidos.gerir' => 'Criar e gerir pedidos do Atelier',
+            'atelier.pedidos.estado' => 'Atualizar o estado de produção dos pedidos',
+            'atelier.pedidos.fotos.ver' => 'Consultar fotografias dos pedidos',
+            'atelier.pedidos.fotos.gerir' => 'Gerir fotografias dos pedidos',
+            'atelier.pedidos.financeiro' => 'Consultar e gerir informação financeira dos pedidos',
+            'atelier.provas.gerir' => 'Gerir provas e respetivas marcações',
+            'atelier.medidas.ver' => 'Consultar medidas dos clientes',
+            'atelier.medidas.gerir' => 'Registar e atualizar medidas dos clientes',
+            'atelier.crm.gerir' => 'Gerir clientes e relações comerciais',
+            'atelier.equipa.gerir' => 'Gerir a equipa operacional do Atelier',
+            'atelier.perfil.gerir' => 'Gerir o perfil público do Atelier',
+            'atelier.portfolio.gerir' => 'Gerir o portefólio do Atelier',
+            'atelier.campanhas.gerir' => 'Gerir campanhas de comunicação do Atelier',
+            'atelier.orcamentos.gerir' => 'Gerir pedidos e propostas de orçamento',
+        ];
+        $delegaveis = [
+            'atelier.pedidos.ver', 'atelier.pedidos.gerir', 'atelier.pedidos.estado',
+            'atelier.pedidos.fotos.ver', 'atelier.pedidos.fotos.gerir',
+            'atelier.provas.gerir', 'atelier.medidas.ver', 'atelier.medidas.gerir',
+            'atelier.crm.gerir', 'atelier.equipa.gerir',
+            'atelier.campanhas.gerir', 'atelier.orcamentos.gerir',
+        ];
+
+        $capacidades = [];
+        foreach ($descricoes as $id => $descricao) {
+            $capacidades[$id] = [
+                'descricao' => $descricao,
+                'delegavel' => in_array($id, $delegaveis, true),
+                'reservada' => false,
+            ];
+        }
+
+        $this->app->make(CatalogoCapacidades::class)->registar('atelier', $capacidades);
     }
 }
