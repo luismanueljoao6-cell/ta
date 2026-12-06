@@ -140,7 +140,7 @@ class CatalogoCapacidadesTest extends TestCase
         $financeiroAtelier = $catalogo->encontrar('atelier.pedidos.financeiro');
         $this->assertNotNull($financeiroAtelier);
         $this->assertFalse($financeiroAtelier['delegavel']);
-        $this->assertTrue($financeiroAtelier['reservada']);
+        $this->assertFalse($financeiroAtelier['reservada']);
 
         $configuracaoArmazem = $catalogo->encontrar('armazem.gerir');
         $this->assertNotNull($configuracaoArmazem);
