@@ -19,16 +19,17 @@
             <a href="{{ route('faturacao.orcamentos.index') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Orçamentos</a>
             <a href="{{ route('faturacao.clientes.index') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Clientes</a>
             <a href="{{ route('faturacao.produtos.index') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Produtos</a>
-            @can('faturacao.stock.gerir')
+            @can('faturacao.stock.movimentar')
                 <a href="{{ route('faturacao.stock.index') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Stock</a>
             @endcan
-            @can('faturacao.compras.gerir')
+            @can('faturacao.compras.preparar')
                 <a href="{{ route('faturacao.compras.index') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Compras</a>
                 <a href="{{ route('faturacao.fornecedores.index') }}" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800">Fornecedores</a>
             @endcan
         </nav>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            @if ($podeVerDocumentos)
             <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-sm text-slate-500 dark:text-zinc-400">Documentos emitidos este mês</p>
                 <p class="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{{ number_format($resumo['documentos_emitidos_mes'], 0, ',', ' ') }}</p>
@@ -41,6 +42,7 @@
                 <p class="text-sm text-slate-500 dark:text-zinc-400">Recebido em recibos este mês</p>
                 <p class="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{{ number_format((float) $resumo['recebido_mes'], 2, ',', ' ') }} AOA</p>
             </section>
+            @endif
             <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-sm text-slate-500 dark:text-zinc-400">Rascunhos por concluir</p>
                 <p class="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{{ number_format($resumo['rascunhos'], 0, ',', ' ') }}</p>
@@ -71,6 +73,7 @@
                 </div>
             </section>
 
+            @if ($podeVerDocumentos)
             <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
                 <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-zinc-800">
                     <h2 class="font-semibold text-slate-900 dark:text-white">Recibos recentes</h2>
@@ -93,6 +96,7 @@
                     @endforelse
                 </div>
             </section>
+            @endif
         </div>
     </div>
 @endsection
