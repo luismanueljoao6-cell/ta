@@ -2,6 +2,7 @@
 
 namespace Modules\Core\Tests\Feature;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -99,7 +100,7 @@ class ResolverAutorizacaoTest extends TestCase
         $this->assertFalse($utilizador->fresh()->can(PapeisCore::UTILIZADORES_VER));
     }
 
-    public function test_concessao_de_outra_empresa_nao_autoriza_o_utilizador(): void
+    public function test_base_de_dados_rejeita_concessao_de_outra_empresa(): void
     {
         [$empresaA, $utilizador] = $this->criarUtilizador('630000008');
         $empresaB = Empresa::create([
@@ -108,6 +109,8 @@ class ResolverAutorizacaoTest extends TestCase
         ]);
         app(PermissionRegistrar::class)->setPermissionsTeamId($empresaA->id);
         $permissao = $this->permissao(PapeisCore::UTILIZADORES_VER);
+
+        $this->expectException(QueryException::class);
 
         DB::table('concessoes_permissoes')->insert([
             'empresa_id' => $empresaB->id,
@@ -119,8 +122,6 @@ class ResolverAutorizacaoTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-
-        $this->assertFalse($utilizador->fresh()->can(PapeisCore::UTILIZADORES_VER));
     }
 
     public function test_permissao_reservada_nao_e_concedida_a_gestor_mesmo_se_herdada(): void
