@@ -131,60 +131,60 @@ declarada **na rota**; autorização feita dentro do controlador não aparece. C
 | estudiomusica | POST | `estudiomusica/termos` | `estudiomusica.termos.publicar` | permissao | `permission:estudiomusica.publicar-termos` |
 | estudiomusica | POST | `estudiomusica/versoes/{versao}/lembrete-aprovacao` | `estudiomusica.versoes.lembrete-aprovacao` | permissao | `permission:estudiomusica.gerir-projetos` |
 | estudiomusica | GET | `estudiomusica/versoes/{versao}/reproduzir` | `estudiomusica.versoes.reproduzir` | permissao | `permission:estudiomusica.gerir-salas\|estudiomusica.gerir-projetos\|estudiomusica.atualizar-estado-projeto\|estudiomusica.emitir-cobranca\|estudiomusica.gerir-sessoes\|estudiomusica.checkin-checkout\|estudiomusica.upload-audio\|estudiomusica.gerir-marketing` |
-| faturacao | GET | `faturacao` | `faturacao.painel` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/clientes` | `faturacao.clientes.index` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/clientes` | `faturacao.clientes.store` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/clientes/{cliente}/conta-corrente` | `faturacao.clientes.conta-corrente` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.ver` |
-| faturacao | GET | `faturacao/compras` | `faturacao.compras.index` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
-| faturacao | POST | `faturacao/compras` | `faturacao.compras.guardar` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
-| faturacao | GET | `faturacao/compras/criar` | `faturacao.compras.criar` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
-| faturacao | GET | `faturacao/compras/{compra}` | `faturacao.compras.mostrar` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
-| faturacao | POST | `faturacao/compras/{compra}/cancelar` | `faturacao.compras.cancelar` | permissao | `permission:faturacao.acesso permission:faturacao.compras.gerir` |
-| faturacao | POST | `faturacao/compras/{compra}/pagamentos` | `faturacao.compras.pagamentos.store` | permissao | `permission:faturacao.acesso permission:faturacao.compras.gerir` |
-| faturacao | POST | `faturacao/compras/{compra}/receber` | `faturacao.compras.receber` | permissao | `permission:faturacao.acesso permission:faturacao.compras.gerir` |
-| faturacao | GET | `faturacao/faturas` | `faturacao.faturas.index` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/faturas` | `faturacao.faturas.guardar` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/faturas/criar` | `faturacao.faturas.criar` | permissao | `permission:faturacao.acesso` |
-| faturacao | DELETE | `faturacao/faturas/{fatura}` | `faturacao.faturas.eliminar` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/faturas/{fatura}` | `faturacao.faturas.mostrar` | permissao | `permission:faturacao.acesso` |
-| faturacao | PUT | `faturacao/faturas/{fatura}` | `faturacao.faturas.atualizar` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/faturas/{fatura}/anular` | `faturacao.faturas.anular` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | POST | `faturacao/faturas/{fatura}/corrigir` | `faturacao.faturas.corrigir` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/faturas/{fatura}/editar` | `faturacao.faturas.editar` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/faturas/{fatura}/emitir` | `faturacao.faturas.emitir` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.emitir` |
-| faturacao | GET | `faturacao/fornecedores` | `faturacao.fornecedores.index` | permissao | `permission:faturacao.acesso permission:faturacao.compras.preparar` |
-| faturacao | POST | `faturacao/fornecedores` | `faturacao.fornecedores.store` | permissao | `permission:faturacao.acesso permission:faturacao.compras.gerir` |
-| faturacao | PUT | `faturacao/fornecedores/{fornecedor}` | `faturacao.fornecedores.update` | permissao | `permission:faturacao.acesso permission:faturacao.compras.gerir` |
-| faturacao | PATCH | `faturacao/fornecedores/{fornecedor}/estado` | `faturacao.fornecedores.estado` | permissao | `permission:faturacao.acesso permission:faturacao.compras.gerir` |
-| faturacao | GET | `faturacao/notas` | `faturacao.notas.index` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | POST | `faturacao/notas` | `faturacao.notas.guardar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/notas/criar` | `faturacao.notas.criar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | DELETE | `faturacao/notas/{nota}` | `faturacao.notas.eliminar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/notas/{nota}` | `faturacao.notas.mostrar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | POST | `faturacao/notas/{nota}/emitir` | `faturacao.notas.emitir` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/notas/{nota}/evidencias-adquirente/{evidencia}/ficheiro` | `faturacao.notas.evidencias-adquirente.ficheiro` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | POST | `faturacao/notas/{nota}/evidencias-adquirente` | `faturacao.notas.evidencias-adquirente.store` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/orcamentos` | `faturacao.orcamentos.index` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/orcamentos` | `faturacao.orcamentos.guardar` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/orcamentos/criar` | `faturacao.orcamentos.criar` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/orcamentos/{orcamento}` | `faturacao.orcamentos.mostrar` | permissao | `permission:faturacao.acesso` |
-| faturacao | PUT | `faturacao/orcamentos/{orcamento}` | `faturacao.orcamentos.atualizar` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/orcamentos/{orcamento}/converter` | `faturacao.orcamentos.converter` | permissao | `permission:faturacao.acesso permission:faturacao.orcamentos.supervisionar` |
-| faturacao | POST | `faturacao/orcamentos/{orcamento}/duplicar` | `faturacao.orcamentos.duplicar` | permissao | `permission:faturacao.acesso` |
-| faturacao | GET | `faturacao/orcamentos/{orcamento}/editar` | `faturacao.orcamentos.editar` | permissao | `permission:faturacao.acesso` |
-| faturacao | PATCH | `faturacao/orcamentos/{orcamento}/estado` | `faturacao.orcamentos.estado` | permissao | `permission:faturacao.acesso permission:faturacao.orcamentos.supervisionar` |
-| faturacao | GET | `faturacao/produtos` | `faturacao.produtos.index` | permissao | `permission:faturacao.acesso` |
-| faturacao | POST | `faturacao/produtos` | `faturacao.produtos.store` | permissao | `permission:faturacao.acesso permission:faturacao.catalogo.gerir` |
-| faturacao | POST | `faturacao/produtos/categorias` | `faturacao.produtos.categorias.store` | permissao | `permission:faturacao.acesso permission:faturacao.catalogo.gerir` |
-| faturacao | GET | `faturacao/recibos` | `faturacao.recibos.index` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.ver` |
-| faturacao | POST | `faturacao/recibos` | `faturacao.recibos.guardar` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.emitir` |
-| faturacao | GET | `faturacao/recibos/criar` | `faturacao.recibos.criar` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.emitir` |
-| faturacao | GET | `faturacao/recibos/{recibo}` | `faturacao.recibos.mostrar` | permissao | `permission:faturacao.acesso permission:faturacao.documentos.ver` |
-| faturacao | GET | `faturacao/saft` | `faturacao.saft.criar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | POST | `faturacao/saft` | `faturacao.saft.despachar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/saft/{ficheiro}` | `faturacao.saft.descarregar` | permissao | `permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
-| faturacao | GET | `faturacao/stock` | `faturacao.stock.index` | permissao | `permission:faturacao.acesso permission:faturacao.stock.movimentar` |
-| faturacao | POST | `faturacao/stock/movimentos` | `faturacao.stock.store` | permissao | `permission:faturacao.acesso permission:faturacao.stock.movimentar` |
+| faturacao | GET | `faturacao` | `faturacao.painel` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/clientes` | `faturacao.clientes.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/clientes` | `faturacao.clientes.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/clientes/{cliente}/conta-corrente` | `faturacao.clientes.conta-corrente` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.documentos.ver` |
+| faturacao | GET | `faturacao/compras` | `faturacao.compras.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.preparar` |
+| faturacao | POST | `faturacao/compras` | `faturacao.compras.guardar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.preparar` |
+| faturacao | GET | `faturacao/compras/criar` | `faturacao.compras.criar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.preparar` |
+| faturacao | GET | `faturacao/compras/{compra}` | `faturacao.compras.mostrar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.preparar` |
+| faturacao | POST | `faturacao/compras/{compra}/cancelar` | `faturacao.compras.cancelar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.gerir` |
+| faturacao | POST | `faturacao/compras/{compra}/pagamentos` | `faturacao.compras.pagamentos.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.gerir` |
+| faturacao | POST | `faturacao/compras/{compra}/receber` | `faturacao.compras.receber` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.gerir` |
+| faturacao | GET | `faturacao/faturas` | `faturacao.faturas.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/faturas` | `faturacao.faturas.guardar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/faturas/criar` | `faturacao.faturas.criar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | DELETE | `faturacao/faturas/{fatura}` | `faturacao.faturas.eliminar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/faturas/{fatura}` | `faturacao.faturas.mostrar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | PUT | `faturacao/faturas/{fatura}` | `faturacao.faturas.atualizar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/faturas/{fatura}/anular` | `faturacao.faturas.anular` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | POST | `faturacao/faturas/{fatura}/corrigir` | `faturacao.faturas.corrigir` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/faturas/{fatura}/editar` | `faturacao.faturas.editar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/faturas/{fatura}/emitir` | `faturacao.faturas.emitir` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.documentos.emitir` |
+| faturacao | GET | `faturacao/fornecedores` | `faturacao.fornecedores.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.preparar` |
+| faturacao | POST | `faturacao/fornecedores` | `faturacao.fornecedores.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.gerir` |
+| faturacao | PUT | `faturacao/fornecedores/{fornecedor}` | `faturacao.fornecedores.update` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.gerir` |
+| faturacao | PATCH | `faturacao/fornecedores/{fornecedor}/estado` | `faturacao.fornecedores.estado` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.compras.gerir` |
+| faturacao | GET | `faturacao/notas` | `faturacao.notas.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | POST | `faturacao/notas` | `faturacao.notas.guardar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/notas/criar` | `faturacao.notas.criar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | DELETE | `faturacao/notas/{nota}` | `faturacao.notas.eliminar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/notas/{nota}` | `faturacao.notas.mostrar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | POST | `faturacao/notas/{nota}/emitir` | `faturacao.notas.emitir` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/notas/{nota}/evidencias-adquirente/{evidencia}/ficheiro` | `faturacao.notas.evidencias-adquirente.ficheiro` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | POST | `faturacao/notas/{nota}/evidencias-adquirente` | `faturacao.notas.evidencias-adquirente.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/orcamentos` | `faturacao.orcamentos.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/orcamentos` | `faturacao.orcamentos.guardar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/orcamentos/criar` | `faturacao.orcamentos.criar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/orcamentos/{orcamento}` | `faturacao.orcamentos.mostrar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | PUT | `faturacao/orcamentos/{orcamento}` | `faturacao.orcamentos.atualizar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/orcamentos/{orcamento}/converter` | `faturacao.orcamentos.converter` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.orcamentos.supervisionar` |
+| faturacao | POST | `faturacao/orcamentos/{orcamento}/duplicar` | `faturacao.orcamentos.duplicar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | GET | `faturacao/orcamentos/{orcamento}/editar` | `faturacao.orcamentos.editar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | PATCH | `faturacao/orcamentos/{orcamento}/estado` | `faturacao.orcamentos.estado` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.orcamentos.supervisionar` |
+| faturacao | GET | `faturacao/produtos` | `faturacao.produtos.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso` |
+| faturacao | POST | `faturacao/produtos` | `faturacao.produtos.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.catalogo.gerir` |
+| faturacao | POST | `faturacao/produtos/categorias` | `faturacao.produtos.categorias.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.catalogo.gerir` |
+| faturacao | GET | `faturacao/recibos` | `faturacao.recibos.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.documentos.ver` |
+| faturacao | POST | `faturacao/recibos` | `faturacao.recibos.guardar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.documentos.emitir` |
+| faturacao | GET | `faturacao/recibos/criar` | `faturacao.recibos.criar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.documentos.emitir` |
+| faturacao | GET | `faturacao/recibos/{recibo}` | `faturacao.recibos.mostrar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.documentos.ver` |
+| faturacao | GET | `faturacao/saft` | `faturacao.saft.criar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | POST | `faturacao/saft` | `faturacao.saft.despachar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/saft/{ficheiro}` | `faturacao.saft.descarregar` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.fiscal.gerir` |
+| faturacao | GET | `faturacao/stock` | `faturacao.stock.index` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.stock.movimentar` |
+| faturacao | POST | `faturacao/stock/movimentos` | `faturacao.stock.store` | permissao | `papel.nao:Costureira,Engenheiro permission:faturacao.acesso permission:faturacao.stock.movimentar` |
 | subscricoes | GET | `planos` | `subscricoes.planos` | nenhuma | — |
 | subscricoes | POST | `subscricao` | `subscricoes.iniciar` | nenhuma | — |
 | subscricoes | GET | `subscricao/pagamentos/{pagamento}` | `subscricoes.pendente` | nenhuma | — |
