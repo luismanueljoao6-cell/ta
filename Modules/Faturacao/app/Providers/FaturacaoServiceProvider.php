@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Services\MenuRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\Faturacao\Console\AuditarSnapshotsFiscaisCommand;
@@ -27,6 +28,8 @@ class FaturacaoServiceProvider extends ServiceProvider
     {
         $this->loadViewsFrom(__DIR__.'/../../resources/views', 'faturacao');
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
+
+        $this->registarCatalogoCapacidades();
 
         $this->app->register(RouteServiceProvider::class);
 
@@ -56,5 +59,34 @@ class FaturacaoServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../../config/config.php' => config_path('faturacao.php'),
         ], 'faturacao-config');
+    }
+
+    /** Operações fiscais sensíveis permanecem reservadas ao Administrador. */
+    protected function registarCatalogoCapacidades(): void
+    {
+        $descricoes = [
+            PapeisFaturacao::ACESSO => 'Aceder ao módulo de Faturação',
+            PapeisFaturacao::COMPRAS_GERIR => 'Gerir fornecedores e operações de compra',
+            PapeisFaturacao::STOCK_GERIR => 'Gerir a configuração de stock da Faturação',
+            PapeisFaturacao::FISCAL_GERIR => 'Gerir operações fiscais, séries e SAF-T (AO)',
+            PapeisFaturacao::DOCUMENTOS_VER => 'Consultar documentos de faturação',
+            PapeisFaturacao::DOCUMENTOS_EMITIR => 'Emitir documentos de faturação',
+            PapeisFaturacao::CATALOGO_GERIR => 'Gerir o catálogo de produtos e serviços',
+            PapeisFaturacao::ORCAMENTOS_SUPERVISIONAR => 'Supervisionar orçamentos',
+            PapeisFaturacao::COMPRAS_PREPARAR => 'Preparar operações de compra',
+            PapeisFaturacao::STOCK_MOVIMENTAR => 'Registar movimentos de stock',
+        ];
+        $delegaveis = PapeisFaturacao::PERMISSOES_GESTOR;
+
+        $capacidades = [];
+        foreach ($descricoes as $id => $descricao) {
+            $capacidades[$id] = [
+                'descricao' => $descricao,
+                'delegavel' => in_array($id, $delegaveis, true),
+                'reservada' => $id === PapeisFaturacao::FISCAL_GERIR,
+            ];
+        }
+
+        $this->app->make(CatalogoCapacidades::class)->registar('faturacao', $capacidades);
     }
 }
