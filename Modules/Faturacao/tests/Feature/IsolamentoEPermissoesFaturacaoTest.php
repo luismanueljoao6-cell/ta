@@ -350,6 +350,18 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $operador = $this->criarUtilizador($this->empresaA, 'operador-limites@a.ao', 'Operador');
         $rascunho = $this->rascunhoDaEmpresaA();
         $emitida = app(FaturaService::class)->emitir($this->rascunhoDaEmpresaA());
+        $this->actingAs($this->adminA)->post(route('faturacao.recibos.guardar'), [
+            'fatura_id' => $emitida->id,
+            'valor' => '100.00',
+            'meio_pagamento' => 'transferencia',
+        ])->assertSessionHasNoErrors();
+        $recibo = Recibo::withoutGlobalScopes()->firstOrFail();
+
+        $this->actingAs($operador)->get(route('faturacao.painel'))
+            ->assertOk()
+            ->assertDontSee($emitida->numero_documento)
+            ->assertDontSee($recibo->numero_documento)
+            ->assertDontSee('Total faturado este mês');
 
         $this->actingAs($operador)->get(route('faturacao.faturas.index'))
             ->assertOk()
