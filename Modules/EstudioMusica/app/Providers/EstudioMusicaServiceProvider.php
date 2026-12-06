@@ -227,11 +227,20 @@ class EstudioMusicaServiceProvider extends ServiceProvider
             PapeisEstudio::TERMOS_PUBLICAR => 'Publicar e atualizar os termos do estúdio',
         ];
 
+        $delegaveis = [
+            'estudiomusica.gerir-salas',
+            'estudiomusica.gerir-projetos',
+            'estudiomusica.emitir-cobranca',
+            'estudiomusica.gerir-sessoes',
+            PapeisEstudio::EQUIPA_GERIR,
+            PapeisEstudio::TERMOS_PUBLICAR,
+        ];
+
         $capacidades = [];
         foreach ($descricoes as $id => $descricao) {
             $capacidades[$id] = [
                 'descricao' => $descricao,
-                'delegavel' => true,
+                'delegavel' => in_array($id, $delegaveis, true),
                 'reservada' => false,
             ];
         }
