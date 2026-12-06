@@ -25,9 +25,4 @@ class ConvidarUtilizadorRequest extends FormRequest
             'papel' => ['nullable', 'string', Rule::in(['Administrador', 'Gestor', 'Operador', 'Utilizador'])],
         ];
     }
-
-    public function messages(): array
-    {
-        return [];
-    }
 }
