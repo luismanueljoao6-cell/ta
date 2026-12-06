@@ -5,6 +5,8 @@ namespace Modules\Subscricoes\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Log;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
