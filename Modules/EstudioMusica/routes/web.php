@@ -103,13 +103,13 @@ Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:estudio'])
             Route::get('/reclamacoes', [ReclamacaoController::class, 'index'])->name('reclamacoes.index');
         });
 
-        // Salas: só Administrador ("configuração de preços", secção H).
+        // Salas e preços: Administrador e Gestor, conforme a matriz operacional.
         Route::middleware('permission:estudiomusica.gerir-salas')->group(function () {
             Route::post('/salas', [SalaEstudioController::class, 'store'])->name('salas.store');
             Route::put('/salas/{sala}', [SalaEstudioController::class, 'update'])->name('salas.update');
         });
 
-        // Projetos e ficha do artista: Administrador + Receção.
+        // Projetos e ficha do artista: Administrador, Gestor e Receção.
         Route::middleware('permission:estudiomusica.gerir-projetos')->group(function () {
             Route::get('/projetos/criar', [ProjetoMusicalController::class, 'create'])->name('projetos.criar');
             Route::post('/projetos', [ProjetoMusicalController::class, 'store'])->name('projetos.store');
@@ -119,27 +119,26 @@ Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:estudio'])
             Route::post('/projetos/{projeto}/faixas', [FaixaMusicalController::class, 'store'])->name('projetos.faixas.store');
         });
 
-        // Portfólio da landing pública: só quem tem a permissão de marketing (Administrador).
+        // Portfólio da landing pública: Administrador e Gestor com a permissão de marketing.
         Route::middleware('permission:estudiomusica.gerir-marketing')->group(function () {
             Route::put('/projetos/{projeto}/portfolio', [ProjetoMusicalController::class, 'atualizarPortfolio'])->whereNumber('projeto')->name('projetos.portfolio');
         });
 
-        // Estado do projeto/faixa: Administrador + Engenheiro (quem
-        // acompanha a produção tecnicamente).
+        // Estado do projeto/faixa: Administrador, Gestor e Engenheiro (supervisão
+        // operacional e acompanhamento técnico da produção).
         Route::middleware('permission:estudiomusica.atualizar-estado-projeto')->group(function () {
             Route::put('/projetos/{projeto}/estado', [ProjetoMusicalController::class, 'atualizarEstado'])->name('projetos.estado');
             Route::put('/faixas/{faixa}/estado', [FaixaMusicalController::class, 'atualizarEstado'])->name('faixas.estado');
         });
 
-        // Faturação do projeto: Administrador + Receção ("emissão de
-        // cobranças", secção H).
+        // Faturação do projeto: Administrador, Gestor e Receção (emissão de cobranças).
         Route::middleware('permission:estudiomusica.emitir-cobranca')->group(function () {
             Route::post('/projetos/{projeto}/sinal', [ProjetoMusicalController::class, 'gerarSinal'])->name('projetos.sinal');
             Route::post('/projetos/{projeto}/saldo-final', [ProjetoMusicalController::class, 'gerarSaldoFinal'])->name('projetos.saldo-final');
             Route::post('/projetos/{projeto}/recibos', [ProjetoMusicalController::class, 'registrarPagamento'])->name('projetos.recibos');
         });
 
-        // Sessões e pedidos de orçamento recebidos: Administrador + Receção.
+        // Sessões e pedidos de orçamento recebidos: Administrador, Gestor e Receção.
         Route::middleware('permission:estudiomusica.gerir-sessoes')->group(function () {
             Route::post('/sessoes', [SessaoEstudioController::class, 'store'])->name('sessoes.store');
             Route::put('/sessoes/{sessao}/reagendar', [SessaoEstudioController::class, 'reagendar'])->name('sessoes.reagendar');
@@ -150,7 +149,7 @@ Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:estudio'])
             Route::put('/reclamacoes/{reclamacao}', [ReclamacaoController::class, 'atualizar'])->name('reclamacoes.atualizar');
         });
 
-        // Check-in/out: Administrador + Receção.
+        // Check-in/out: Administrador, Gestor e Receção.
         Route::middleware('permission:estudiomusica.checkin-checkout')->group(function () {
             Route::post('/sessoes/{sessao}/check-in', [SessaoEstudioController::class, 'checkIn'])->name('sessoes.check-in');
             Route::post('/sessoes/{sessao}/check-out', [SessaoEstudioController::class, 'checkOut'])->name('sessoes.check-out');

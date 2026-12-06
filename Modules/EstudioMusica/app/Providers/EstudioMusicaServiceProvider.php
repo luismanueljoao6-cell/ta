@@ -230,10 +230,13 @@ class EstudioMusicaServiceProvider extends ServiceProvider
         $delegaveis = [
             'estudiomusica.gerir-salas',
             'estudiomusica.gerir-projetos',
+            'estudiomusica.atualizar-estado-projeto',
             'estudiomusica.emitir-cobranca',
             'estudiomusica.gerir-sessoes',
+            'estudiomusica.checkin-checkout',
             PapeisEstudio::EQUIPA_GERIR,
             PapeisEstudio::TERMOS_PUBLICAR,
+            'estudiomusica.gerir-marketing',
         ];
 
         $capacidades = [];

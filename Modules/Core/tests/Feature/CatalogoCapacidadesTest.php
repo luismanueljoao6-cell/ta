@@ -146,5 +146,20 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertNotNull($configuracaoArmazem);
         $this->assertFalse($configuracaoArmazem['delegavel']);
         $this->assertTrue($configuracaoArmazem['reservada']);
+
+        $marketingEstudio = $catalogo->encontrar('estudiomusica.gerir-marketing');
+        $this->assertNotNull($marketingEstudio);
+        $this->assertTrue($marketingEstudio['delegavel']);
+        $this->assertFalse($marketingEstudio['reservada']);
+
+        $estadoProjetoEstudio = $catalogo->encontrar('estudiomusica.atualizar-estado-projeto');
+        $this->assertNotNull($estadoProjetoEstudio);
+        $this->assertTrue($estadoProjetoEstudio['delegavel']);
+        $this->assertFalse($estadoProjetoEstudio['reservada']);
+
+        $checkinCheckoutEstudio = $catalogo->encontrar('estudiomusica.checkin-checkout');
+        $this->assertNotNull($checkinCheckoutEstudio);
+        $this->assertTrue($checkinCheckoutEstudio['delegavel']);
+        $this->assertFalse($checkinCheckoutEstudio['reservada']);
     }
 }
