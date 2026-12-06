@@ -3,7 +3,6 @@
 namespace Modules\Subscricoes\Console;
 
 use Illuminate\Console\Command;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Modules\Core\Services\TenantManager;
 use Modules\Subscricoes\Jobs\ProcessarPagamentoConfirmadoJob;
@@ -129,52 +128,17 @@ class ReconciliarPagamentosCommand extends Command
             ->whereIn('estado', [WebhookEvento::RECEBIDO, WebhookEvento::FALHADO])
             ->where('tentativas', '<', $max)
             ->where('updated_at', '<', $limite)
-            ->chunkById(100, function ($eventos) use ($gateway, &$total) {
+            ->chunkById(100, function ($eventos) use (&$total) {
                 foreach ($eventos as $evento) {
                     try {
-                        if ($evento->referencia_externa) {
-                            $notificacao = [
-                                'referencia_externa' => $evento->referencia_externa,
-                                'valor' => $evento->valor,
-                                'payload' => json_decode($evento->corpo_bruto, true) ?: [],
-                            ];
-                        } else {
-                            $pedido = Request::create('/', 'POST', [], [], [], [
-                                'CONTENT_TYPE' => 'application/json',
-                            ], $evento->corpo_bruto);
-
-                            $notificacao = $gateway->interpretarNotificacao($pedido);
-
-                            $evento->update([
-                                'referencia_externa' => $notificacao['referencia_externa'],
-                                'valor' => $notificacao['valor'] ?? null,
-                            ]);
-                        }
-                    } catch (Throwable $e) {
-                        $evento->update([
-                            'estado' => WebhookEvento::ILEGIVEL,
-                            'motivo_falha' => 'Falha interna ao reconciliar o pagamento.',
-                        ]);
-
-                        continue;
-                    }
-
-                    try {
-                        // `tentativas` já é incrementado pelo próprio job (atualizarEvento):
-                        // contar também aqui duplicava o contador a cada reprocessamento.
-                        ProcessarPagamentoConfirmadoJob::dispatch(
-                            $evento->gateway,
-                            $notificacao['referencia_externa'],
-                            $notificacao['payload'],
-                            $notificacao['valor'] ?? null,
-                            $evento->id,
-                        );
-
+                        // O job recupera e interpreta o corpo na inbox protegida;
+                        // a fila transporta apenas o identificador do evento.
+                        ProcessarPagamentoConfirmadoJob::dispatch((int) $evento->id);
                         $total++;
                     } catch (Throwable $e) {
                         Log::error('Reconciliação: falha ao reprocessar webhook', [
                             'evento_id' => $evento->id,
-                            'erro_tipo' => get_class($e),
+                            'erro_tipo' => class_basename($e),
                         ]);
                     }
                 }
@@ -237,7 +201,7 @@ class ReconciliarPagamentosCommand extends Command
             ->each(function (WebhookEvento $e) use (&$linhas) {
                 $linhas[] = [
                     "evento {$e->estado}",
-                    "#{$e->id} ref={$e->referencia_externa} valor={$e->valor} — {$e->motivo_falha}",
+                    "Evento #{$e->id} requer revisão manual; consultar o registo protegido.",
                 ];
             });
 
@@ -265,7 +229,7 @@ class ReconciliarPagamentosCommand extends Command
             ->limit(200)
             ->get()
             ->each(function (Pagamento $p) use (&$linhas) {
-                $linhas[] = ['referência não cancelada', "pagamento #{$p->id} ref={$p->referencia_externa} — {$p->cancelamento_remoto_erro}"];
+                $linhas[] = ['referência não cancelada', "Pagamento #{$p->id} requer reconciliação manual do cancelamento remoto."];
             });
 
         return $linhas;
