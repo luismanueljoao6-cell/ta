@@ -1,14 +1,14 @@
 <?php
 
-namespace Modules\\Core\\Tests\\Feature;
+namespace Modules\Core\Tests\Feature;
 
-use Illuminate\\Database\\QueryException;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Core\\Models\\User;
-use Spatie\\Permission\\Models\\Permission;
-use Tests\\TestCase;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
+use Spatie\Permission\Models\Permission;
+use Tests\TestCase;
 
 class IntegridadeConcessoesTenantTest extends TestCase
 {
