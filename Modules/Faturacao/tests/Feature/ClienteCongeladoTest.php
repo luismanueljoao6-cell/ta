@@ -6,8 +6,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AssinaturaFiscalService;
 use Modules\Faturacao\Services\FaturaService;
+use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Support\Jws;
 use Modules\Faturacao\Support\QrCodeAgt;
@@ -60,12 +62,15 @@ class ClienteCongeladoTest extends TestCase
         $this->assertSame('Cliente Original', $fatura->cliente_nome);
         $this->assertSame('987654321', $fatura->cliente_nif);
         $this->assertSame('AO', $fatura->cliente_pais);
+        $this->assertSame(30, strlen($fatura->snapshot_fiscal['identificadores_saft']['customer_id']));
+        $this->assertSame('sha256-v1', $fatura->snapshot_fiscal['identificadores_saft']['algoritmo']);
     }
 
     public function test_editar_o_cliente_depois_nao_altera_o_que_foi_assinado(): void
     {
         [, $cliente, $fatura] = $this->emitir('330000002', '987654321');
         $original = Jws::payload($fatura->hash);
+        $customerIdHistorico = $fatura->snapshot_fiscal['identificadores_saft']['customer_id'];
 
         Cliente::withoutGlobalScopes()->whereKey($cliente->id)->update(['nome' => 'Nome Alterado Lda', 'nif' => '111111111']);
         $fatura = Fatura::withoutGlobalScopes()->findOrFail($fatura->id);
@@ -76,6 +81,7 @@ class ClienteCongeladoTest extends TestCase
         $assinado = json_decode((string) $original, true);
         $this->assertSame('Cliente Original', $assinado['companyName']);
         $this->assertSame('987654321', $assinado['customerTaxID']);
+        $this->assertSame($customerIdHistorico, $fatura->snapshot_fiscal['identificadores_saft']['customer_id']);
     }
 
     public function test_recibo_tambem_congela_o_cliente(): void
@@ -86,6 +92,110 @@ class ClienteCongeladoTest extends TestCase
 
         $this->assertSame('Cliente Original', $recibo->cliente_nome);
         $this->assertSame('AO', $recibo->cliente_pais);
+        $this->assertSame(30, strlen($recibo->snapshot_fiscal['identificadores_saft']['customer_id']));
+    }
+
+    public function test_recibo_associado_reutiliza_identidade_historica_da_fatura(): void
+    {
+        [$empresa, $cliente, $fatura] = $this->emitir('330000007', '987654321');
+        $snapshotOriginal = $fatura->snapshot_fiscal;
+
+        Cliente::withoutGlobalScopes()->whereKey($cliente->id)->update([
+            'nome' => 'Nome alterado antes do recibo',
+            'nif' => '111111111',
+            'morada' => 'Morada nova',
+        ]);
+
+        $recibo = app(ReciboService::class)->emitir($empresa->id, $cliente->id, '500.00', 'dinheiro', $fatura->id);
+
+        $this->assertSame($snapshotOriginal['adquirente'], $recibo->snapshot_fiscal['adquirente']);
+        $this->assertSame(
+            $snapshotOriginal['identificadores_saft']['customer_id'],
+            $recibo->snapshot_fiscal['identificadores_saft']['customer_id'],
+        );
+    }
+
+    public function test_nota_de_credito_reutiliza_identidade_historica_da_fatura(): void
+    {
+        [$empresa, $cliente, $fatura] = $this->emitir('330000006', '987654321');
+        $snapshotOriginal = $fatura->snapshot_fiscal;
+
+        Cliente::withoutGlobalScopes()->whereKey($cliente->id)->update([
+            'nome' => 'Nome alterado depois da factura',
+            'nif' => '111111111',
+            'morada' => 'Morada nova',
+        ]);
+
+        $servico = app(NotaCreditoDebitoService::class);
+        $nota = $servico->emitir($servico->criarParaAnularFatura($fatura, 'Anulação de teste'));
+
+        $this->assertSame($snapshotOriginal['adquirente'], $nota->snapshot_fiscal['adquirente']);
+        $this->assertSame(
+            $snapshotOriginal['identificadores_saft']['customer_id'],
+            $nota->snapshot_fiscal['identificadores_saft']['customer_id'],
+        );
+    }
+
+    public function test_emissao_congela_product_code_e_nota_de_credito_reutiliza_snapshot(): void
+    {
+        $empresa = Empresa::create(['nome_comercial' => 'Loja 330000008', 'nif' => '330000008']);
+        $cliente = Cliente::create([
+            'empresa_id' => $empresa->id,
+            'nome' => 'Cliente de produto',
+            'nif' => '987654321',
+        ]);
+        $produto = Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => 'ARTIGO-ORIGINAL',
+            'nome' => 'Descrição original',
+            'unidade' => 'UN',
+            'preco_unitario' => '100.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+        ]);
+
+        $servico = app(FaturaService::class);
+        $fatura = $servico->emitir($servico->criarRascunho($empresa, $cliente, [
+            [
+                'produto_id' => $produto->id,
+                'descricao' => 'Descrição original',
+                'quantidade' => 1,
+                'preco_unitario' => 100,
+                'taxa_iva' => 14,
+            ],
+            [
+                'descricao' => 'Linha livre',
+                'quantidade' => 1,
+                'preco_unitario' => 50,
+                'taxa_iva' => 14,
+            ],
+        ]));
+
+        $snapshotOriginal = $fatura->snapshot_fiscal;
+        $productCode = $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['product_code'];
+
+        $this->assertSame(60, strlen($productCode));
+        $this->assertSame('sha256-v1', $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['algoritmo']);
+        $this->assertNull($snapshotOriginal['linhas'][1]['produto']['identificadores_saft']['product_code']);
+
+        Produto::withoutGlobalScopes()->whereKey($produto->id)->update([
+            'codigo' => 'ARTIGO-ALTERADO',
+            'nome' => 'Descrição alterada',
+            'unidade' => 'CX',
+        ]);
+
+        $fatura = Fatura::withoutGlobalScopes()->findOrFail($fatura->id);
+        $this->assertSame($snapshotOriginal, $fatura->snapshot_fiscal);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarParaAnularFatura($fatura, 'Anulação de teste'));
+
+        $this->assertSame(
+            $productCode,
+            $nota->snapshot_fiscal['linhas'][0]['produto']['identificadores_saft']['product_code'],
+        );
+        $this->assertNull($nota->snapshot_fiscal['linhas'][1]['produto']['identificadores_saft']['product_code']);
     }
 
     public function test_url_do_qr_vem_do_documento_assinado(): void

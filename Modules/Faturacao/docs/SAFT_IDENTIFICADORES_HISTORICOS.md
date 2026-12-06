@@ -104,3 +104,31 @@ Um serviço dedicado deverá receber o snapshot e o contexto da empresa, sem con
 ## Limites
 
 Este desenho é uma proposta técnica para orientar a implementação. Não altera o comportamento do sistema e não declara conformidade SAF-T, homologação ou aceitação AGT.
+
+## Implementação de captura — FATURAÇÃO-17
+
+Foi implementada a primeira versão do gerador IdentificadorHistoricoSafT, sem alterar o XML SAF-T nem o payload JWS.
+
+### Algoritmo sha256-v1
+
+- CustomerID: prefixo C + 29 caracteres hexadecimais do SHA-256, total de 30 caracteres. A entrada canónica em JSON inclui versão do algoritmo, empresa, ID interno do cliente e os atributos congelados nome, NIF, país e morada.
+- ProductCode: prefixo P + 59 caracteres hexadecimais do SHA-256, total de 60 caracteres. A entrada inclui versão do algoritmo, empresa, ID interno do produto e código, descrição e unidade congelados.
+- Os campos são serializados como lista JSON de ordem fixa, preservando a distinção entre null e texto vazio; a codificação usa UTF-8 e não escapa Unicode nem barras.
+- Os IDs são gravados no snapshot no momento da emissão. O snapshot do recibo recebe identificadores_saft.customer_id; facturas/notas recebem o mesmo campo; cada produto de linha recebe produto.identificadores_saft.product_code.
+- Uma linha sem produto associado mantém product_code = null. Não é criado um produto fictício nem atribuído um código ao texto livre.
+
+- Notas de crédito reutilizam os dados do adquirente e do produto congelados na factura de origem. Se a factura legada tiver atributos históricos suficientes mas ainda não tiver os IDs sha256-v1, a nova nota calcula os IDs a partir desses atributos congelados; nunca consulta o cadastro actual para os substituir. Se a fonte histórica não existir, o ID fica ausente e a auditoria bloqueia a exportação.
+
+### Limites e decisões ainda pendentes
+
+1. O algoritmo não consulta o cadastro durante a exportação: o ID deve ser consumido directamente do snapshot.
+2. A classificação ProductType e ProductNumberCode continuam sem origem aprovada e não são inferidos nem incluídos no cálculo. A geração do ID não torna o registo Product completo para o XSD.
+3. BillingAddress continua congelada como texto; esta implementação não afirma que a morada esteja estruturada segundo o XSD.
+4. Consumidor final, AccountID, SelfBillingIndicator, linhas sem produto e restantes campos sem origem aprovada continuam sujeitos às decisões da matriz de proveniência.
+5. Os snapshots anteriores a esta versão não são migrados nem enriquecidos. A ausência de identificador histórico deve continuar a bloquear a exportação.
+6. A truncagem criptográfica tem risco residual teórico de colisão. Antes de montar MasterFiles, o exportador terá de comparar a impressão digital da identidade de origem para cada ID repetido e bloquear se o mesmo ID representar entradas diferentes.
+7. A captura de IDs não altera o XML, o payload assinado, a numeração nem os documentos já emitidos. Também não constitui validação XSD, homologação ou aceitação pela AGT.
+
+### Testes introduzidos
+
+Os testes cobrem determinismo, isolamento entre empresas, alteração dos atributos históricos, limites de 30/60 caracteres e ausência de código fictício para linhas sem produto. O teste de emissão verifica que o CustomerID permanece congelado mesmo após alteração posterior do cadastro.

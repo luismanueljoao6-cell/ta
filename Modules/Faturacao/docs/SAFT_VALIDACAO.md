@@ -131,3 +131,12 @@ php artisan faturacao:saft-auditar-snapshots 12 2026-01-01 2026-12-31
 ## Fora do âmbito desta validação técnica
 
 Regimes de IVA, diferenciação por região, retenções na fonte e tabelas fiscais oficiais exigem legislação em vigor e confirmação contabilística/AGT. Não se devem inventar códigos, estados, campos ou regras para fazer o XML parecer válido.
+
+
+### Identificadores históricos — FATURAÇÃO-17
+
+As novas emissões congelam no snapshot um CustomerID determinístico (30 caracteres) e, para cada linha associada a produto persistido, um ProductCode determinístico (60 caracteres). O algoritmo actual é identificado como sha256-v1 e incorpora a empresa e os atributos fiscais/operacionais já congelados no próprio snapshot. Os recibos também congelam o CustomerID.
+
+A auditoria de snapshots exige a versão do algoritmo e valida o formato dos identificadores. Snapshots antigos sem estes campos passam a ser classificados como inconsistentes e a pré-validação SAF-T bloqueia a exportação do período; não são enriquecidos retroactivamente. Linhas sem produto mantêm ProductCode nulo e não recebem produto fictício.
+
+Esta fase não altera o XML. O exportador ainda terá de consumir os IDs exclusivamente dos snapshots, construir MasterFiles apenas a partir dos registos históricos referenciados e detectar colisões comparando a identidade de origem. ProductType, ProductNumberCode, AccountID, SelfBillingIndicator, morada estruturada e outros campos sem origem aprovada continuam a bloquear a conclusão do mapeamento XSD.
