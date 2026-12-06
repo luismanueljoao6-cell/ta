@@ -55,7 +55,6 @@ final class PapeisAtelier
         'atelier.pedidos.estado',
         'atelier.pedidos.fotos.ver',
         'atelier.crm.gerir',
-        'atelier.orcamentos.gerir',
     ];
 
     public const PERMISSOES_SECRETARIA = [
