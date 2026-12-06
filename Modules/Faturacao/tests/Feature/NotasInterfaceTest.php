@@ -244,15 +244,15 @@ class NotasInterfaceTest extends TestCase
         $this->assertSame('0.00', NotaCreditoDebito::withoutGlobalScopes()->firstOrFail()->valor_iva);
     }
 
-    public function test_so_o_administrador_emite(): void
+    public function test_operador_nao_pode_criar_ou_emitir_notas_fiscais(): void
     {
         $fatura = $this->faturaEmitida();
-        $this->actingAs($this->operador)->post(route('faturacao.notas.guardar'), $this->pedidoCredito($fatura))->assertRedirect();
-        $nota = NotaCreditoDebito::withoutGlobalScopes()->firstOrFail();
 
-        $this->actingAs($this->operador)->post(route('faturacao.notas.emitir', $nota->id))->assertForbidden();
+        $this->actingAs($this->operador)
+            ->post(route('faturacao.notas.guardar'), $this->pedidoCredito($fatura))
+            ->assertForbidden();
 
-        $this->assertSame('rascunho', $nota->fresh()->estado);
+        $this->assertSame(0, NotaCreditoDebito::withoutGlobalScopes()->count());
     }
 
     public function test_rascunho_pode_ser_eliminado_mas_nota_emitida_nao(): void
