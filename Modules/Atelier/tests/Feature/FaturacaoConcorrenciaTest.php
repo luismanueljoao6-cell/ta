@@ -57,37 +57,19 @@ class FaturacaoConcorrenciaTest extends TestCase
         return app(PedidoFaturacaoService::class);
     }
 
-    public function test_segundo_pedido_de_sinal_com_modelo_desatualizado_e_rejeitado(): void
+    public function test_registo_de_sinal_e_bloqueado_sem_gerar_recibo_avulso(): void
     {
         $pedido = $this->novoPedido('500000101');
-        $desatualizado = Pedido::withoutGlobalScopes()->find($pedido->id);
-
-        $this->servico()->registarSinal($pedido, 500, 'dinheiro');
 
         try {
-            $this->servico()->registarSinal($desatualizado, 500, 'dinheiro');
-            $this->fail('O segundo sinal devia ter sido rejeitado.');
-        } catch (PedidoException) {
-            $this->assertSame(1, Recibo::withoutGlobalScopes()->count());
+            $this->servico()->registarSinal($pedido, 500, 'dinheiro');
+            $this->fail('O adiantamento não pode ser registado como RC avulso.');
+        } catch (PedidoException $e) {
+            $this->assertStringContainsString('FA', $e->getMessage());
         }
-    }
 
-    public function test_sinal_acima_do_total_do_pedido_e_rejeitado(): void
-    {
-        $pedido = $this->novoPedido('500000102');
-
-        $this->expectException(PedidoException::class);
-
-        $this->servico()->registarSinal($pedido, 1141, 'dinheiro');
-    }
-
-    public function test_sinal_igual_ao_total_do_pedido_e_aceite(): void
-    {
-        $pedido = $this->novoPedido('500000103');
-
-        $recibo = $this->servico()->registarSinal($pedido, 1140, 'dinheiro');
-
-        $this->assertTrue($recibo->estaEmitido());
+        $this->assertSame(0, Recibo::withoutGlobalScopes()->count());
+        $this->assertNull($pedido->fresh()->recibo_sinal_id);
     }
 
     public function test_pagamento_do_saldo_so_pode_ser_registado_uma_vez(): void
