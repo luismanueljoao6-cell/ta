@@ -19,7 +19,7 @@ final class CatalogoCapacidades implements CatalogoCapacidadesInterface
     private array $capacidades = [];
 
     /**
-     * @param array<string, array{descricao: string, delegavel: bool, reservada: bool}> $capacidades
+     * @param  array<string, array{descricao: string, delegavel: bool, reservada: bool}>  $capacidades
      */
     public function registar(string $modulo, array $capacidades): void
     {
