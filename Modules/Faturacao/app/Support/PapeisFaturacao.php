@@ -27,11 +27,48 @@ final class PapeisFaturacao
 
     public const FISCAL_GERIR = 'faturacao.fiscal.gerir';
 
+    public const DOCUMENTOS_VER = 'faturacao.documentos.ver';
+
+    public const DOCUMENTOS_EMITIR = 'faturacao.documentos.emitir';
+
+    public const CATALOGO_GERIR = 'faturacao.catalogo.gerir';
+
+    public const ORCAMENTOS_SUPERVISIONAR = 'faturacao.orcamentos.supervisionar';
+
+    public const COMPRAS_PREPARAR = 'faturacao.compras.preparar';
+
+    public const STOCK_MOVIMENTAR = 'faturacao.stock.movimentar';
+
+    /** Capacidades delegáveis do Gestor, sem operações fiscais reservadas. */
+    public const PERMISSOES_GESTOR = [
+        self::ACESSO,
+        self::COMPRAS_GERIR,
+        self::STOCK_GERIR,
+        self::DOCUMENTOS_VER,
+        self::DOCUMENTOS_EMITIR,
+        self::CATALOGO_GERIR,
+        self::ORCAMENTOS_SUPERVISIONAR,
+        self::COMPRAS_PREPARAR,
+        self::STOCK_MOVIMENTAR,
+    ];
+
+    /** O Operador prepara documentos e movimentos, sem supervisão nem emissão. */
+    public const PERMISSOES_OPERADOR = [
+        self::COMPRAS_PREPARAR,
+        self::STOCK_MOVIMENTAR,
+    ];
+
     public const PERMISSOES = [
         self::ACESSO,
         self::COMPRAS_GERIR,
         self::STOCK_GERIR,
         self::FISCAL_GERIR,
+        self::DOCUMENTOS_VER,
+        self::DOCUMENTOS_EMITIR,
+        self::CATALOGO_GERIR,
+        self::ORCAMENTOS_SUPERVISIONAR,
+        self::COMPRAS_PREPARAR,
+        self::STOCK_MOVIMENTAR,
     ];
 
     public static function provisionar(int $empresaId): void
@@ -63,6 +100,22 @@ final class PapeisFaturacao
             ]);
 
             $administrador->givePermissionTo($permissoes);
+
+            // Papéis globais por empresa: Gestor recebe supervisão operacional;
+            // Operador apenas prepara compras e regista movimentos de stock.
+            $gestor = Role::firstOrCreate([
+                'name' => 'Gestor',
+                'guard_name' => 'web',
+                'empresa_id' => $empresaId,
+            ]);
+            $gestor->givePermissionTo(self::PERMISSOES_GESTOR);
+
+            $operador = Role::firstOrCreate([
+                'name' => 'Operador',
+                'guard_name' => 'web',
+                'empresa_id' => $empresaId,
+            ]);
+            $operador->givePermissionTo(self::PERMISSOES_OPERADOR);
         } finally {
             $registrar->setPermissionsTeamId($equipaAnterior);
             $registrar->forgetCachedPermissions();
