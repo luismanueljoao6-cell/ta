@@ -1,11 +1,11 @@
 <?php
 
-namespace Modules\\Armazem\\Support;
+namespace Modules\Armazem\Support;
 
-use Modules\\Core\\Services\\RegistoEmpresaService;
-use Spatie\\Permission\\Models\\Permission;
-use Spatie\\Permission\\Models\\Role;
-use Spatie\\Permission\\PermissionRegistrar;
+use Modules\Core\Services\RegistoEmpresaService;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 final class PapeisArmazem
 {
