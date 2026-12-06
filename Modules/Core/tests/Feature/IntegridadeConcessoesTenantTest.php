@@ -54,7 +54,13 @@ class IntegridadeConcessoesTenantTest extends TestCase
     public function test_concessao_valida_utilizadores_da_mesma_empresa(): void
     {
         [$empresa, $destinatario] = $this->criarEmpresaEUtilizador('650000001');
-        [, $concedente] = $this->criarEmpresaEUtilizador('650000002');
+        $concedente = User::create([
+            'empresa_id' => $empresa->id,
+            'name' => 'Concedente',
+            'email' => 'concedente@teste.ao',
+            'password' => 'Senha-Forte-123!',
+            'ativo' => true,
+        ]);
 
         // Uma concessão válida tem destinatário e autor no mesmo tenant.
         DB::table('concessoes_permissoes')->insert([
