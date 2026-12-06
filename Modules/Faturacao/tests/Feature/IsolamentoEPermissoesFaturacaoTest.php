@@ -391,7 +391,6 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         foreach ([
             fn () => $this->get(route('faturacao.recibos.index')),
             fn () => $this->get(route('faturacao.clientes.conta-corrente', $this->clienteA->id)),
-            fn () => $this->get(route('faturacao.clientes.index'))->assertOk()->assertDontSee('Conta corrente'),
             fn () => $this->get(route('faturacao.notas.index')),
             fn () => $this->get(route('faturacao.saft.criar')),
             fn () => $this->post(route('faturacao.faturas.emitir', $rascunho->id)),
@@ -403,6 +402,10 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         ] as $pedido) {
             $pedido()->assertForbidden();
         }
+
+        $this->get(route('faturacao.clientes.index'))
+            ->assertOk()
+            ->assertDontSee('Conta corrente');
     }
 
     public function test_gestor_pode_emitir_faturas_e_recibos_mas_nao_executa_operacoes_fiscais_reservadas(): void
