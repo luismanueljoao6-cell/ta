@@ -28,8 +28,6 @@ class ConvidarUtilizadorRequest extends FormRequest
 
     public function messages(): array
     {
-        return [
-            'email.unique' => 'Já existe uma conta registada com este e-mail.',
-        ];
+        return [];
     }
 }
