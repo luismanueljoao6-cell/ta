@@ -307,4 +307,97 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $registrar->setPermissionsTeamId(null);
         $registrar->forgetCachedPermissions();
     }
+
+    public function test_matriz_operacional_provisiona_gestor_e_operador_sem_privilegios_fiscais(): void
+    {
+        $gestor = $this->criarUtilizador($this->empresaA, 'gestor-matriz@a.ao', 'Gestor');
+        $operador = $this->criarUtilizador($this->empresaA, 'operador-matriz@a.ao', 'Operador');
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId($this->empresaA->id);
+
+        foreach (PapeisFaturacao::PERMISSOES_GESTOR as $permissao) {
+            $this->assertTrue($gestor->fresh()->can($permissao), "Gestor devia receber {$permissao}.");
+        }
+
+        foreach (PapeisFaturacao::PERMISSOES_OPERADOR as $permissao) {
+            $this->assertTrue($operador->fresh()->can($permissao), "Operador devia receber {$permissao}.");
+        }
+
+        foreach ([
+            PapeisFaturacao::DOCUMENTOS_VER,
+            PapeisFaturacao::DOCUMENTOS_EMITIR,
+            PapeisFaturacao::CATALOGO_GERIR,
+            PapeisFaturacao::ORCAMENTOS_SUPERVISIONAR,
+            PapeisFaturacao::COMPRAS_GERIR,
+            PapeisFaturacao::STOCK_GERIR,
+            PapeisFaturacao::FISCAL_GERIR,
+        ] as $permissao) {
+            $this->assertFalse($operador->fresh()->can($permissao), "Operador não devia receber {$permissao}.");
+        }
+
+        $this->assertTrue($gestor->fresh()->can(PapeisFaturacao::DOCUMENTOS_EMITIR));
+        $this->assertFalse($gestor->fresh()->can(PapeisFaturacao::FISCAL_GERIR));
+
+        $registrar->setPermissionsTeamId(null);
+        $registrar->forgetCachedPermissions();
+    }
+
+    public function test_operador_prepara_compras_mas_nao_ve_documentos_emitidos_nem_gera_catalogo(): void
+    {
+        $operador = $this->criarUtilizador($this->empresaA, 'operador-limites@a.ao', 'Operador');
+        $rascunho = $this->rascunhoDaEmpresaA();
+        $emitida = app(FaturaService::class)->emitir($this->rascunhoDaEmpresaA());
+
+        $this->actingAs($operador)->get(route('faturacao.faturas.index'))
+            ->assertOk()
+            ->assertDontSee($emitida->numero_documento);
+        $this->get(route('faturacao.faturas.mostrar', $rascunho->id))->assertOk();
+        $this->get(route('faturacao.faturas.mostrar', $emitida->id))->assertNotFound();
+
+        foreach ([
+            'faturacao.fornecedores.index',
+            'faturacao.compras.index',
+            'faturacao.compras.criar',
+            'faturacao.stock.index',
+        ] as $rota) {
+            $this->get(route($rota))->assertOk();
+        }
+
+        foreach ([
+            fn () => $this->get(route('faturacao.recibos.index')),
+            fn () => $this->get(route('faturacao.notas.index')),
+            fn () => $this->get(route('faturacao.saft.criar')),
+            fn () => $this->post(route('faturacao.faturas.emitir', $rascunho->id)),
+            fn () => $this->post(route('faturacao.recibos.guardar'), []),
+            fn () => $this->post(route('faturacao.fornecedores.store'), []),
+            fn () => $this->post(route('faturacao.produtos.store'), []),
+            fn () => $this->post(route('faturacao.produtos.categorias.store'), []),
+            fn () => $this->post(route('faturacao.compras. receber', 999999)),
+        ] as $pedido) {
+            $pedido()->assertForbidden();
+        }
+    }
+
+    public function test_gestor_pode_emitir_faturas_e_recibos_mas_nao_executa_operacoes_fiscais_reservadas(): void
+    {
+        $gestor = $this->criarUtilizador($this->empresaA, 'gestor-emissao@a.ao', 'Gestor');
+        $fatura = $this->rascunhoDaEmpresaA();
+
+        $this->actingAs($gestor)
+            ->post(route('faturacao.faturas.emitir', $fatura->id))
+            ->assertSessionHas('sucesso');
+
+        $emitida = $fatura->fresh();
+        $this->get(route('faturacao.recibos.criar', ['fatura' => $emitida->id]))->assertOk();
+        $this->get(route('faturacao.fornecedores.index'))->assertOk();
+        $this->get(route('faturacao.compras.index'))->assertOk();
+        $this->get(route('faturacao.stock.index'))->assertOk();
+        $this->get(route('faturacao.recibos.index'))->assertOk();
+
+        $this->get(route('faturacao.notas.index'))->assertForbidden();
+        $this->get(route('faturacao.saft.criar'))->assertForbidden();
+        $this->post(route('faturacao.faturas.anular', $emitida->id))->assertForbidden();
+        $this->post(route('faturacao.faturas.corrigir', $emitida->id))->assertForbidden();
+    }
 }
