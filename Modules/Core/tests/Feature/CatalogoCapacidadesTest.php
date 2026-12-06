@@ -146,5 +146,10 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertNotNull($configuracaoArmazem);
         $this->assertFalse($configuracaoArmazem['delegavel']);
         $this->assertTrue($configuracaoArmazem['reservada']);
+
+        $marketingEstudio = $catalogo->encontrar('estudiomusica.gerir-marketing');
+        $this->assertNotNull($marketingEstudio);
+        $this->assertTrue($marketingEstudio['delegavel']);
+        $this->assertFalse($marketingEstudio['reservada']);
     }
 }
