@@ -1,11 +1,11 @@
 <?php
 
-namespace Modules\Armazem\Support;
+namespace Modules\\Armazem\\Support;
 
-use Modules\Core\Services\RegistoEmpresaService;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
+use Modules\\Core\\Services\\RegistoEmpresaService;
+use Spatie\\Permission\\Models\\Permission;
+use Spatie\\Permission\\Models\\Role;
+use Spatie\\Permission\\PermissionRegistrar;
 
 final class PapeisArmazem
 {
@@ -51,20 +51,35 @@ final class PapeisArmazem
     ];
 
     /**
-     * Capacidades de execução quotidiana. O Operador pode preparar e
-     * executar movimentos, mas não aprova, cancela nem configura armazéns.
+     * Acesso padrão do Operador: consulta, preparação e registo de contagens.
+     * Concluir inventários fica pendente de decisão funcional; expedir/receber
+     * transferências são movimentos efetivos de stock e não são delegados por defeito.
      */
     public const PERMISSOES_OPERADOR = [
         'armazem.ver',
         'armazem.inventarios.ver',
         'armazem.inventarios.criar',
         'armazem.inventarios.contar',
-        'armazem.inventarios.concluir',
         'armazem.transferencias.ver',
         'armazem.transferencias.criar',
+        'armazem.stock.relatorios.ver',
+    ];
+
+    /**
+     * Revoga apenas capacidades conhecidas do Armazém que deixaram de fazer
+     * parte do teto do Operador. Isto também corrige papéis já provisionados,
+     * sem apagar permissões personalizadas ou de outros módulos.
+     */
+    public const PERMISSOES_OPERADOR_REVOGADAS = [
+        'armazem.gerir',
+        'armazem.inventarios.concluir',
+        'armazem.inventarios.aprovar',
+        'armazem.inventarios.rejeitar',
+        'armazem.inventarios.cancelar',
         'armazem.transferencias.expedir',
         'armazem.transferencias.receber',
-        'armazem.stock.relatorios.ver',
+        'armazem.transferencias.cancelar',
+        'armazem.stock.minimos.gerir',
     ];
 
     public static function provisionar(int $empresaId): void
@@ -95,7 +110,7 @@ final class PapeisArmazem
             $administrador->givePermissionTo($permissoes);
 
             // Os papéis operacionais são criados por empresa e provisionados
-            // de forma aditiva, preservando eventuais permissões personalizadas.
+            // de forma aditiva, preservando permissões personalizadas.
             $gestor = Role::firstOrCreate([
                 'name' => 'Gestor',
                 'guard_name' => 'web',
@@ -109,6 +124,11 @@ final class PapeisArmazem
                 'empresa_id' => $empresaId,
             ]);
             $operador->givePermissionTo(self::PERMISSOES_OPERADOR);
+
+            // Remoção direcionada de permissões antigas que agora ultrapassam
+            // o teto aprovado. Não usar syncPermissions(): apagaria capacidades
+            // personalizadas e permissões de outros módulos.
+            $operador->revokePermissionTo(self::PERMISSOES_OPERADOR_REVOGADAS);
         } finally {
             $registrar->setPermissionsTeamId($equipaAnterior);
             $registrar->forgetCachedPermissions();
