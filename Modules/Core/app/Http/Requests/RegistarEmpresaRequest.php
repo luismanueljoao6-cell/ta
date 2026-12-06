@@ -14,6 +14,21 @@ class RegistarEmpresaRequest extends FormRequest
         return true; // registo é público (ver rota "guest")
     }
 
+    protected function prepareForValidation(): void
+    {
+        $dados = [];
+
+        foreach (['email', 'email_empresa'] as $campo) {
+            $valor = $this->input($campo);
+
+            if (is_string($valor) && trim($valor) !== '') {
+                $dados[$campo] = mb_strtolower(trim($valor));
+            }
+        }
+
+        $this->merge($dados);
+    }
+
     public function rules(): array
     {
         return [
