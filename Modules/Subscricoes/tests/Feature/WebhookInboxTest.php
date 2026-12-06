@@ -6,8 +6,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Subscricoes\Exceptions\GatewayPagamentoException;
@@ -208,7 +208,7 @@ class WebhookInboxTest extends TestCase
         $this->assertNotSame('', $payloadFila);
         $this->assertStringNotContainsString($segredo, $payloadFila);
         $dadosFila = json_decode($payloadFila, true, 512, JSON_THROW_ON_ERROR);
-        $comando = base64_decode($dadosFila['data']['command'], true);
+        $comando = $dadosFila['data']['command'] ?? null;
         $this->assertIsString($comando);
         $this->assertStringNotContainsString($segredo, $comando);
         $this->assertStringNotContainsString('ref-privada-123', $comando);
