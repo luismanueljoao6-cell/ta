@@ -7,8 +7,13 @@ use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Services\MenuRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\Faturacao\Console\AuditarSnapshotsFiscaisCommand;
+use Modules\Faturacao\Console\CorrigirDocumentoAgtCommand;
+use Modules\Faturacao\Console\ReenviarAgtCommand;
+use Modules\Faturacao\Console\SincronizarAgtCommand;
+use Modules\Faturacao\Console\SolicitarSerieAgtCommand;
 use Modules\Faturacao\Console\ValidarSafTCommand;
 use Modules\Faturacao\Console\VerificarChavesCommand;
+use Modules\Faturacao\Console\VerificarCadeiaFiscalCommand;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Services\FaturacaoGatewayService;
 use Modules\Faturacao\Support\PapeisFaturacao;
@@ -40,7 +45,16 @@ class FaturacaoServiceProvider extends ServiceProvider
             fn (int $empresaId) => PapeisFaturacao::provisionar($empresaId),
         );
 
-        $this->commands([ValidarSafTCommand::class, VerificarChavesCommand::class, AuditarSnapshotsFiscaisCommand::class]);
+        $this->commands([
+            ValidarSafTCommand::class,
+            VerificarChavesCommand::class,
+            AuditarSnapshotsFiscaisCommand::class,
+            VerificarCadeiaFiscalCommand::class,
+            SolicitarSerieAgtCommand::class,
+            SincronizarAgtCommand::class,
+            CorrigirDocumentoAgtCommand::class,
+            ReenviarAgtCommand::class,
+        ]);
 
         $menu = $this->app->make(MenuRegistry::class);
         $podeAceder = fn () => PapeisFaturacao::podeAceder(auth()->user());

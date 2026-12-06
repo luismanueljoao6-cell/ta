@@ -36,6 +36,21 @@ class TenantContext implements TenantContextInterface
         return $id;
     }
 
+    public function comEmpresa(int $empresaId, callable $callback): mixed
+    {
+        return $this->manager()->comEmpresa($empresaId, $callback);
+    }
+
+    public function semTenant(callable $callback): mixed
+    {
+        return $this->manager()->semTenant($callback);
+    }
+
+    public function emBypass(): bool
+    {
+        return $this->manager()->emBypass();
+    }
+
     private function manager(): TenantManager
     {
         return $this->container->make(TenantManager::class);
