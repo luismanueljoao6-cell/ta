@@ -151,10 +151,17 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $costureira = $this->criarUtilizador($this->empresaA, 'costureira@a.ao', 'Costureira');
         $engenheiro = $this->criarUtilizador($this->empresaA, 'engenheiro@a.ao', 'Engenheiro');
         $operador = $this->criarUtilizador($this->empresaA, 'operador@a.ao', 'Operador');
+        $gestorComPapelRestrito = $this->criarUtilizador($this->empresaA, 'gestor-costureira@a.ao', 'Gestor');
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId($this->empresaA->id);
+        $gestorComPapelRestrito->assignRole(Role::firstOrCreate(['name' => 'Costureira', 'guard_name' => 'web', 'empresa_id' => $this->empresaA->id]));
+        $registrar->setPermissionsTeamId(null);
+        $registrar->forgetCachedPermissions();
 
         $this->actingAs($costureira)->get(route('faturacao.clientes.index'))->assertForbidden();
         $this->actingAs($costureira)->get(route('faturacao.faturas.index'))->assertForbidden();
         $this->actingAs($engenheiro)->get(route('faturacao.recibos.index'))->assertForbidden();
+        $this->actingAs($gestorComPapelRestrito)->get(route('faturacao.clientes.index'))->assertForbidden();
 
         $this->actingAs($operador)->get(route('faturacao.clientes.index'))->assertOk();
         $this->actingAs($this->adminA)->get(route('faturacao.clientes.index'))->assertOk();
