@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Log;
 use Modules\Atelier\Events\PedidoMudouEstado;
 use Modules\Atelier\Exceptions\PedidoException;
 use Modules\Atelier\Models\Pedido;
-use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
+use Modules\Faturacao\Models\Fatura;
 
 class PedidoStatusService
 {
