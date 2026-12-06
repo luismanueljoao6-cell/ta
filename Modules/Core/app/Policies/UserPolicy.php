@@ -14,6 +14,19 @@ final class UserPolicy
             && Acesso::pode($utilizador, PapeisCore::UTILIZADORES_VER);
     }
 
+    public function changeRole(User $ator, User $alvo): bool
+    {
+        if ($ator->is($alvo)
+            || $ator->empresa_id === null
+            || (int) $ator->empresa_id !== (int) $alvo->empresa_id
+            || ! Acesso::pode($ator, PapeisCore::UTILIZADORES_GERIR)) {
+            return false;
+        }
+
+        return $ator->hasRole('Administrador')
+            || (! $alvo->hasRole('Administrador') && ! $alvo->hasRole('Gestor'));
+    }
+
     public function setActive(User $ator, User $alvo): bool
     {
         if ($ator->empresa_id === null
