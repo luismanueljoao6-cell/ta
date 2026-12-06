@@ -29,7 +29,7 @@ class ConvidarUtilizadorRequest extends FormRequest
             'name' => ['nullable', 'string', 'max:255'],
             // Único em toda a plataforma, não só na empresa (ver nota em
             // Modules\Core\Models\User sobre o model não usar BelongsToTenant).
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:255'],
             'administrador' => ['nullable', 'boolean'],
             'papel' => ['nullable', 'string', Rule::in(['Administrador', 'Gestor', 'Operador', 'Utilizador'])],
         ];
