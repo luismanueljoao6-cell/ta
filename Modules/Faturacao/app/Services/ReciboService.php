@@ -391,11 +391,33 @@ class ReciboService
     /** @return array{recebido: int, creditado: int, abatido: int, saldo: int} em cêntimos */
     public function resumoDaFatura(Fatura $fatura): array
     {
+        GuardaEmissao::garantirTenant((int) $fatura->empresa_id);
+
+        // Não confiar nos totais de uma instância recebida pelo chamador:
+        // reler o documento canónico dentro da empresa proprietária.
+        $fatura = Fatura::withoutGlobalScopes()
+            ->where('empresa_id', $fatura->empresa_id)
+            ->findOrFail($fatura->id);
+
         [$recebido, $creditado, $debitado, $abatido] = $this->recebidoECreditado((int) $fatura->empresa_id, (int) $fatura->id);
+
+        $notas = NotaCreditoDebito::withoutGlobalScopes()
+            ->where('empresa_id', $fatura->empresa_id)
+            ->where('fatura_id', $fatura->id)
+            ->where('estado', 'emitida')
+            ->get(['tipo', 'valor_sem_iva']);
+
+        $creditadoSemIva = $notas->where('tipo', 'credito')
+            ->sum(fn ($nota) => Dinheiro::centimos($nota->valor_sem_iva));
+        $debitadoSemIva = $notas->where('tipo', 'debito')
+            ->sum(fn ($nota) => Dinheiro::centimos($nota->valor_sem_iva));
 
         return [
             'recebido' => $recebido,
             'creditado' => $creditado,
+            'creditado_sem_iva' => (int) $creditadoSemIva,
+            'debitado' => $debitado,
+            'debitado_sem_iva' => (int) $debitadoSemIva,
             'abatido' => $abatido,
             'saldo' => Dinheiro::centimos($fatura->valor_total) + $debitado - $recebido - $creditado - $abatido,
         ];
