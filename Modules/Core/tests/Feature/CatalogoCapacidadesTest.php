@@ -4,13 +4,13 @@ namespace Modules\Core\Tests\Feature;
 
 use InvalidArgumentException;
 use LogicException;
-use Modules\Core\Contracts\CatalogoCapacidadesInterface;
 use Modules\Armazem\Support\PapeisArmazem;
 use Modules\Atelier\Support\PapeisAtelier;
-use Modules\EstudioMusica\Support\PapeisEstudio;
-use Modules\Faturacao\Support\PapeisFaturacao;
+use Modules\Core\Contracts\CatalogoCapacidadesInterface;
 use Modules\Core\Services\CatalogoCapacidades;
 use Modules\Core\Support\PapeisCore;
+use Modules\EstudioMusica\Support\PapeisEstudio;
+use Modules\Faturacao\Support\PapeisFaturacao;
 use Tests\TestCase;
 
 class CatalogoCapacidadesTest extends TestCase
