@@ -157,10 +157,12 @@ class GestaoPapeisUtilizadoresTest extends TestCase
             ->where('empresa_id', $empresa->id)
             ->where('name', 'Gestor')
             ->firstOrFail());
-        $alvo->assignRole(Role::query()
-            ->where('empresa_id', $empresa->id)
-            ->where('name', 'Costureira')
-            ->firstOrFail());
+        $papelEspecializado = Role::firstOrCreate([
+            'empresa_id' => $empresa->id,
+            'guard_name' => 'web',
+            'name' => 'Costureira',
+        ]);
+        $alvo->assignRole($papelEspecializado);
 
         app(ServicoGestaoPapeis::class)->alterar($admin, $alvo, 'Gestor');
 
