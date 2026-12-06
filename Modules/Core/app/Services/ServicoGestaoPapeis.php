@@ -101,10 +101,14 @@ final class ServicoGestaoPapeis
                 }
 
                 $papeisAnteriores = $alvoAtual->getRoleNames()->values()->all();
-                $papelGlobalAnterior = collect($papeisAnteriores)
-                    ->first(fn (string $nome): bool => in_array($nome, self::PAPEIS_GLOBAIS, true));
+                $papeisGlobaisAnteriores = collect($papeisAnteriores)
+                    ->filter(fn (string $nome): bool => in_array($nome, self::PAPEIS_GLOBAIS, true))
+                    ->values()
+                    ->all();
+                $papelGlobalAnterior = $papeisGlobaisAnteriores[0] ?? null;
 
-                if ($papelGlobalAnterior === $novoPapel) {
+                // Corrige também estados legados com mais de um papel global.
+                if (count($papeisGlobaisAnteriores) === 1 && $papelGlobalAnterior === $novoPapel) {
                     return;
                 }
 
