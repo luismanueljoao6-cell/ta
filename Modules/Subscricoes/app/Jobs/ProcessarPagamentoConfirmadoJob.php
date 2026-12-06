@@ -54,13 +54,22 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
                 throw new DomainException('Gateway do evento não corresponde ao processador configurado.');
             }
 
-            $pedido = Request::create('/', 'POST', [], [], [], [
-                'CONTENT_TYPE' => 'application/json',
-            ], (string) $evento->corpo_bruto);
+            if ($evento->referencia_externa !== null && $evento->valor !== null) {
+                // A entrada já foi validada e normalizada pelo controller antes
+                // de ser guardada. A reconciliação usa esses campos protegidos.
+                $referencia = trim((string) $evento->referencia_externa);
+                $valor = (string) $evento->valor;
+                $payload = json_decode((string) $evento->corpo_bruto, true) ?: [];
+            } else {
+                $pedido = Request::create('/', 'POST', [], [], [], [
+                    'CONTENT_TYPE' => 'application/json',
+                ], (string) $evento->corpo_bruto);
 
-            $notificacao = $gateway->interpretarNotificacao($pedido);
-            $referencia = trim((string) ($notificacao['referencia_externa'] ?? ''));
-            $valor = isset($notificacao['valor']) ? (string) $notificacao['valor'] : '';
+                $notificacao = $gateway->interpretarNotificacao($pedido);
+                $referencia = trim((string) ($notificacao['referencia_externa'] ?? ''));
+                $valor = isset($notificacao['valor']) ? (string) $notificacao['valor'] : '';
+                $payload = $notificacao['payload'] ?? [];
+            }
 
             if ($referencia === '' || $valor === '') {
                 throw new GatewayPagamentoException('Notificação sem referência ou valor obrigatório.');
@@ -86,7 +95,7 @@ class ProcessarPagamentoConfirmadoJob implements ShouldQueue
                 throw new DomainException('Gateway do pagamento não corresponde ao evento recebido.');
             }
 
-            $pagamentoService->confirmar($pagamento, $notificacao['payload'] ?? [], null, $valor);
+            $pagamentoService->confirmar($pagamento, $payload, null, $valor);
             $this->atualizarEvento(WebhookEvento::PROCESSADO);
         } catch (GatewayPagamentoException $e) {
             Log::critical('Webhook não interpretável; requer revisão manual.', [
