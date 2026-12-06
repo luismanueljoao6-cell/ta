@@ -145,6 +145,33 @@ class GestaoPapeisUtilizadoresTest extends TestCase
         app(ServicoGestaoPapeis::class)->alterar($admin, $alvo, 'Operador');
     }
 
+    public function test_alteracao_remove_papeis_globais_duplicados_sem_apagar_especializados(): void
+    {
+        $empresa = $this->criarEmpresa('650000012');
+        $admin = $this->criarUtilizador($empresa, 'Administrador');
+        $alvo = $this->criarUtilizador($empresa, 'Operador');
+
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+        $alvo->assignRole(Role::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('name', 'Gestor')
+            ->firstOrFail());
+        $alvo->assignRole(Role::query()
+            ->where('empresa_id', $empresa->id)
+            ->where('name', 'Costureira')
+            ->firstOrFail());
+
+        app(ServicoGestaoPapeis::class)->alterar($admin, $alvo, 'Gestor');
+
+        $registrar->setPermissionsTeamId((int) $empresa->id);
+        $papeis = $alvo->fresh()->getRoleNames()->all();
+
+        $this->assertContains('Gestor', $papeis);
+        $this->assertContains('Costureira', $papeis);
+        $this->assertNotContains('Operador', $papeis);
+    }
+
     public function test_alteracao_de_papel_e_idempotente_quando_o_papel_ja_e_o_mesmo(): void
     {
         $empresa = $this->criarEmpresa('650000008');
