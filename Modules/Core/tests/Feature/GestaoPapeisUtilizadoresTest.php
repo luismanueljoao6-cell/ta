@@ -1,16 +1,17 @@
 <?php
 
-namespace Modules\\Core\\Tests\\Feature;
+namespace Modules\Core\Tests\Feature;
 
 use DomainException;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Core\\Models\\User;
-use Modules\\Core\\Services\\ServicoGestaoPapeis;
-use Modules\\Core\\Support\\PapeisCore;
-use Spatie\\Permission\\Models\\Role;
-use Spatie\\Permission\\PermissionRegistrar;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
+use Modules\Core\Services\ServicoGestaoPapeis;
+use Modules\Core\Support\PapeisCore;
+use Spatie\Activitylog\Models\Activity;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
 
 class GestaoPapeisUtilizadoresTest extends TestCase
 {
@@ -152,7 +153,7 @@ class GestaoPapeisUtilizadoresTest extends TestCase
 
         app(ServicoGestaoPapeis::class)->alterar($admin, $alvo, 'Operador');
 
-        $this->assertSame(0, \\Spatie\\Activitylog\\Models\\Activity::query()
+        $this->assertSame(0, Activity::query()
             ->where('description', 'utilizador.papel.alterado')
             ->where('subject_id', $alvo->id)
             ->count());
