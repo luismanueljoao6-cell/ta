@@ -5,15 +5,18 @@ namespace Modules\Subscricoes\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Subscricoes\Exceptions\GatewayPagamentoException;
+use Modules\Subscricoes\Jobs\ProcessarPagamentoConfirmadoJob;
 use Modules\Subscricoes\Models\Pagamento;
 use Modules\Subscricoes\Models\Plano;
 use Modules\Subscricoes\Models\Subscricao;
 use Modules\Subscricoes\Models\WebhookEvento;
 use Modules\Subscricoes\Services\Gateways\Contracts\GatewayPagamentoInterface;
 use Modules\Subscricoes\Services\Gateways\ProxyPayGateway;
+use Modules\Subscricoes\Services\PagamentoService;
 use Modules\Subscricoes\Services\SubscricaoService;
 use Tests\TestCase;
 
@@ -162,6 +165,56 @@ class WebhookInboxTest extends TestCase
 
         $this->assertSame('confirmado', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
         $this->assertSame(WebhookEvento::PROCESSADO, $evento->fresh()->estado);
+    }
+
+    public function test_job_serializa_apenas_id_e_nao_persiste_excecao_original(): void
+    {
+        $segredo = 'token-e-dados-internos-NAO-PERSISTIR';
+        $evento = WebhookEvento::query()->create([
+            'gateway' => 'proxypay',
+            'chave_evento' => hash('sha256', 'webhook-erro-sensivel'),
+            'corpo_bruto' => json_encode(['reference_id' => 'ref-webhook', 'amount' => '9900.00', 'segredo' => $segredo], JSON_THROW_ON_ERROR),
+            'estado' => WebhookEvento::RECEBIDO,
+        ]);
+
+        $job = new ProcessarPagamentoConfirmadoJob((int) $evento->id);
+        $this->assertStringNotContainsString($segredo, serialize($job));
+
+        $gateway = \Mockery::mock(GatewayPagamentoInterface::class);
+        $gateway->shouldReceive('identificador')->once()->andReturn('proxypay');
+        $gateway->shouldReceive('interpretarNotificacao')->once()->andReturn([
+            'referencia_externa' => 'ref-webhook',
+            'valor' => '9900.00',
+            'payload' => ['resposta' => $segredo],
+        ]);
+
+        $pagamentoService = \Mockery::mock(PagamentoService::class);
+        $pagamentoService->shouldReceive('localizarPorReferencia')
+            ->once()
+            ->with('ref-webhook')
+            ->andThrow(new \RuntimeException($segredo));
+
+        Log::spy();
+
+        try {
+            $job->handle($pagamentoService, $gateway);
+            $this->fail('O job deve relançar uma exceção sanitizada para permitir retry.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Falha interna ao processar o pagamento.', $exception->getMessage());
+            $this->assertNull($exception->getPrevious());
+        }
+
+        $evento->refresh();
+        $this->assertSame(WebhookEvento::FALHADO, $evento->estado);
+        $this->assertSame('Falha interna ao processar o pagamento.', $evento->motivo_falha);
+
+        Log::shouldHaveReceived('error')->once()->withArgs(
+            fn (string $mensagem, array $contexto): bool => $mensagem === 'Processamento de webhook falhou; será aplicada nova tentativa.'
+                && ! str_contains(json_encode($contexto), $segredo)
+        );
+
+        $job->failed(new \RuntimeException($segredo));
+        $this->assertSame('Falha interna ao processar o pagamento.', $evento->fresh()->motivo_falha);
     }
 
     public function test_gateway_proxypay_exige_entidade_configurada_antes_de_cobrar(): void
