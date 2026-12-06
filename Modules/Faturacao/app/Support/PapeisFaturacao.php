@@ -14,8 +14,8 @@ use Spatie\Permission\PermissionRegistrar;
  *
  * A atribuição é aditiva: não remove permissões personalizadas nem altera
  * papéis de outros módulos. O acesso base mantém-se nos papéis existentes,
- * exceto Costureira e Engenheiro; as operações fiscais ficam reservadas
- * ao Administrador.
+ * exceto Costureira e Engenheiro. O Gestor pode emitir faturas/recibos;
+ * operações fiscais sensíveis permanecem reservadas ao Administrador.
  */
 final class PapeisFaturacao
 {
