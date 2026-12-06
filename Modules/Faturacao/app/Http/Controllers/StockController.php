@@ -12,6 +12,7 @@ use Modules\Armazem\Support\QuantidadeDecimal;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\StockService;
+use Modules\Faturacao\Support\PapeisFaturacao;
 
 class StockController extends Controller
 {
@@ -97,6 +98,9 @@ class StockController extends Controller
             'motivo' => ['required', 'string', 'min:2', 'max:255'],
             'chave_idempotencia' => ['required', 'uuid', 'max:100'],
         ]);
+
+        // Ajustes diretos alteram o saldo sem uma entrada/saída normal e ficam reservados ao Gestor/Admin.
+        abort_if($dados['tipo'] === 'ajuste' && ! $request->user()->can(PapeisFaturacao::STOCK_GERIR), 403);
 
         $produto = Produto::query()
             ->where('empresa_id', $empresa->id)
