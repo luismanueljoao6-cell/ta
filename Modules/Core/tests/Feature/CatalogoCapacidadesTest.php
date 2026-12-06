@@ -47,6 +47,30 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertNull($catalogo->encontrar('faturacao.documentos.emitir'));
     }
 
+
+    public function test_registo_invalido_nao_deixa_capacidades_parciais(): void
+    {
+        $catalogo = new CatalogoCapacidades;
+
+        try {
+            $catalogo->registar('core', [
+                'core.utilizadores.ver' => [
+                    'descricao' => 'Consultar utilizadores',
+                    'delegavel' => true,
+                    'reservada' => false,
+                ],
+                'armazem.stock.ver' => [
+                    'descricao' => 'Consultar stock',
+                    'delegavel' => false,
+                    'reservada' => false,
+                ],
+            ]);
+            self::fail('O registo devia rejeitar a capacidade de outro módulo.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame([], $catalogo->todas());
+        }
+    }
+
     public function test_catalogo_recusa_capacidade_de_outro_modulo(): void
     {
         $this->expectException(InvalidArgumentException::class);
