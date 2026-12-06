@@ -27,8 +27,7 @@ class ConvidarUtilizadorRequest extends FormRequest
         return [
             // O nome é só uma sugestão: quem aceita o convite confirma-o.
             'name' => ['nullable', 'string', 'max:255'],
-            // Único em toda a plataforma, não só na empresa (ver nota em
-            // Modules\Core\Models\User sobre o model não usar BelongsToTenant).
+            // A disponibilidade global é verificada no ConviteService, com resposta genérica.
             'email' => ['required', 'email', 'max:255'],
             'administrador' => ['nullable', 'boolean'],
             'papel' => ['nullable', 'string', Rule::in(['Administrador', 'Gestor', 'Operador', 'Utilizador'])],
