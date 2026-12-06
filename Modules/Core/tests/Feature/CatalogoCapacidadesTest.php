@@ -156,5 +156,10 @@ class CatalogoCapacidadesTest extends TestCase
         $this->assertNotNull($estadoProjetoEstudio);
         $this->assertTrue($estadoProjetoEstudio['delegavel']);
         $this->assertFalse($estadoProjetoEstudio['reservada']);
+
+        $checkinCheckoutEstudio = $catalogo->encontrar('estudiomusica.checkin-checkout');
+        $this->assertNotNull($checkinCheckoutEstudio);
+        $this->assertTrue($checkinCheckoutEstudio['delegavel']);
+        $this->assertFalse($checkinCheckoutEstudio['reservada']);
     }
 }
