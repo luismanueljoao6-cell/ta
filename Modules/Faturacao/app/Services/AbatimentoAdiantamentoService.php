@@ -50,6 +50,15 @@ class AbatimentoAdiantamentoService
             throw new \InvalidArgumentException('O adiantamento e a fatura final têm de ser documentos diferentes.');
         }
 
+        // O abatimento actual é apenas um movimento interno: não cria a nota
+        // de crédito exigida para regularizar fiscalmente a FA, nem gera um
+        // movimento correspondente na comunicação AGT. Não o apresentar como
+        // regularização fiscal enquanto a representação e homologação não
+        // estiverem confirmadas.
+        if (config('faturacao.agt.ativo') && ! config('faturacao.agt.abatimentos_homologados', false)) {
+            throw new \\DomainException('O abatimento FA→FT ainda não está homologado como regularização fiscal AGT. A operação foi bloqueada; não basta o registo contabilístico interno.');
+        }
+
         return DB::transaction(function () use ($empresaId, $faturaAdiantamentoId, $faturaFinalId, $centimos, $chave) {
             GuardaEmissao::garantir($empresaId);
 
