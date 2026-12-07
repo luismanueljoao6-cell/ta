@@ -101,7 +101,7 @@ class ReciboService
             ? $saftPaymentMechanism
             : ((array) config('faturacao.saft_meios_pagamento', []))[$meioPagamento] ?? null;
 
-        if ($mecanismoPagamento !== null && ! SafTPaymentMechanism::permitido($mecanismoPagamento)) {
+        if ($mecanismoPagamento !== null && (! is_string($mecanismoPagamento) || ! SafTPaymentMechanism::permitido($mecanismoPagamento))) {
             throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
         }
 
