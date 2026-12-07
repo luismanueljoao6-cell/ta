@@ -34,7 +34,7 @@
 
             </div>
 
-            @if ($podeVerFinancas)
+            @if ($podeGerirPedido)
                 <div class="rounded-md border border-slate-200 bg-white p-5">
                     <h2 class="mb-3 text-sm font-semibold text-slate-700">Dados fiscais do pedido</h2>
                     <form method="POST" action="{{ route('atelier.pedidos.atualizar', $pedido) }}" class="grid gap-3 sm:grid-cols-2">
