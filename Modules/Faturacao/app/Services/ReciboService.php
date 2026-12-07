@@ -143,11 +143,16 @@ class ReciboService
 
                 $recibo->serie_id = $resultado['serie']->id;
 
+                // Um único instante representa a recepção do pagamento e a emissão do recibo.
+                // A data SAF-T é persistida separadamente para não ser reconstruída no futuro.
+                $instantePagamento = now();
+                $recibo->data_pagamento = $instantePagamento->toDateString();
+
                 $this->assinaturaFiscalService->assinarEEmitir(
                     $recibo,
                     $resultado['numero_sequencial'],
                     $resultado['numero_documento'],
-                    now(),
+                    $instantePagamento,
                     $hashAnterior,
                 );
 
