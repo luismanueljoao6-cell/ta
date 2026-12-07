@@ -75,9 +75,9 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 | PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
 | SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
 | CustomerID | Usa `cliente_id` | Deve referenciar CustomerID SAF-T histórico, não chave interna sem mapeamento |
-| Line | O serviço RG congela base, IVA e total em cêntimos por linha da factura de origem; a base e o IVA são distribuídos separadamente pelos saldos remanescentes | Falta guardar a classificação SAF-T do imposto por linha e serializar os dados; adiantamentos sem documento de origem não têm regra definida |
+| Line | O serviço RG congela base, IVA, total e classificação fiscal (TaxType, TaxCode, código de isenção e percentagem) por linha da factura de origem; reutiliza `SafTExportService::classificarImposto()` | Falta serializar os dados e definir adiantamentos sem documento de origem |
 | SourceDocumentID | O snapshot de alocação conserva número e data da factura de origem | Falta serializar e validar as referências dentro de cada linha XML |
-| Valores da linha | A alocação congela `valor_sem_iva_centimos`, `valor_iva_centimos` e `valor_total_centimos`; valida a soma exacta com o valor de cada recibo | Falta LineNumber XML, sinal, tipo/código de imposto, isenções e reconciliação no XML |
+| Valores da linha | A alocação congela `valor_sem_iva_centimos`, `valor_iva_centimos`, `valor_total_centimos` e os campos `tax_type`, `tax_code`, `tax_exemption_code`, `tax_percentage`; a pré-validação reconstrói a classificação a partir da factura e detecta divergências | Falta LineNumber XML, sinal, serialização das isenções e reconciliação no XML |
 | DocumentTotals | Não é serializado | TaxPayable, NetTotal e GrossTotal têm de ser calculados a partir das linhas e reconciliados |
 | Snapshot | Guarda data de pagamento, proveniência, mecanismo, documento de origem e alocações com base/IVA/bruto por linha; auditoria compara alocações com o registo | A versão 2 ainda não contém parcelas por meio nem classificação fiscal SAF-T por linha |
 
@@ -85,7 +85,7 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 
 O snapshot próprio do recibo foi introduzido em FATURAÇÃO-07 e contém dados do emitente, adquirente, documento, valor, moeda, meio de pagamento e factura de origem quando aplicável.
 
-A versão 2 do snapshot conserva proveniência, identificadores e os dados abaixo, mas ainda não demonstra a captura completa de:
+A versão 2 do snapshot do recibo conserva proveniência, identificadores e alocações fiscais por linha. As alocações RG mais recentes também congelam a classificação de imposto reutilizando o classificador central da facturação. Ainda não demonstra a captura completa de:
 - PaymentRefNo SAF-T final e versão da regra de composição;
 - data/hora e motivo da alteração de estado;
 - SourceID e SourcePayment (`P` para recibos produzidos pelo motor central);
@@ -93,7 +93,7 @@ A versão 2 do snapshot conserva proveniência, identificadores e os dados abaix
 - lista de parcelas por meio, com montante e data individual;
 - CustomerID histórico SAF-T;
 - número e data de cada documento de origem por linha;
-- classificação SAF-T do imposto por linha e representação de taxa/isenção compatível com `PaymentTaxCode` (a alocação actual já congela base tributável, IVA e total em cêntimos, mas ainda não congela essa classificação específica de Payments);
+- serialização XML e reconciliação de `PaymentTax` com a classificação agora congelada por linha;
 - decomposição por taxa/imposto e isenções no formato próprio de Payments;
 - retenções, descontos/Settlement e moeda com câmbio, quando aplicáveis.
 
