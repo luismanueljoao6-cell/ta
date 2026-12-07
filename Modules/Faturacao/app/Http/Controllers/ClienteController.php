@@ -60,7 +60,7 @@ class ClienteController extends Controller
         abort_unless((int) $cliente->empresa_id === (int) $request->user()->empresa_id, 404);
 
         $dados = $request->validate([
-            'saft_account_id' => ['nullable', 'string', 'max:30', 'regex:/^(?:[0-9A-Za-z\\-\\/._+*]*|Desconhecido)$/'],
+            'saft_account_id' => ['nullable', 'string', 'max:30', 'regex:~^(?:[0-9A-Za-z/._+*-]*|Desconhecido)$~'],
             'morada_detalhe' => ['required', 'string', 'max:200'],
             'morada_cidade' => ['required', 'string', 'max:50'],
             'morada_codigo_postal' => ['nullable', 'string', 'max:20'],
