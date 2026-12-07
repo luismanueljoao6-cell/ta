@@ -37,7 +37,7 @@ class NotaDebitoGarantiasTest extends TestCase
     /** @return array<int, array<string, mixed>> */
     protected function linhas(array $extra = []): array
     {
-        return [array_merge(['descricao' => 'Repasse de despesas', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0], $extra)];
+        return [array_merge(['descricao' => 'Repasse de despesas', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()], $extra)];
     }
 
     public function test_motivo_de_isencao_enviado_numa_nota_de_debito_e_ignorado(): void
