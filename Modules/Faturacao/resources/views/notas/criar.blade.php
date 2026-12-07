@@ -88,6 +88,13 @@
                         <div class="grid grid-cols-12 gap-2 rounded-md border border-slate-200 p-2" data-nota-linha data-indice="{{ $indice }}">
                             <input type="text" name="linhas[{{ $indice }}][descricao]" value="{{ $linha['descricao'] ?? '' }}" placeholder="Descrição" required @readonly($tipo === 'credito')
                                    class="col-span-12 sm:col-span-5 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                            @if ($tipo === 'debito')
+                                <label class="col-span-12 text-xs text-slate-600 sm:col-span-4">
+                                    Data do facto tributário
+                                    <input type="date" name="linhas[{{ $indice }}][tax_point_date]" value="{{ $linha['tax_point_date'] ?? '' }}" required
+                                           class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                                </label>
+                            @endif
                             <input type="number" step="0.001" min="0.001" name="linhas[{{ $indice }}][quantidade]" value="{{ $linha['quantidade'] ?? 1 }}" placeholder="Qtd" required
                                    class="col-span-4 sm:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
                             <input type="number" step="0.01" min="0" name="linhas[{{ $indice }}][preco_unitario]" value="{{ $linha['preco_unitario'] ?? 0 }}" placeholder="Preço" required @readonly($tipo === 'credito')
