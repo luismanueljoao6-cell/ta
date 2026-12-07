@@ -76,6 +76,9 @@ interface FaturacaoGateway
         string $chave,
     ): array;
 
+    /** Saldo já recebido da FA, líquido de notas de crédito e abatimentos anteriores. */
+    public function disponivelAdiantamentoCentimos(Fatura $adiantamento): int;
+
     /** Saldo da fatura em cêntimos inteiros. */
     public function saldoEmCentimos(Fatura $fatura): int;
 
