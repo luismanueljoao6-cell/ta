@@ -154,3 +154,10 @@ A implementação foi avançada na branch de trabalho, sem execução de testes/
 - Configuração: AccountID e NIF de consumidor final usam os valores expressamente documentados no XSD; classificação de produto, moradas, indicadores e origem são capturados no momento da emissão.
 - Bloqueios: FA, regimes especiais activos, linhas sem produto, snapshots incompletos e períodos com recibos não geram ficheiros publicáveis.
 - Ainda não existe prova de conformidade até a suite ser executada e o XML integral passar pelo XSD adoptado. A aceitação/homologação AGT continua por provar.
+
+### Integrações de módulos operacionais
+
+- Atelier: o pedido liga a um produto de serviço (S), cada material a um produto de artigo (P), e a TaxPointDate vem de `servico_concluido_em`, registada ao passar para Pronto para Retirada. Pedidos antigos podem completar o mapeamento no detalhe; sem produto/data, não há factura final.
+- Estúdio: cada sala liga a um produto de serviço para sessões por hora; cada projecto por pacote liga a um produto de serviço. Sessões usam o check-out real (`fim_real`) como TaxPointDate; pacotes só podem facturar após conclusão (`concluido_em`).
+- A resolução e validação do produto (empresa, activo, ProductType, ProductNumberCode e taxa permitida) é centralizada no `FaturacaoGateway`.
+- Sinais do Estúdio continuam bloqueados em qualquer ambiente até o fluxo FA/regularização ser suportado; nunca são substituídos por FT.
