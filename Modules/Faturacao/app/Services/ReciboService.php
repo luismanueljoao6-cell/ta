@@ -8,6 +8,7 @@ use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\GuardaEmissao;
 use Modules\Faturacao\Support\SnapshotFiscalDocumento;
@@ -113,15 +114,25 @@ class ReciboService
             throw new \InvalidArgumentException('Um recibo de regularização (RG) tem de referir a fatura que regulariza.');
         }
 
-        // RC exige `lines` próprias; este fluxo ainda não constrói essas linhas.
-        // RG usa `paymentReceipt` e só avança abaixo quando consegue congelar a
-        // alocação por linha da factura de origem. Nunca converter RC em RG implicitamente.
-        if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
-            throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
+        // O Anexo I do Decreto Executivo 683/25 prevê paymentReceipt para RC, RG e AR.
+        // RC só pode ser usado no regime de IVA de caixa; ambos os tipos suportados
+        // exigem alocação por linha congelada e homologada antes da comunicação.
+        if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
+            if ($faturaId === null) {
+                throw new \DomainException('Um recibo RC comunicado à AGT tem de identificar a factura de origem, incluindo a factura de adiantamento quando aplicável.');
+            }
+
+            if ((ConfiguracaoFiscalEmpresa::obter($empresaId)['saft_iva_caixa'] ?? null) !== true) {
+                throw new \DomainException('O tipo RC só pode ser utilizado por empresas enquadradas no regime de IVA de caixa (saft_iva_caixa=true).');
+            }
+
+            if (! config('faturacao.agt.rc_alocacao_homologada')) {
+                throw new \DomainException('A emissão de recibos RC com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RC_ALOCACAO_HOMOLOGADA).');
+            }
         }
 
-        if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
-            throw new \DomainException('A emissão de recibos RC ainda não está habilitada com a AGT ativa: é necessário implementar a estrutura RC (linhas) ou o tipo RG (paymentReceipt) conforme a especificação AGT.');
+        if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
+            throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
 
         try {
@@ -138,7 +149,7 @@ class ReciboService
                     $this->validarFatura($empresaId, $clienteId, $faturaId, $centimos);
                 }
 
-                $alocacoesFiscais = $tipo === 'RG' && config('faturacao.agt.ativo')
+                $alocacoesFiscais = in_array($tipo, ['RC', 'RG'], true) && config('faturacao.agt.ativo')
                     ? $this->construirAlocacoesFiscais($empresaId, (int) $faturaId, $centimos)
                     : null;
 
@@ -272,7 +283,7 @@ class ReciboService
             ->exists();
 
         if ($temRectificativos || $temAbatimentos) {
-            throw new \DomainException('A submissão AGT de recibos RG com notas de crédito/débito ou abatimentos fica bloqueada até existir alocação fiscal por linha homologada para esses documentos.');
+            throw new \DomainException('A submissão AGT de recibos RC/RG com notas de crédito/débito ou abatimentos fica bloqueada até existir alocação fiscal por linha homologada para esses documentos.');
         }
 
         $totalBruto = Dinheiro::centimos($fatura->valor_total);
