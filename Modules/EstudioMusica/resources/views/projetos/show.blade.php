@@ -115,9 +115,9 @@
                             </select>
                             <select name="saft_payment_mechanism" class="rounded-md border-slate-300 text-xs" aria-label="Tipo de pagamento Multicaixa, se aplicável">
                                 <option value="">Não aplicável</option>
-                                <option value="MB">Referência Multicaixa</option>
-                                <option value="CD">Cartão de débito</option>
-                                <option value="CC">Cartão de crédito</option>
+                                <option value="MB" @selected(old('saft_payment_mechanism') === 'MB')>Referência Multicaixa</option>
+                                <option value="CD" @selected(old('saft_payment_mechanism') === 'CD')>Cartão de débito</option>
+                                <option value="CC" @selected(old('saft_payment_mechanism') === 'CC')>Cartão de crédito</option>
                             </select>
                             <input type="number" step="0.01" min="0.01" max="{{ $emFalta }}" name="valor" placeholder="{{ number_format($emFalta, 2, '.', '') }}" class="w-28 rounded-md border-slate-300 text-xs" title="Deixa vazio para receber o que falta">
                             <button type="submit" class="rounded-md bg-slate-900 px-2.5 py-1 text-xs text-white hover:bg-slate-700">Registar pagamento</button>
