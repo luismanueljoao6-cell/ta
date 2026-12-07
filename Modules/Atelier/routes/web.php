@@ -34,6 +34,7 @@ Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:atelier'])
             ->name('pedidos.fotos.adicionar');
         Route::get('pedidos/{pedido}', [PedidoController::class, 'mostrar'])->name('pedidos.mostrar')->middleware('permission:atelier.pedidos.ver');
         Route::put('pedidos/{pedido}', [PedidoController::class, 'atualizar'])->name('pedidos.atualizar')->middleware('permission:atelier.pedidos.gerir');
+        Route::put('pedidos/{pedido}/materiais/{material}/produto', [PedidoController::class, 'atualizarProdutoMaterial'])->name('pedidos.materiais.produto')->middleware('permission:atelier.pedidos.financeiro');
         Route::post('pedidos/{pedido}/estado', [PedidoController::class, 'avancarEstado'])->name('pedidos.avancar-estado')->middleware('permission:atelier.pedidos.estado');
         Route::post('pedidos/{pedido}/sinal', [PedidoController::class, 'registarSinal'])->name('pedidos.registar-sinal')->middleware('permission:atelier.pedidos.financeiro');
         Route::post('pedidos/{pedido}/fatura-final', [PedidoController::class, 'gerarFaturaFinal'])->name('pedidos.gerar-fatura-final')->middleware('permission:atelier.pedidos.financeiro');
