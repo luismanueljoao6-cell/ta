@@ -118,6 +118,7 @@ class RegistoReciboTest extends TestCase
 
         $this->servico()->registrarRecibo($outro, $this->fatura, 'multicaixa');
     }
+
     public function test_mecanismo_multicaixa_chega_ao_motor_fiscal(): void
     {
         $recibo = $this->servico()->registrarRecibo(
@@ -131,5 +132,4 @@ class RegistoReciboTest extends TestCase
         $this->assertSame('CC', $recibo->saft_payment_mechanism);
         $this->assertSame('CC', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
-
 }
