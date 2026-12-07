@@ -217,6 +217,7 @@ final class SnapshotFiscalDocumento
                 'tipo_ajuste' => $linha->tipo_ajuste ?? null,
                 'produto' => $produtoSnapshot,
                 'descricao' => (string) $linha->descricao,
+                'tax_point_date' => $linhaOriginal?->tax_point_date?->format('Y-m-d'),
                 'quantidade' => (string) $linha->quantidade,
                 'preco_unitario' => (string) $linha->preco_unitario,
                 'preco_unitario_base' => (string) ($linha->preco_unitario_base ?? $linha->preco_unitario),
