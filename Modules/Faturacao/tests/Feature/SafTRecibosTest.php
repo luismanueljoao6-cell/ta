@@ -166,6 +166,24 @@ class SafTRecibosTest extends TestCase
         $this->assertNotEmpty(array_filter($erros, fn ($e) => str_contains($e, 'Lacuna na numeração')));
     }
 
+    public function test_pre_validacao_deteta_payment_ref_no_incompativel_com_tipo_e_sequencial(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+
+        $this->removerProtecoes();
+        DB::table('recibos')->where('id', $recibo->id)->update([
+            'numero_documento' => 'RG A2026/99',
+        ]);
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'PaymentRefNo inválido'),
+        ));
+    }
+
     public function test_pre_validacao_deteta_recibos_acima_do_total_da_fatura(): void
     {
         $fatura = $this->faturaEmitida();
