@@ -1,20 +1,18 @@
 # Homologação fiscal AGT — estado e evidências em falta
 
-Este documento separa **o que os testes automáticos provam** do que **só a AGT, o XSD
-oficial ou uma certificação podem provar**. Testes internos verdes (CI, PR #33) **não são
-homologação fiscal** e não devem ser apresentados como tal.
+Este documento separa a implementação e a cobertura de testes internos daquilo que **só a AGT, o XSD oficial ou uma certificação podem provar**. A existência de testes não significa que tenham sido executados nesta etapa; a execução completa da suite e da CI continua pendente. Testes internos verdes (CI, PR #33) **não são homologação fiscal** e não devem ser apresentados como tal.
 
-## 1. Provado por testes automáticos (coerência interna)
+## 1. Garantias implementadas e cobertura de testes prevista (coerência interna; execução pendente nesta etapa)
 
 | Garantia | Onde |
 |---|---|
 | Valores monetários sem `float` (`Dinheiro`) | `Support/Dinheiro` e testes de linhas |
 | Numeração sem lacunas e cadeia de hash por série (FT, NC/ND, recibos) | `SafTPreValidacao`, `CadeiaFiscalTest`, `SafTPreValidacaoTest`, `SafTRecibosTest` |
 | Totais do documento = soma das linhas; IVA recalculado | `SafTPreValidacao::verificarDocumento` |
-| Recibos exportados em `Payments`, ligados à fatura de origem, sem exceder o total | `SafTRecibosTest` |
+| Exportação de `Payments` bloqueada quando existem recibos, até o serializador ficar completo | `SafTRecibosTest` |
 | Abatimento de adiantamento idempotente, concorrente e isolado por empresa | `AbatimentoAdiantamentoService`, `AdiantamentoNotaCreditoTest`, `FluxoFiscalIntegradoTest` |
 | NC sobre FA nunca invade a parte já abatida; anulação total recusada se houver abatimentos | `AdiantamentoNotaCreditoTest` |
-| Ciclo FA → recibo → abatimento → FT → recibo → NC → SAF-T reconcilia (saldos e totais) | `FluxoFiscalIntegradoTest` |
+| Ciclo FA → recibo → abatimento → FT → recibo → NC reconcilia saldos e totais internos; não prova geração SAF-T conforme | `FluxoFiscalIntegradoTest` |
 | SAF-T e abatimentos isolados por empresa | `FluxoFiscalIntegradoTest` |
 | Exportação SAF-T bloqueada em produção sem número de certificação | `SafTExportService::exportacaoBloqueada` |
 | Imutabilidade (triggers) e FK `RESTRICT` nos abatimentos | migration `2026_11_10_000024` |
@@ -33,6 +31,7 @@ homologação fiscal** e não devem ser apresentados como tal.
 | H8 | Base de dados real | Correr a suite e as migrations (instalação limpa, upgrade, rollback) em **MySQL** com dados de teste | CI MySQL; `adiantamento_abatimentos` (triggers) |
 | H9 | Integridade entre empresas na BD | Hoje garantida pelo serviço; avaliar chave composta (empresa, fatura) nas FKs dos abatimentos | `adiantamento_abatimentos` |
 | H10 | Âmbito e ciclo de vida da chave de assinatura | Confirmar na especificação vigente se a chave é do produtor do software ou da empresa emitente; confirmar versão, comunicação e rotação. A implementação arquiva chaves públicas por empresa/versão, mas não presume que esse âmbito esteja homologado | `AssinaturaFiscalService`, `faturacao_chaves_publicas`, `FATURACAO_CHAVE_VERSAO` |
+| H11 | Serialização SAF-T `Payments` | Implementar `Payment`, linhas, métodos, estados, impostos e totais; validar contra o XSD adoptado e em HML. O bloqueio actual não pode ser removido antes disso | `SafTExportService::pagamentos`, `SafTPreValidacao`, `SAFT_PAYMENTS_MAPEAMENTO_XSD_1_01_01.md` |
 
 ## 3. Regra de comunicação
 
@@ -72,3 +71,22 @@ O modelo actual guarda o meio de pagamento e, nos casos RG suportados, a alocaç
 Permanecem por fechar: correspondência validada dos meios internos (`dinheiro`, `transferencia`, `multicaixa`, `outro`) com os códigos XSD; data efectiva de cada pagamento; estados e motivos de anulação; origem e data de cada documento liquidado; reconciliação de imposto por linha; e os totais de pagamentos parciais/adiantamentos. Não inferir que “multicaixa” significa automaticamente cartão de débito ou referência MB, nem derivar a data do pagamento de outra data sem regra confirmada.
 
 **Salvaguarda:** `SafTExportService::pagamentos()` continua a interromper a exportação do período quando encontra recibos emitidos ou anulados. Não remover esse bloqueio até existir serializador completo, pré-validação, testes XSD com recibos reais anonimizados e confirmação HML/AGT. Os testes desta etapa foram apenas preparados; não foram executados.
+
+
+## 7. Enquadramento legal — Decreto Presidencial n.º 71/25
+
+A revisão funcional deve respeitar, pelo menos, os seguintes pontos do Regime Jurídico das Facturas:
+
+| Disposição | Obrigação legal | Consequência para a implementação |
+|---|---|---|
+| Artigo 4.º, n.º 1 | Emissão de factura nas transmissões, prestações de serviços, adiantamentos e pagamentos antecipados localizados em Angola | O adiantamento não pode ser tratado apenas como movimento financeiro interno; exige o documento fiscal aplicável. |
+| Artigo 6.º, n.º 1 | Emissão de recibo sempre que exista pagamento total ou parcial de bem ou serviço facturado | O registo do pagamento e o recibo fiscal têm de permanecer ligados, sem confundir comprovativo bancário com recibo. |
+| Artigo 6.º, n.º 3 | O recibo indica impostos retidos, repercutidos ou cativos, quando aplicável | A modelação de recibos deve preservar esses valores quando existirem; não assumir zero por omissão. |
+| Artigo 8.º, n.os 4 a 7 | Anulação/rectificação por nota de crédito, com motivo, identificação do documento e evidência de conhecimento do adquirente, nos termos previstos | O fluxo de rectificação precisa de evidência auditável e não pode ser substituído por edição directa do documento emitido. |
+| Artigo 8.º, n.º 10 | A regularização de facturas de adiantamento é efectuada por notas de crédito | O ciclo FA → regularização deve ter representação fiscal própria; o abatimento interno não pode ser apresentado como substituto da nota de crédito. |
+| Artigo 25.º | Contribuintes dos regimes simplificado e geral do IVA comunicam electronicamente facturas, recibos e outros documentos em formato SAF-T | A conformidade não se limita à factura: inclui recibos e os restantes documentos fiscalmente relevantes abrangidos. |
+| Artigo 26.º | Conservação de facturas, documentos fiscalmente relevantes e registos dos tratamentos informáticos nos prazos legais | O arquivo deve preservar documentos, versões, evidências e registos necessários à reconstituição do tratamento informático. |
+
+**Distinção:** a comunicação SAF-T de facturas e recibos prevista no artigo 25.º não deve ser confundida com o SAF-T de contabilidade referido no artigo 24.º, n.º 1, alínea e). O comunicado da AGT relativo ao exercício de 2025 trata especificamente do SAF-T de contabilidade e não elimina, por si só, as obrigações de comunicação documental do artigo 25.º.
+
+**Fonte legal:** Decreto Presidencial n.º 71/25, de 20 de Março, publicado no Diário da República, I Série, n.º 52. A interpretação e a aplicação concreta de cada cenário fiscal devem ser confirmadas com a documentação técnica vigente e, quando necessário, com a AGT.
