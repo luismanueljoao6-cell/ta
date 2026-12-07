@@ -124,7 +124,8 @@ class ReciboService
             $faturaOrigem = Fatura::withoutGlobalScopes()
                 ->where('empresa_id', $empresaId)
                 ->find($faturaId);
-            $regimesOrigem = $faturaOrigem?->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
+            $snapshotOrigem = is_array($faturaOrigem?->snapshot_fiscal) ? $faturaOrigem->snapshot_fiscal : [];
+            $regimesOrigem = $snapshotOrigem['configuracao_fiscal']['regimes_especiais'] ?? [];
 
             if (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true) {
                 throw new \DomainException('O tipo RC exige que a factura de origem tenha sido emitida com o regime de IVA de caixa congelado no snapshot fiscal.');
