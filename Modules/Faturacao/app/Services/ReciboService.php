@@ -230,9 +230,9 @@ class ReciboService
     /**
      * Congela a repartição do valor líquido recebido pelas linhas da factura.
      *
-     * A repartição é proporcional ao valor líquido de cada linha; os cêntimos
-     * residuais são distribuídos por maiores restos, com desempate pela ordem
-     * fiscal da factura. Enquanto não existir mapeamento por linha homologado
+     * A base tributável e o IVA são distribuídos separadamente pelos saldos
+     * remanescentes de cada linha; os cêntimos residuais são distribuídos por
+     * maiores restos, com desempate estável pela ordem fiscal da factura. Enquanto não existir mapeamento por linha homologado
      * para rectificativos/abatimentos, esses cenários ficam bloqueados na AGT.
      *
      * @return array<int, array{lineNo: int, sourceDocumentNo: string, sourceDocumentDate: string, valor_sem_iva_centimos: int, valor_iva_centimos: int, valor_total_centimos: int}>
