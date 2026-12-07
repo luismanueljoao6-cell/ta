@@ -220,6 +220,7 @@ class NotaCreditoDebitoService
             foreach (array_values($linhas) as $indice => $dadosLinha) {
                 (new NotaCreditoDebitoLinha([
                     'nota_credito_debito_id' => $nota->id,
+                    'produto_id' => $dadosLinha['produto_id'] ?? null,
                     'fatura_linha_id' => $dadosLinha['fatura_linha_id'] ?? null,
                     'tipo_ajuste' => $dadosLinha['tipo_ajuste'] ?? null,
                     'descricao' => $dadosLinha['descricao'],
@@ -285,6 +286,7 @@ class NotaCreditoDebitoService
 
             return [
                 'fatura_linha_id' => $original->id,
+                'produto_id' => $original->produto_id,
                 'tipo_ajuste' => $tipoAjuste,
                 'descricao' => $original->descricao,
                 'quantidade' => $quantidade,
