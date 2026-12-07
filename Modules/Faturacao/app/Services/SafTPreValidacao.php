@@ -181,7 +181,7 @@ class SafTPreValidacao
             $meioPagamento = (string) ($documentoRecibo['meio_pagamento'] ?? '');
             $mecanismoPersistido = $documentoRecibo['saft_payment_mechanism'] ?? null;
             $mecanismoActual = $recibo->saft_payment_mechanism;
-            $mecanismosPermitidos = ['NU', 'TB', 'OU', 'MB', 'CD', 'CC'];
+            $mecanismosPermitidos = ['CC', 'CD', 'CH', 'CI', 'CO', 'CS', 'DE', 'MB', 'NU', 'OU', 'PR', 'TB'];
 
             if ($mecanismoPersistido !== $mecanismoActual) {
                 $erros[] = "{$ref}: mecanismo de pagamento SAF-T diverge do snapshot fiscal.";
