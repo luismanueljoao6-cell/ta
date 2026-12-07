@@ -94,6 +94,13 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_ativos' => $faturacao['motivos_isencao_ativos'],
                 'taxas_iva_permitidas' => array_values((array) config('faturacao.taxas_iva_permitidas', [])),
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
+                'regimes_especiais' => [
+                    'autofaturacao' => $faturacao['saft_autofaturacao'],
+                    'iva_caixa' => $faturacao['saft_iva_caixa'],
+                    'faturacao_terceiros' => $faturacao['saft_faturacao_terceiros'],
+                ],
+                'source_id' => trim((string) config('faturacao.saft_source_id', '')) ?: null,
+                'source_billing' => 'P',
             ],
             'documento' => [
                 'tipo' => $recibo->tipoDocumentoFiscal(),
@@ -269,6 +276,13 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_ativos' => $faturacao['motivos_isencao_ativos'],
                 'taxas_iva_permitidas' => array_values((array) config('faturacao.taxas_iva_permitidas', [])),
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
+                'regimes_especiais' => [
+                    'autofaturacao' => $faturacao['saft_autofaturacao'],
+                    'iva_caixa' => $faturacao['saft_iva_caixa'],
+                    'faturacao_terceiros' => $faturacao['saft_faturacao_terceiros'],
+                ],
+                'source_id' => trim((string) config('faturacao.saft_source_id', '')) ?: null,
+                'source_billing' => 'P',
             ],
             'linhas' => $snapshotLinhas,
             'documento_origem' => $snapshotOrigem,
