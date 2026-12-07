@@ -289,6 +289,10 @@ class SafTPreValidacao
         }
 
         $linhas = $fatura->linhas->values();
+        $snapshotFatura = is_array($fatura->snapshot_fiscal) ? $fatura->snapshot_fiscal : [];
+        $configuracaoFiscalOrigem = is_array($snapshotFatura['configuracao_fiscal'] ?? null)
+            ? $snapshotFatura['configuracao_fiscal']
+            : [];
 
         if ($linhas->isEmpty()) {
             return ["{$referencia}: factura de origem sem linhas para validar as alocações."];
@@ -347,6 +351,33 @@ class SafTPreValidacao
                 }
 
                 $indice = $lineNo - 1;
+                $linhaOrigem = $linhas[$indice];
+                $classificacao = null;
+
+                try {
+                    if ($configuracaoFiscalOrigem === []) {
+                        throw new \\RuntimeException('Configuração fiscal histórica ausente.');
+                    }
+
+                    $classificacao = app(SafTExportService::class)->classificarImposto(
+                        $fatura,
+                        $linhaOrigem,
+                        $configuracaoFiscalOrigem,
+                    );
+                } catch (\\Throwable $excecao) {
+                    $erros[] = "{$referencia}: não foi possível reconstruir a classificação fiscal da linha {$lineNo} da factura de origem: ".$excecao->getMessage();
+                }
+
+                if (
+                    ! is_array($classificacao)
+                    || ($alocacao['tax_type'] ?? null) !== $classificacao[0]
+                    || ($alocacao['tax_code'] ?? null) !== $classificacao[1]
+                    || ($alocacao['tax_exemption_code'] ?? null) !== $classificacao[2]
+                    || (string) ($alocacao['tax_percentage'] ?? '') !== (string) $linhaOrigem->taxa_iva
+                ) {
+                    $erros[] = "{$referencia}: a classificação fiscal congelada na linha {$lineNo} do recibo {$recibo->numero_documento} está ausente ou diverge da factura.";
+                    continue;
+                }
 
                 if (
                     $liquido > $liquidosRestantes[$indice]
