@@ -137,3 +137,12 @@ A implementação já começou de forma fail-closed: data de pagamento, proveni�
 O XSD define um tipo próprio `PaymentTaxCode` para o elemento `Payment/Line/Tax/TaxCode`, com padrão `NOR|ISE|OUT|([0-9.])*|NA|NS`. Este domínio é diferente do `TaxCode` usado nas linhas de facturas e na `TaxTable` (por exemplo, os códigos de taxa configurados para documentos de venda).
 
 Consequência: o serializador de Payments não pode copiar automaticamente `TaxCode` da factura de origem para `PaymentTax/TaxCode`. Para taxas positivas, a representação exacta do código numérico e a relação com `TaxPercentage`/`TaxAmount` têm de ser confirmadas na especificação operacional da AGT ou em homologação. Até existir essa decisão, a serialização XML de Payments mantém-se bloqueada, mesmo com base, IVA e bruto já alocados por linha.
+### Cruzamento com a documentação da API AGT
+
+A documentação operacional de `registarFactura` descreve `taxCode` das linhas JSON de facturação com códigos como `NOR`, `INT`, `RED`, `ISE` e `OUT`. Isso não resolve o tipo XML `PaymentTaxCode`: o XSD SAF-T AO 1.01_01 declara para esse campo o padrão próprio `NOR|ISE|OUT|([0-9.])*|NA|NS`. Os domínios não são intercambiáveis por suposição.
+
+Fontes consultadas:
+- XSD oficial SAF-T AO 1.01_01, tipo `PaymentTaxCode`: https://github.com/assoft-portugal/SAF-T-AO/blob/master/XSD/SAFTAO1.01_01.xsd
+- Documentação AGT `Registar Factura` (taxCode da API JSON): https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+
+A API JSON e o XML SAF-T são contratos diferentes. Não converter `RED`/`INT` em código numérico, nem copiar `taxCode` da API para Payments XML, até confirmação da semântica aplicável.
