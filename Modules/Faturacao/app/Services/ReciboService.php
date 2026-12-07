@@ -318,6 +318,14 @@ class ReciboService
         $brutosRestantes = $pesosBrutosOriginais;
         $numeroDocumento = (string) $fatura->numero_documento;
         $dataDocumento = $fatura->data_emissao->format('Y-m-d');
+        $snapshotFatura = is_array($fatura->snapshot_fiscal) ? $fatura->snapshot_fiscal : [];
+        $configuracaoFiscalOrigem = is_array($snapshotFatura['configuracao_fiscal'] ?? null)
+            ? $snapshotFatura['configuracao_fiscal']
+            : [];
+
+        if ($configuracaoFiscalOrigem === []) {
+            throw new \\DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão RG bloqueada.');
+        }
 
         // Recibos anteriores têm de possuir decomposição completa por linha.
         // Dados antigos só com base líquida não são suficientes para reconstruir IVA.
@@ -439,6 +447,11 @@ class ReciboService
                 throw new \DomainException('A distribuição do recibo ultrapassa o saldo líquido, IVA ou bruto de uma linha; a emissão foi bloqueada.');
             }
 
+            // Reutiliza a classificação fiscal central já usada no SAF-T de facturas;
+            // não traduz códigos da API JSON para o domínio próprio de Payments.
+            [$tipoImposto, $codigoImposto, $codigoIsencao] = app(SafTExportService::class)
+                ->classificarImposto($fatura, $linha, $configuracaoFiscalOrigem);
+
             $bruto = $liquido + $imposto;
             $liquidoAlocado += $liquido;
             $impostoAlocado += $imposto;
@@ -451,6 +464,10 @@ class ReciboService
                 'valor_sem_iva_centimos' => $liquido,
                 'valor_iva_centimos' => $imposto,
                 'valor_total_centimos' => $bruto,
+                'tax_type' => $tipoImposto,
+                'tax_code' => $codigoImposto,
+                'tax_exemption_code' => $codigoIsencao,
+                'tax_percentage' => (string) $linha->taxa_iva,
             ];
         }
 
