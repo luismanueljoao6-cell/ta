@@ -344,14 +344,29 @@ class ReciboService
         $classificacoesPorLinha = [];
         $classesFiscais = [];
 
+        $linhasSnapshot = collect((array) ($snapshotFatura['linhas'] ?? []))->keyBy('linha_id');
+
         foreach ($linhas as $indice => $linha) {
             [$tipoImposto, $codigoImposto, $codigoIsencao] = app(SafTExportService::class)
                 ->classificarImposto($fatura, $linha, $configuracaoFiscalOrigem);
+
+            $linhaSnapshot = $linhasSnapshot->get($linha->id);
+            $motivoSnapshot = is_array($linhaSnapshot['motivo_isencao'] ?? null)
+                ? $linhaSnapshot['motivo_isencao']
+                : [];
+            $mencaoIsencao = $codigoIsencao !== null
+                ? trim((string) ($motivoSnapshot['mencao'] ?? ''))
+                : null;
+
+            if ($codigoIsencao !== null && (mb_strlen($mencaoIsencao) < 6 || mb_strlen($mencaoIsencao) > 60)) {
+                throw new \DomainException("A linha {$indice} da factura não contém a menção fiscal histórica exigida para Payments; emissão RG bloqueada.");
+            }
 
             $classificacao = [
                 'tax_type' => $tipoImposto,
                 'tax_code' => $codigoImposto,
                 'tax_exemption_code' => $codigoIsencao,
+                'tax_exemption_reason' => $mencaoIsencao,
                 'tax_percentage' => (string) $linha->taxa_iva,
             ];
             $classificacoesPorLinha[$indice] = $classificacao;
@@ -509,10 +524,11 @@ class ReciboService
                 'valor_sem_iva_centimos' => $liquido,
                 'valor_iva_centimos' => $imposto,
                 'valor_total_centimos' => $bruto,
-                'tax_type' => $tipoImposto,
-                'tax_code' => $codigoImposto,
-                'tax_exemption_code' => $codigoIsencao,
-                'tax_percentage' => (string) $linha->taxa_iva,
+                'tax_type' => $classificacao['tax_type'],
+                'tax_code' => $classificacao['tax_code'],
+                'tax_exemption_code' => $classificacao['tax_exemption_code'],
+                'tax_exemption_reason' => $classificacao['tax_exemption_reason'],
+                'tax_percentage' => $classificacao['tax_percentage'],
             ];
         }
 
