@@ -4,8 +4,8 @@ namespace Modules\Atelier\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Support\Dinheiro;
 
 class PedidoMaterial extends Model
 {
