@@ -177,4 +177,15 @@ class SafTRecibosTest extends TestCase
 
         $this->assertNotEmpty(array_filter($erros, fn ($e) => str_contains($e, 'excede o total da fatura')));
     }
+    public function test_snapshot_do_recibo_conserva_data_do_pagamento(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+
+        $this->assertSame(
+            $recibo->data_emissao->format('Y-m-d'),
+            $recibo->snapshot_fiscal['documento']['data_pagamento'] ?? null,
+        );
+    }
+
 }
