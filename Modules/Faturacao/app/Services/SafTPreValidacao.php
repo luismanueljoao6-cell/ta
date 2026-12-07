@@ -377,7 +377,7 @@ class SafTPreValidacao
 
                 try {
                     if ($configuracaoFiscalOrigem === []) {
-                        throw new \RuntimeException('Configuração fiscal histórica ausente.');
+                        throw new RuntimeException('Configuração fiscal histórica ausente.');
                     }
 
                     $classificacao = app(SafTExportService::class)->classificarImposto(
