@@ -443,3 +443,14 @@ Fonte primária: [Decreto Presidencial n.º 71/25 — Diário da República, 20-
 O diploma não resolve, por si só, a estrutura do payload de RC na API viva nem todos os detalhes da sequência operacional FA/FT/recibo. Mantêm-se os bloqueios de submissão AGT para RC/AR/RG até existir esclarecimento escrito da AGT ou homologação documentada. O artigo 8.º, n.º 10, não deve ser extrapolado para inventar uma sequência adicional de documentos.
 
 Esta conclusão é uma leitura técnica do texto normativo citado, não uma declaração de homologação ou conformidade do SaaS1.
+
+## 23. Salvaguarda de abatimentos e consulta central de disponibilidade — revisão de 2026-12-07
+
+A implementação desta branch reforça duas fronteiras:
+
+1. O serviço central de abatimentos recusa a operação quando a comunicação AGT está activa e FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS não está explicitamente activo. O abatimento continua a ser apenas um movimento interno; não substitui a nota de crédito exigida pelo artigo 8.º, n.º 10, do DP 71/25.
+2. O serviço central e o contrato público FaturacaoGateway passam a expor o valor recebido da FA ainda disponível, descontando notas de crédito e abatimentos anteriores. Os módulos consumidores não devem reconstruir esta fórmula nem consultar directamente a tabela de abatimentos.
+
+A flag FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS permanece false por omissão. A sua activação exige evidência documental da representação fiscal e homologação AGT; não é uma configuração operacional para contornar o bloqueio.
+
+Os testes de cobertura foram acrescentados/actualizados, mas não foram executados nesta etapa, por decisão de sequência: a execução integral de testes e CI fica para depois da conclusão das correcções do passo 1.
