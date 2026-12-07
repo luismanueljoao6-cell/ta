@@ -9,6 +9,7 @@ use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\Jws;
 use Modules\Faturacao\Support\NumeroJson;
@@ -84,10 +85,10 @@ class AgtDocumentoBuilder
         ];
 
         if ($documento instanceof Recibo) {
-            // A AGT só aceita paymentReceipt em AR/RG. RC exige "lines";
-            // não se pode enviar o recibo actual (tipo RC) como paymentReceipt.
-            if (! in_array($documento->tipoDocumentoFiscal(), ['AR', 'RG'], true)) {
-                throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, que exige linhas próprias; paymentReceipt só é permitido para AR/RG. O envio foi bloqueado para evitar rejeição estrutural da AGT.");
+            // O Anexo I do Decreto Executivo 683/25 prevê paymentReceipt para RC, RG e AR.
+            // Este modelo suporta RC/RG; AR não é produzido pelo serviço central de recibos.
+            if (! in_array($documento->tipoDocumentoFiscal(), ['RC', 'RG'], true)) {
+                throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, sem mapeamento paymentReceipt suportado neste módulo.");
             }
 
             $resultado['paymentReceipt'] = $this->recibo($documento, $assinado['documentTotals']);
@@ -185,12 +186,19 @@ class AgtDocumentoBuilder
      */
     protected function recibo(Recibo $documento, array $totais): array
     {
-        if (! config('faturacao.agt.rg_alocacao_homologada')) {
-            throw AgtException::configuracaoInvalida('a alocação fiscal de recibos RG ainda não foi homologada em HML; a submissão foi bloqueada.');
+        $tipo = $documento->tipoDocumentoFiscal();
+        $homologado = match ($tipo) {
+            'RC' => config('faturacao.agt.rc_alocacao_homologada', false),
+            'RG' => config('faturacao.agt.rg_alocacao_homologada', false),
+            default => false,
+        };
+
+        if (! $homologado) {
+            throw AgtException::configuracaoInvalida("a alocação fiscal de recibos {$tipo} ainda não foi homologada em HML; a submissão foi bloqueada.");
         }
 
-        if ($documento->tipoDocumentoFiscal() !== 'RG') {
-            throw AgtException::configuracaoInvalida("o tipo {$documento->tipoDocumentoFiscal()} ainda não tem um mapeamento paymentReceipt implementado neste módulo.");
+        if ($tipo === 'RC' && (ConfiguracaoFiscalEmpresa::obter((int) $documento->empresa_id)['saft_iva_caixa'] ?? null) !== true) {
+            throw AgtException::configuracaoInvalida('o tipo RC só pode ser comunicado por empresa enquadrada no regime de IVA de caixa.');
         }
 
         $fatura = $documento->fatura_id ? $this->fatura($documento->empresa_id, $documento->fatura_id) : null;
@@ -202,7 +210,7 @@ class AgtDocumentoBuilder
         $alocacoes = $documento->alocacoes_fiscais;
 
         if (! is_array($alocacoes) || $alocacoes === []) {
-            throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} não tem snapshot imutável de alocação por linha; a submissão foi bloqueada.");
+            throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} não tem snapshot imutável de alocação por linha; a submissão foi bloqueada.");
         }
 
         $numeroOrigem = (string) $fatura->numero_documento;
@@ -217,7 +225,7 @@ class AgtDocumentoBuilder
 
         foreach ($alocacoes as $alocacao) {
             if (! is_array($alocacao)) {
-                throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} contém uma alocação inválida.");
+                throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} contém uma alocação inválida.");
             }
 
             $lineNo = filter_var($alocacao['lineNo'] ?? null, FILTER_VALIDATE_INT);
@@ -242,7 +250,7 @@ class AgtDocumentoBuilder
                 || $valorImposto > PHP_INT_MAX - $somaImposto
                 || $valorBruto > PHP_INT_MAX - $somaBruta
             ) {
-                throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} contém referências ou montantes fiscais de linha inválidos.");
+                throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} contém referências ou montantes fiscais de linha inválidos.");
             }
 
             $linhasVistas[$lineNo] = true;
@@ -260,7 +268,7 @@ class AgtDocumentoBuilder
         }
 
         if (count($linhasVistas) !== $numeroLinhas) {
-            throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} não contém uma alocação para cada linha da factura de origem.");
+            throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} não contém uma alocação para cada linha da factura de origem.");
         }
 
         usort($sourceDocuments, fn (array $a, array $b): int => $a['lineNo'] <=> $b['lineNo']);
@@ -275,7 +283,7 @@ class AgtDocumentoBuilder
             || $somaBruta !== $brutoAssinado
             || $somaBruta !== Dinheiro::centimos($documento->valor)
         ) {
-            throw AgtException::configuracaoInvalida("as alocações fiscais do recibo RG {$documento->numero_documento} não reconciliam base, IVA e bruto com o documento assinado.");
+            throw AgtException::configuracaoInvalida("as alocações fiscais do recibo {$tipo} {$documento->numero_documento} não reconciliam base, IVA e bruto com o documento assinado.");
         }
 
         return ['sourceDocuments' => $sourceDocuments];
