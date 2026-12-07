@@ -25,6 +25,7 @@ class NotaCreditoDebitoLinha extends Model
         'valor_iva',
         'valor_total',
         'ordem',
+        'tax_point_date',
     ];
 
     protected function casts(): array
@@ -37,6 +38,7 @@ class NotaCreditoDebitoLinha extends Model
             'valor_sem_iva' => 'decimal:2',
             'valor_iva' => 'decimal:2',
             'valor_total' => 'decimal:2',
+            'tax_point_date' => 'date',
         ];
     }
 
