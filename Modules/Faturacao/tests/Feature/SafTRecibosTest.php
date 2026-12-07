@@ -226,7 +226,7 @@ class SafTRecibosTest extends TestCase
         $this->assertSame('IVA', $alocacao['tax_type'] ?? null);
         $this->assertSame('NOR', $alocacao['tax_code'] ?? null);
         $this->assertNull($alocacao['tax_exemption_code'] ?? null);
-        $this->assertSame('14', $alocacao['tax_percentage'] ?? null);
+        $this->assertSame((string) $fatura->linhas->first()->taxa_iva, $alocacao['tax_percentage'] ?? null);
     }
 
     public function test_pre_validacao_detecta_classificacao_fiscal_alterada_na_alocacao_rg(): void
