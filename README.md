@@ -12,14 +12,11 @@ com os detalhes de arquitetura e as decisões tomadas.
 |---|---|---|
 | **Core** (empresas, autenticação, permissões, navegação) | Completo e testado | `Modules/Core/README.md` |
 | **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Completo e testado | `Modules/Subscricoes/README.md` |
-| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Completo e testado; **não certificado pela AGT** | `Modules/Faturacao/README.md` |
+| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo implementado; exportador SAF-T ainda provisório; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
 | **Atelier de Costura** | Em desenvolvimento (código e testes presentes; por rever) | — |
 | **Estúdio de Música** | Em desenvolvimento (código e testes presentes; por rever) | — |
 
-Os três primeiros módulos foram validados de duas formas: testes
-automatizados (`php artisan test`) e uso real, ponta a ponta, num
-GitHub Codespace — registo de empresa, login, criação e emissão de
-faturas, subscrição a um plano, e exportação SAF-T processada em fila.
+Os módulos Core, Subscrições e Faturação têm histórico de validações automatizadas e uso em Codespace. Isso não comprova a conformidade integral do SAF-T nem substitui a execução dos testes/CI da branch actual e a homologação externa.
 
 ## Preparação para produção
 
@@ -269,8 +266,7 @@ php artisan test --filter=ServicosAderidosTest     # Serviços aderidos (Core)
   ainda não foi construído.
 - **CSS por módulo** — Subscrições e Faturação reaproveitam o CSS do Core
   por agora; separá-los cumpriria a intenção original à letra.
-- **Validação do SAF-T (AO) contra o XSD oficial da AGT** — ver aviso de
-  conformidade acima.
+- **Concluir o exportador SAF-T (AO)** para cumprir o XSD 1.01_01 versionado em `Modules/Faturacao/resources/xsd/`; o XML actual permanece provisório e não é publicado sem validação.
 
 ## Processos em segundo plano (obrigatórios em produção)
 
