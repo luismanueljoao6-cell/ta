@@ -100,6 +100,35 @@ class ValidacaoLinhasTest extends TestCase
         app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, $this->linha(['taxa_iva' => 5]));
     }
 
+    public function test_com_agt_ativa_produto_exige_tipo_de_operacao_explicito(): void
+    {
+        config(['faturacao.agt.ativo' => true]);
+        $produto = $this->produtoDe($this->empresa);
+
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('indique explicitamente o tipo de operação AGT');
+
+        app(FaturaService::class)->criarRascunho(
+            $this->empresa,
+            $this->cliente,
+            $this->linha(['produto_id' => $produto->id]),
+        );
+    }
+
+    public function test_com_agt_ativa_produto_com_tipo_de_operacao_explicito_e_aceite(): void
+    {
+        config(['faturacao.agt.ativo' => true]);
+        $produto = $this->produtoDe($this->empresa);
+
+        $fatura = app(FaturaService::class)->criarRascunho(
+            $this->empresa,
+            $this->cliente,
+            $this->linha(['produto_id' => $produto->id, 'operation_type' => 'TB']),
+        );
+
+        $this->assertSame('TB', $fatura->linhas()->firstOrFail()->operation_type);
+    }
+
     public function test_recibo_de_adiantamento_e_recusado_com_agt_ativa(): void
     {
         config(['faturacao.agt.ativo' => true]);
