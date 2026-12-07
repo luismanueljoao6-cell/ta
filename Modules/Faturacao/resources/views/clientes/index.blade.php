@@ -52,17 +52,17 @@
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <input name="morada" value="{{ old('morada') }}" placeholder="Morada" maxlength="255"
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="saft_account_id" value="{{ old('saft_account_id') }}" placeholder="Conta contabilística (SAF-T)" maxlength="50"
+                <input name="saft_account_id" value="{{ old('saft_account_id') }}" placeholder="Conta contabilística (SAF-T, opcional)" maxlength="30"
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="morada_detalhe" value="{{ old('morada_detalhe') }}" placeholder="Morada detalhada (SAF-T)" maxlength="250"
+                <input name="morada_detalhe" value="{{ old('morada_detalhe') }}" placeholder="Morada detalhada (SAF-T)" maxlength="200" required
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="morada_cidade" value="{{ old('morada_cidade') }}" placeholder="Cidade / município (SAF-T)" maxlength="50"
+                <input name="morada_cidade" value="{{ old('morada_cidade') }}" placeholder="Cidade / município (SAF-T)" maxlength="50" required
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <input name="morada_codigo_postal" value="{{ old('morada_codigo_postal') }}" placeholder="Código postal (opcional)" maxlength="20"
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <input name="morada_provincia" value="{{ old('morada_provincia') }}" placeholder="Província (opcional)" maxlength="50"
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="pais" value="{{ old('pais', 'AO') }}" placeholder="País ISO (AO)" maxlength="2" pattern="[A-Za-z]{2}"
+                <input name="pais" value="{{ old('pais', 'AO') }}" placeholder="País ISO (AO)" maxlength="2" pattern="[A-Za-z]{2}" required
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <label class="sm:col-span-2 flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-200">
                     <input type="checkbox" name="saft_self_billing_indicator" value="1" @checked(old('saft_self_billing_indicator'))>
