@@ -134,7 +134,7 @@ class SafTRecibosTest extends TestCase
         $fatura = $this->faturaEmitida();
         $this->recibo($fatura, '500.00');
 
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('O período contém recibos');
         app(SafTExportService::class)->gerar($this->empresa, now()->startOfYear(), now()->endOfYear());
     }
