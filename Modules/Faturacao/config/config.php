@@ -239,6 +239,7 @@ return [
         // código de não sujeição (tipo NS da tabela motivos_isencao) e confirmares a tabela, segue com
         // taxType NS + este taxExemptionCode. Confirmar em homologação qual a AGT aceita.
         'nd_codigo_nao_sujeicao' => env('FATURACAO_AGT_ND_CODIGO_NS') ?: null,
+        'nd_mencao_nao_sujeicao' => env('FATURACAO_AGT_ND_MENCAO_NS') ?: null,
         // Taxa de IVA (2 casas) => taxCode da AGT (NOR, INT, RED, OUT). Só as listadas são enviadas.
         'codigos_taxa' => ['14.00' => 'NOR'],
         'software' => [
