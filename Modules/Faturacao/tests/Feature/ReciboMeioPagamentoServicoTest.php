@@ -41,7 +41,7 @@ class ReciboMeioPagamentoServicoTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14'],
+            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
         ]));
 
         try {
@@ -60,7 +60,7 @@ class ReciboMeioPagamentoServicoTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14'],
+            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
         ]));
 
         $recibo = app(ReciboService::class)->emitir(
@@ -114,7 +114,7 @@ class ReciboMeioPagamentoServicoTest extends TestCase
         $this->expectException(\DomainException::class);
 
         app(OrcamentoService::class)->criar($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14'],
+            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
         ], now()->subDay()->toDateString(), null);
     }
 }
