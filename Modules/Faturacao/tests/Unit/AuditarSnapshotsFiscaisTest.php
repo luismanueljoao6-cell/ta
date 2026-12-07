@@ -42,6 +42,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
 
         return [
             'versao' => 4,
+            'tipo_documento_fiscal' => 'FT',
             'identificadores_saft' => [
                 'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
                 'customer_id' => IdentificadorHistoricoSafT::customerId($empresaId, $adquirente),
@@ -55,6 +56,11 @@ class AuditarSnapshotsFiscaisTest extends TestCase
             'configuracao_fiscal' => [
                 'source_id' => 'Teste',
                 'source_billing' => 'P',
+                'codigos_taxa' => ['14.00' => 'NOR'],
+                'descricoes_taxa' => ['NOR' => 'Taxa normal', 'NS' => 'Não sujeito', 'ISE' => 'Isento'],
+                'motivos_isencao' => [],
+                'nd_codigo_nao_sujeicao' => '',
+                'nd_mencao_nao_sujeicao' => '',
                 'regimes_especiais' => [
                     'autofaturacao' => false,
                     'iva_caixa' => false,
