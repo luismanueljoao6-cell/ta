@@ -164,6 +164,7 @@ class ProjetoMusicalController extends Controller
         $dados = $request->validate([
             'fatura_id' => ['required', 'integer'],
             'meio_pagamento' => ['required', Rule::in(['dinheiro', 'transferencia', 'multicaixa', 'outro'])],
+            'saft_payment_mechanism' => ['nullable', 'required_if:meio_pagamento,multicaixa', 'string', Rule::in(['MB', 'CD', 'CC'])],
             'valor' => ['nullable', 'numeric', 'gt:0', 'max:999999999999'],
         ]);
 
@@ -176,6 +177,7 @@ class ProjetoMusicalController extends Controller
                 $fatura,
                 $dados['meio_pagamento'],
                 $dados['valor'] ?? null,
+                $dados['saft_payment_mechanism'] ?? null,
             );
         } catch (InvalidArgumentException|DomainException $e) {
             return back()->with('erro', $e->getMessage());
