@@ -70,7 +70,7 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 | Cabeçalho Payments | A secção inteira é interrompida quando existe qualquer recibo no período | A regra de débito/crédito e os totais de controlo ainda não estão implementados |
 | PaymentRefNo | Não é serializado; a exportação está bloqueada | Falta definir composição XSD e provar unicidade global |
 | TransactionDate | Não é serializado; `data_pagamento` passou a ser persistida e congelada no snapshot | Falta definir a semântica exacta de TransactionDate e distingui-la de PaymentDate |
-| PaymentType | Usa `tipoDocumentoFiscal()`; o XSD enumera RC/RG/AR | RC exige IVA de caixa conforme documentação técnica AGT; serialização XML continua bloqueada até fechar os restantes campos |
+| PaymentType | Usa `tipoDocumentoFiscal()`; o XSD enumera RC/RG/AR | RC exige IVA de caixa; a divergência API JSON (Anexo I vs schema vivo 2.0) não altera o XSD, mas o serializador XML continua bloqueado até fechar os restantes campos |
 | DocumentStatus | Não é serializado; `SourceID` e `SourcePayment=P` são congelados e verificados | Falta o fluxo central de anulação, data/hora de estado e motivo; o contentor XML ainda não existe |
 | PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
 | SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
@@ -149,4 +149,4 @@ A API JSON e o XML SAF-T são contratos diferentes. Não converter `RED`/`INT` e
 
 ## Nota de enquadramento RC
 
-O XSD admite `RC` em `Payments/PaymentType`. No canal JSON da facturação electrónica, o Anexo I do Decreto Executivo n.º 683/25 prevê `paymentReceipt` para RC, RG e AR, sem `lines` nesses tipos. A documentação técnica do Portal do Parceiro da AGT restringe RC ao regime de IVA de caixa. A alocação fiscal RC/RG partilha a rotina central por linha, mas a habilitação de RC é independente e permanece desligada até homologação HML. Isto não significa que o serializador XML de `Payments` esteja concluído: a exportação SAF-T continua bloqueada.
+O XSD admite `RC` em `Payments/PaymentType`. No canal JSON da facturação electrónica, o Anexo I do Decreto Executivo n.º 683/25 prevê `paymentReceipt` para RC, RG e AR, sem `lines` nesses tipos. A documentação técnica do Portal do Parceiro da AGT restringe RC ao regime de IVA de caixa. O schema vivo 2.0 diverge do Anexo I do DP 683/25 quanto ao uso de `lines`/`paymentReceipt` em RC; o módulo mantém a comunicação RC bloqueada até esclarecimento. Isto não significa que o serializador XML de `Payments` esteja concluído: a exportação SAF-T continua bloqueada.
