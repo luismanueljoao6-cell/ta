@@ -29,7 +29,7 @@ class SafTExportService
     public function gerar(Empresa $empresa, Carbon $inicio, Carbon $fim): string
     {
         if ($this->exportacaoBloqueada()) {
-            throw new \RuntimeException('Exportação SAF-T bloqueada em produção: software sem número de certificação AGT configurado.');
+            throw new \RuntimeException('Exportação SAF-T bloqueada em produção: sem número de validação do software atribuído pela AGT.');
         }
 
         $doc = new DOMDocument('1.0', 'UTF-8');
