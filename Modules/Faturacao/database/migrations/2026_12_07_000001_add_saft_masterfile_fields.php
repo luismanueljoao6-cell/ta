@@ -11,11 +11,11 @@ return new class extends Migration
         Schema::table('clientes', function (Blueprint $table) {
             // Dados estruturados exigidos pelo SAF-T AO. Permanecem nullable:
             // registos antigos não podem receber valores fiscais inventados.
-            $table->string('saft_account_id')->nullable();
-            $table->string('morada_detalhe')->nullable();
-            $table->string('morada_cidade')->nullable();
-            $table->string('morada_codigo_postal')->nullable();
-            $table->string('morada_provincia')->nullable();
+            $table->string('saft_account_id', 30)->nullable();
+            $table->string('morada_detalhe', 200)->nullable();
+            $table->string('morada_cidade', 50)->nullable();
+            $table->string('morada_codigo_postal', 20)->nullable();
+            $table->string('morada_provincia', 50)->nullable();
             $table->boolean('saft_self_billing_indicator')->nullable();
         });
 
