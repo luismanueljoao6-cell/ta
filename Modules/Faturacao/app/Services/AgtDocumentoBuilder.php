@@ -196,7 +196,8 @@ class AgtDocumentoBuilder
             throw AgtException::configuracaoInvalida("a alocação fiscal de recibos {$tipo} ainda não foi homologada em HML; a submissão foi bloqueada.");
         }
 
-        $regimesSnapshot = $documento->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
+        $snapshotRecibo = is_array($documento->snapshot_fiscal) ? $documento->snapshot_fiscal : [];
+        $regimesSnapshot = $snapshotRecibo['configuracao_fiscal']['regimes_especiais'] ?? [];
         if ($tipo === 'RC' && (! is_array($regimesSnapshot) || ($regimesSnapshot['iva_caixa'] ?? null) !== true)) {
             throw AgtException::configuracaoInvalida('o tipo RC não tem o regime de IVA de caixa comprovado no snapshot fiscal histórico.');
         }
@@ -207,7 +208,8 @@ class AgtDocumentoBuilder
             throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} não refere uma factura; recibos de adiantamento têm de referenciar a respectiva factura FA.");
         }
 
-        $regimesOrigem = $fatura->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
+        $snapshotFatura = is_array($fatura->snapshot_fiscal) ? $fatura->snapshot_fiscal : [];
+        $regimesOrigem = $snapshotFatura['configuracao_fiscal']['regimes_especiais'] ?? [];
         if ($tipo === 'RC' && (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true)) {
             throw AgtException::configuracaoInvalida('o recibo RC não referencia uma factura emitida no regime de IVA de caixa; a submissão foi bloqueada.');
         }
