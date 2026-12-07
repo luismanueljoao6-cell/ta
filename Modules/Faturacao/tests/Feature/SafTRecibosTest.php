@@ -580,7 +580,6 @@ class SafTRecibosTest extends TestCase
         $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'alocacoes_fiscais')));
     }
 
-
     public function test_pre_validacao_bloqueia_alocacoes_que_nao_reconciliam_com_o_recibo(): void
     {
         $fatura = $this->faturaEmitida();
