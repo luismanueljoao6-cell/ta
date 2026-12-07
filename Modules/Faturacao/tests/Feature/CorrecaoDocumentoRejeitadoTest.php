@@ -10,6 +10,7 @@ use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AgtCorrecaoService;
 use Modules\Faturacao\Services\AgtDocumentoBuilder;
 use Modules\Faturacao\Services\AgtSerieService;
@@ -90,10 +91,22 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
     protected function emitirFatura(): Fatura
     {
         $faturas = app(FaturaService::class);
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'CORR-'.uniqid(),
+            'nome' => 'Serviço fiscal',
+            'unidade' => 'UN',
+            'preco_unitario' => '500.00',
+            'taxa_iva' => 14,
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'CORR-'.uniqid(),
+        ]);
 
         return $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço A', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
-            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '250.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Serviço A', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'operation_type' => 'SG', 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '250.00', 'taxa_iva' => 14, 'operation_type' => 'SG', 'tax_point_date' => now()->toDateString()],
         ], 'Observação original'));
     }
 
