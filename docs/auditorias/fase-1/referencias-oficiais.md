@@ -46,12 +46,12 @@ Classificação: **nível 5 até ser confrontado com o ficheiro publicado pela A
 
 ## 4. Estado da validação XSD no SaaS1 (evidência no código)
 
-- `Modules/Faturacao/config/config.php`: `saft_xsd_path` aponta para `storage/app/faturacao/saft/SAF-T-AO.xsd`. Esse ficheiro **não está no repositório** (a pasta `storage/app/faturacao/` é ignorada pelo Git).
-- `Modules/Faturacao/tests/Feature/SafTValidadorXsdTest.php`: usa XSDs **sintéticos** gerados no teste (`xs:anyType`, `xs:string`). Nenhum teste validava um SAF-T gerado pelo exportador contra o XSD real.
-- `SafTExportService` descreve-se como «ESTRUTURA PROVISÓRIA: não validada contra o XSD oficial».
-- O `README.md` raiz lista «Validação do SAF-T (AO) contra o XSD oficial da AGT» como passo por fazer.
+- A branch `fiscal/01-conformidade-integral` inclui `Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd`, cópia não modificada do ficheiro de referência ASSOFT, e preserva a licença MIT.
+- `config/config.php` usa esse ficheiro por omissão; `FATURACAO_SAFT_XSD_PATH` só permite apontar para uma cópia externa cuja identidade SHA-256 seja a mesma.
+- `SafTValidadorXsdTest` passa a verificar a presença, o namespace e a identidade do XSD incluído. A validação do XML efectivamente gerado continua pendente porque o exportador permanece provisório e não cumpre ainda toda a estrutura/limites do esquema.
+- O job e o controlador mantêm a regra fail-closed: ficheiros sem validação e referência adoptada ficam apenas para diagnóstico.
 
-**Conclusão:** o requisito «validar os ficheiros contra os schemas oficiais» **não está comprovado**. Estado: PENDENTE. Ver `saft-ao.md`.
+**Conclusão actualizada:** o esquema de referência está versionado e fixado; a conformidade do XML exportado continua PENDENTE. Ver `saft-ao.md`.
 
 ## 5. Evidência de execução da CI (head `87c8543`)
 
