@@ -2,19 +2,18 @@
 
 namespace Modules\Faturacao\Tests\Feature;
 
-use DOMDocument;
-use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Models\Serie;
+use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Services\SafTExportService;
-use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
 use Modules\Faturacao\Services\SafTPreValidacao;
 use Tests\TestCase;
 
@@ -89,7 +88,7 @@ class SafTRecibosTest extends TestCase
     protected function faturaEmitida(): Fatura
     {
         $servico = app(FaturaService::class);
-        $produto = \Modules\Faturacao\Models\Produto::create([
+        $produto = Produto::create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'SERV-REC-'.uniqid(),
             'nome' => 'Serviço',
@@ -234,6 +233,7 @@ class SafTRecibosTest extends TestCase
 
         $this->assertNotEmpty(array_filter($erros, fn ($e) => str_contains($e, 'excede o total da fatura')));
     }
+
     public function test_pre_validacao_deteta_data_de_pagamento_ausente_ou_divergente(): void
     {
         $fatura = $this->faturaEmitida();
@@ -670,5 +670,4 @@ class SafTRecibosTest extends TestCase
             fn ($erro) => str_contains($erro, 'excede o saldo fiscal da linha 1'),
         ));
     }
-
 }
