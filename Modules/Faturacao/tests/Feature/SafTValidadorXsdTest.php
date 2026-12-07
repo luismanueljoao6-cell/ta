@@ -19,6 +19,17 @@ class SafTValidadorXsdTest extends TestCase
         return $caminho;
     }
 
+    public function test_xsd_de_referencia_versionado_no_modulo_e_reconhecido(): void
+    {
+        config(['faturacao.saft_xsd_path' => base_path('Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd')]);
+
+        $validador = app(SafTValidadorXsd::class);
+
+        $this->assertTrue($validador->disponivel());
+        $this->assertTrue($validador->referenciaAdotadaVerificada());
+        $this->assertSame('urn:OECD:StandardAuditFile-Tax:AO_1.01_01', $validador->namespaceAlvo());
+    }
+
     public function test_calcula_hash_do_xsd_carregado_e_identifica_referencia_diferente(): void
     {
         $caminho = $this->xsd('AuditFile', 'xs:anyType');
