@@ -59,6 +59,7 @@ interface FaturacaoGateway
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId = null,
+        ?string $saftPaymentMechanism = null,
     ): Recibo;
 
     /** Emite um recibo de regularização (RG) que refere a fatura regularizada. */
@@ -68,6 +69,7 @@ interface FaturacaoGateway
         string|int $valor,
         string $meioPagamento,
         int $faturaId,
+        ?string $saftPaymentMechanism = null,
     ): Recibo;
 
     /**
