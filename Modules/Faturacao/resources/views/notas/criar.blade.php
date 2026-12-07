@@ -36,6 +36,7 @@
             </div>
         @endif
 
+        <form method="POST" action="{{ route('faturacao.notas.guardar') }}" class="mt-6 space-y-6" data-nota-form>
         <template data-nota-produtos-template>
             <select class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
                 <option value="">Seleccionar produto/serviço</option>
@@ -44,7 +45,6 @@
                 @endforeach
             </select>
         </template>
-        <form method="POST" action="{{ route('faturacao.notas.guardar') }}" class="mt-6 space-y-6" data-nota-form>
             @csrf
             <input type="hidden" name="tipo" value="{{ $tipo }}">
 
