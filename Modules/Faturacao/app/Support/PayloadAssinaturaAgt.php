@@ -35,7 +35,7 @@ final class PayloadAssinaturaAgt
         $pais = strtoupper(trim((string) $paisCliente)) ?: 'AO';
 
         if ($nif === '' && $pais !== 'AO') {
-            throw new \\InvalidArgumentException('Um comprador estrangeiro sem identificação fiscal não pode receber o NIF genérico reservado a compradores domésticos.');
+            throw new \InvalidArgumentException('Um comprador estrangeiro sem identificação fiscal não pode receber o NIF genérico reservado a compradores domésticos.');
         }
 
         return Jws::canonico([
