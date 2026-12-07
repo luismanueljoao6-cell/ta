@@ -119,9 +119,8 @@ final class SnapshotFiscalDocumento
                 'numero' => $recibo->numero_documento,
                 'numero_sequencial' => $recibo->numero_sequencial,
                 'data_emissao' => $recibo->data_emissao?->format('Y-m-d'),
-                // O recibo é emitido no acto de recepção do pagamento; congelar a data
-                // explicitamente para o futuro PaymentMethod/PaymentDate do SAF-T.
-                'data_pagamento' => $recibo->data_emissao?->format('Y-m-d'),
+                // Data de pagamento persistida no instante de emissão; não inferir de data_emissao.
+                'data_pagamento' => $recibo->data_pagamento?->format('Y-m-d'),
                 'data_hora_sistema' => $recibo->data_hora_sistema?->toIso8601String(),
                 'estado' => $recibo->estado,
                 'valor' => (string) $recibo->valor,
