@@ -136,7 +136,7 @@ class ReciboService
         }
 
         if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
-            throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
+            throw new \DomainException('A emissão de recibos RC/RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
 
         try {
@@ -350,7 +350,7 @@ class ReciboService
             : [];
 
         if ($configuracaoFiscalOrigem === []) {
-            throw new \DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão RG bloqueada.');
+            throw new \DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão de recibo bloqueada.');
         }
 
         // A alocação proporcional actual só é exacta para uma classe fiscal.
@@ -374,7 +374,7 @@ class ReciboService
                 : null;
 
             if ($codigoIsencao !== null && (mb_strlen($mencaoIsencao) < 6 || mb_strlen($mencaoIsencao) > 60)) {
-                throw new \DomainException("A linha {$indice} da factura não contém a menção fiscal histórica exigida para Payments; emissão RG bloqueada.");
+                throw new \DomainException("A linha {$indice} da factura não contém a menção fiscal histórica exigida para Payments; emissão de recibo bloqueada.");
             }
 
             $classificacao = [
@@ -389,7 +389,7 @@ class ReciboService
         }
 
         if (count($classesFiscais) > 1) {
-            throw new \DomainException('A alocação RG automática ainda não suporta facturas com taxas, isenções ou classes fiscais diferentes; emissão bloqueada para evitar repartir IVA entre linhas incorrectas.');
+            throw new \DomainException('A alocação automática do recibo ainda não suporta facturas com taxas, isenções ou classes fiscais diferentes; emissão bloqueada para evitar repartir IVA entre linhas incorrectas.');
         }
 
         // Recibos anteriores têm de possuir decomposição completa por linha.
@@ -407,7 +407,7 @@ class ReciboService
             $alocacoesAnteriores = $reciboAnterior->alocacoes_fiscais;
 
             if (! is_array($alocacoesAnteriores) || count($alocacoesAnteriores) !== count($linhas)) {
-                throw new \DomainException('Já existem recibos sem alocação fiscal completa por linha; não é seguro submeter novos recibos RG para esta factura.');
+                throw new \DomainException('Já existem recibos sem alocação fiscal completa por linha; não é seguro submeter novos recibos RC/RG para esta factura.');
             }
 
             $linhasAnteriores = [];
@@ -452,7 +452,7 @@ class ReciboService
                     || ($alocacaoAnterior['tax_exemption_reason'] ?? null) !== $classificacaoAnterior['tax_exemption_reason']
                     || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== $classificacaoAnterior['tax_percentage']
                 ) {
-                    throw new \DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão RG bloqueada.');
+                    throw new \DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão de recibo bloqueada.');
                 }
 
                 $linhasAnteriores[$lineNo] = true;
