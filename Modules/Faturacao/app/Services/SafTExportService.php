@@ -318,6 +318,12 @@ class SafTExportService
 
         $pais = strtoupper(trim((string) ($adquirente['pais'] ?? '')));
         $pais = $pais === 'ANGOLA' ? 'AO' : $pais;
+        $nifCliente = trim((string) ($adquirente['nif'] ?? ''));
+
+        if ($nifCliente === '' && $pais !== 'AO') {
+            throw new \\RuntimeException("Snapshot do cliente {$customerId}: comprador estrangeiro sem identificação fiscal; o NIF genérico 999999999 só se aplica a compradores domésticos sem identificação.");
+        }
+
         $moradaDetalhe = trim((string) ($adquirente['morada_detalhe'] ?? ''));
         $cidade = trim((string) ($adquirente['morada_cidade'] ?? ''));
         $autofaturacao = $adquirente['saft_self_billing_indicator'] ?? null;
@@ -334,7 +340,7 @@ class SafTExportService
 
         $cliente = [
             'account_id' => trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido',
-            'tax_id' => trim((string) ($adquirente['nif'] ?? '')) ?: '999999999',
+            'tax_id' => $nifCliente !== '' ? $nifCliente : \\Modules\\Faturacao\\Support\\PayloadAssinaturaAgt::NIF_CONSUMIDOR_FINAL,
             'nome' => trim((string) ($adquirente['nome'] ?? '')),
             'morada_detalhe' => $moradaDetalhe,
             'cidade' => $cidade,
