@@ -153,50 +153,39 @@ class FaturacaoEstudioTest extends TestCase
         return $sessao;
     }
 
-    public function test_sinal_e_saldo_somam_exatamente_o_pacote_mais_iva(): void
+    public function test_sinal_fica_bloqueado_e_factura_final_so_sai_apos_conclusao(): void
     {
         $projeto = $this->projeto();
 
-        $sinal = $this->faturacao->gerarFaturaSinal($projeto);
-        $saldo = $this->faturacao->gerarFaturaSaldoFinal($projeto);
+        try {
+            $this->faturacao->gerarFaturaSinal($projeto);
+            $this->fail('O sinal não pode ser emitido como FT.');
+        } catch (\\DomainException $exception) {
+            $this->assertStringContainsString('FA', $exception->getMessage());
+        }
 
-        $this->assertSame('45600.00', $sinal->valor_total);
-        $this->assertSame('68400.00', $saldo->valor_total);
+        $this->concluirProjeto($projeto);
+        $fatura = $this->faturacao->gerarFaturaSaldoFinal($projeto);
+
+        $this->assertSame('114000.00', $fatura->valor_total);
         $this->assertSame(114000.0, $projeto->valorDevido());
     }
-
-    public function test_anular_o_sinal_com_nota_de_credito_permite_emiti_lo_outra_vez(): void
+    public function test_sinal_permanece_bloqueado_ate_suporte_fiscal_de_adiantamento(): void
     {
-        $projeto = $this->projeto();
-        $sinal = $this->faturacao->gerarFaturaSinal($projeto);
-
-        $this->anularComNotaDeCredito($sinal);
-
-        // O sinal anulado já não conta como emitido: nem para o bloqueio "já foi emitido",
-        // nem para o que está faturado — senão o projeto ficava preso para sempre.
-        $this->assertSame(0.0, $projeto->valorTotalFaturado());
-        $this->assertSame(0.0, $projeto->valorTotalFaturadoSemIva());
-
-        $novo = $this->faturacao->gerarFaturaSinal($projeto);
-
-        $this->assertNotSame($sinal->id, $novo->id);
-        $this->assertSame('45600.00', $novo->valor_total);
-        $this->assertSame(45600.0, $projeto->valorTotalFaturado());
+        $this->expectException(\\DomainException::class);
+        $this->faturacao->gerarFaturaSinal($this->projeto());
     }
-
-    public function test_anular_o_saldo_permite_refaturar_o_que_falta(): void
+    public function test_anular_a_factura_final_permite_refaturar_o_pacote_completo(): void
     {
-        $projeto = $this->projeto();
-        $this->faturacao->gerarFaturaSinal($projeto);
-        $saldo = $this->faturacao->gerarFaturaSaldoFinal($projeto);
+        $projeto = $this->concluirProjeto($this->projeto());
+        $fatura = $this->faturacao->gerarFaturaSaldoFinal($projeto);
 
-        $this->anularComNotaDeCredito($saldo);
+        $this->anularComNotaDeCredito($fatura);
 
-        $novoSaldo = $this->faturacao->gerarFaturaSaldoFinal($projeto);
+        $novaFatura = $this->faturacao->gerarFaturaSaldoFinal($projeto);
 
-        $this->assertSame('68400.00', $novoSaldo->valor_total);
+        $this->assertSame('114000.00', $novaFatura->valor_total);
     }
-
     public function test_fatura_anulada_nao_deixa_o_projeto_por_hora_com_divida_fantasma(): void
     {
         $projeto = $this->projeto('hora');
@@ -252,31 +241,25 @@ class FaturacaoEstudioTest extends TestCase
 
     public function test_recibo_emitido_no_faturacao_sem_passar_pelo_estudio_tambem_quita(): void
     {
-        $projeto = $this->projeto();
-        $sinal = $this->faturacao->gerarFaturaSinal($projeto);
-        $saldo = $this->faturacao->gerarFaturaSaldoFinal($projeto);
+        $projeto = $this->concluirProjeto($this->projeto());
+        $fatura = $this->faturacao->gerarFaturaSaldoFinal($projeto);
 
-        // Pagamentos registados no ecrã de Recibos do Faturação: não ficam ligados ao projeto
-        // pela tabela do Estúdio, mas são recibos das faturas do projeto.
-        $recibos = app(ReciboService::class);
-        $recibos->emitir($this->empresa->id, $this->cliente->id, $sinal->valor_total, 'multicaixa', $sinal->id);
-        $recibos->emitir($this->empresa->id, $this->cliente->id, $saldo->valor_total, 'transferencia', $saldo->id);
+        app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, $fatura->valor_total, 'transferencia', $fatura->id);
 
         $this->assertSame(114000.0, $projeto->valorTotalRecebido());
         $this->assertTrue($projeto->financeiramenteQuitado());
     }
-
     public function test_recibo_ligado_pelas_duas_vias_nao_conta_a_dobrar(): void
     {
-        $projeto = $this->projeto();
-        $sinal = $this->faturacao->gerarFaturaSinal($projeto);
+        $projeto = $this->projeto('hora');
+        $sessao = $this->sessaoConcluida(60, $projeto);
+        $fatura = $this->faturacao->cobrarSessao($sessao);
 
-        $recibo = $this->faturacao->registrarRecibo($projeto, $sinal, 'multicaixa');
+        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa');
 
-        $this->assertSame(45600.0, $projeto->valorTotalRecebido());
-        $this->assertSame($recibo->valor, '45600.00');
+        $this->assertSame(5700.0, $projeto->valorTotalRecebido());
+        $this->assertSame('5700.00', $recibo->valor);
     }
-
     public function test_pagamento_por_omissao_recebe_o_que_falta_depois_de_uma_nota_de_credito(): void
     {
         $projeto = $this->projeto('hora');
@@ -312,13 +295,12 @@ class FaturacaoEstudioTest extends TestCase
 
     public function test_projeto_cancelado_nao_pode_ser_faturado(): void
     {
-        $projeto = $this->projeto('pacote', ['estado' => 'cancelado']);
+        $projeto = $this->concluirProjeto($this->projeto('pacote', ['estado' => 'cancelado']));
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(\\InvalidArgumentException::class);
 
-        $this->faturacao->gerarFaturaSinal($projeto);
+        $this->faturacao->gerarFaturaSaldoFinal($projeto);
     }
-
     public function test_sessao_cobrada_ao_cêntimo_e_nao_a_milesimos_de_hora(): void
     {
         // 20 minutos a 5.000 Kz/h = 1.666,67 (antes: 0,333 h × 5.000 = 1.665,00).
@@ -402,50 +384,48 @@ class FaturacaoEstudioTest extends TestCase
         ]);
     }
 
-    public function test_fa_e_ft_integral_nao_sao_contadas_como_duas_vendas_no_pacote(): void
+    public function test_abatimento_de_adiantamento_fica_bloqueado_sem_homologacao(): void
     {
-        $projeto = $this->projeto();
+        config(['faturacao.agt.ativo' => true, 'faturacao.agt.abatimentos_homologados' => false]);
+        $produto = $this->produtoServico('EST-FA-FT');
         $gateway = app(FaturacaoGateway::class);
 
         $fa = $gateway->emitirFatura($gateway->criarRascunhoAdiantamento(
             $this->empresa,
             $this->cliente,
-            [['descricao' => 'Adiantamento do pacote', 'quantidade' => 1, 'preco_unitario' => '40000.00', 'taxa_iva' => '14']],
+            [[
+                'produto_id' => $produto->id,
+                'descricao' => 'Adiantamento do pacote',
+                'quantidade' => 1,
+                'preco_unitario' => '40000.00',
+                'taxa_iva' => '14',
+                'tax_point_date' => now()->toDateString(),
+            ]],
         ));
-        $projeto->faturas()->attach($fa->id, ['tipo' => 'sinal']);
-        $gateway->emitirRecibo($this->empresa->id, $this->cliente->id, '45600.00', 'multicaixa', $fa->id);
-
-        $this->assertSame('FA', $fa->tipoDocumentoFiscal());
-        $this->assertSame(0, $projeto->faturadoCentimos(), 'A FA é um adiantamento, não uma segunda venda do pacote.');
-        $this->assertSame(4560000, $projeto->recebidoCentimos());
-        $this->assertSame(11400000, $projeto->devidoCentimos());
-        $this->assertSame(6840000, $projeto->devidoCentimos() - $projeto->recebidoCentimos());
-
         $ft = $gateway->emitirFatura($gateway->criarRascunho(
             $this->empresa,
             $this->cliente,
-            [['descricao' => 'Pacote completo', 'quantidade' => 1, 'preco_unitario' => '100000.00', 'taxa_iva' => '14']],
+            [[
+                'produto_id' => $produto->id,
+                'descricao' => 'Pacote completo',
+                'quantidade' => 1,
+                'preco_unitario' => '100000.00',
+                'taxa_iva' => '14',
+                'tax_point_date' => now()->toDateString(),
+            ]],
         ));
-        $projeto->faturas()->attach($ft->id, ['tipo' => 'saldo_final']);
 
+        $this->expectException(\\DomainException::class);
         $gateway->abaterAdiantamento($this->empresa->id, $fa->id, $ft->id, '45600.00', 'estudio-fa-ft-0001');
-        $gateway->emitirRecibo($this->empresa->id, $this->cliente->id, '68400.00', 'transferencia', $ft->id);
-
-        $this->assertSame(11400000, $projeto->faturadoCentimos(), 'A venda integral é contada uma única vez, pela FT.');
-        $this->assertSame(11400000, $projeto->recebidoCentimos(), 'O abatimento não é contado como novo recebimento.');
-        $this->assertSame(11400000, $projeto->devidoCentimos());
-        $this->assertSame(0.0, $projeto->saldoDevedor());
-        $this->assertSame(0, $gateway->saldoEmCentimos($ft));
-        $this->assertTrue($projeto->financeiramenteQuitado());
     }
-
-    public function test_sinal_nao_e_emitido_como_ft_quando_agt_esta_ativa(): void
+    public function test_sinal_nao_e_emitido_como_ft_mesmo_com_agt_desactivada(): void
     {
-        config(['faturacao.agt.ativo' => true]);
+        config(['faturacao.agt.ativo' => false]);
 
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('tipo FA');
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('FA');
 
         $this->faturacao->gerarFaturaSinal($this->projeto());
     }
+
 }
