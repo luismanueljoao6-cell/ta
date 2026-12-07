@@ -36,6 +36,14 @@
             </div>
         @endif
 
+        <template data-nota-produtos-template>
+            <select class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                <option value="">Seleccionar produto/serviço</option>
+                @foreach ($produtos as $produto)
+                    <option value="{{ $produto->id }}">{{ $produto->nome }} — {{ $produto->codigo }}</option>
+                @endforeach
+            </select>
+        </template>
         <form method="POST" action="{{ route('faturacao.notas.guardar') }}" class="mt-6 space-y-6" data-nota-form>
             @csrf
             <input type="hidden" name="tipo" value="{{ $tipo }}">
@@ -120,7 +128,16 @@
                             @else
                                 <input type="hidden" name="linhas[{{ $indice }}][tipo_ajuste]" value="">
                             @endif
-                            <input type="hidden" name="linhas[{{ $indice }}][produto_id]" value="{{ $linha['produto_id'] ?? '' }}">
+                            @if ($tipo === 'credito')
+                                <input type="hidden" name="linhas[{{ $indice }}][produto_id]" value="{{ $linha['produto_id'] ?? '' }}">
+                            @else
+                                <select name="linhas[{{ $indice }}][produto_id]" required class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                                    <option value="">Seleccionar produto/serviço</option>
+                                    @foreach ($produtos as $produto)
+                                        <option value="{{ $produto->id }}" @selected((string) ($linha['produto_id'] ?? '') === (string) $produto->id)>{{ $produto->nome }} — {{ $produto->codigo }}</option>
+                                    @endforeach
+                                </select>
+                            @endif
                             <input type="hidden" name="linhas[{{ $indice }}][motivo_isencao]" value="{{ $linha['motivo_isencao'] ?? '' }}">
                             @if ($tipo === 'credito' && !empty($linha['motivo_isencao']))
                                 <p class="col-span-12 text-xs text-slate-500">{{ $motivosIsencao[$linha['motivo_isencao']] ?? $linha['motivo_isencao'] }}</p>
