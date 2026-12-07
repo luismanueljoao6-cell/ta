@@ -10,6 +10,7 @@ use Modules\Core\Traits\BelongsToTenant;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
 
@@ -34,6 +35,7 @@ class Pedido extends Model
     protected $fillable = [
         'empresa_id',
         'cliente_id',
+        'produto_faturacao_id',
         'medida_id',
         'responsavel_id',
         'tipo_servico',
@@ -43,6 +45,7 @@ class Pedido extends Model
         'status',
         'motivo_cancelamento',
         'data_prevista_entrega',
+        'servico_concluido_em',
         'prazo_interno',
         'valor_orcamento',
         'taxa_iva_aplicada',
@@ -61,12 +64,18 @@ class Pedido extends Model
     {
         return [
             'data_prevista_entrega' => 'date',
+            'servico_concluido_em' => 'datetime',
             'prazo_interno' => 'date',
             'valor_orcamento' => 'decimal:2',
             'taxa_iva_aplicada' => 'decimal:2',
             'percentual_sinal' => 'decimal:2',
             'valor_sinal' => 'decimal:2',
         ];
+    }
+
+    public function produtoFaturacao(): BelongsTo
+    {
+        return $this->belongsTo(Produto::class, 'produto_faturacao_id');
     }
 
     public function cliente(): BelongsTo
@@ -139,7 +148,7 @@ class Pedido extends Model
      */
     public function totalComIvaEmCentimos(): int
     {
-        $taxa = (string) $this->taxa_iva_aplicada;
+        $taxa = (string) ($this->produtoFaturacao?->taxa_iva ?? $this->taxa_iva_aplicada);
 
         $total = Dinheiro::centimos(
             Dinheiro::calcularLinha(1, (string) $this->valor_orcamento, $taxa)['total']
@@ -147,7 +156,7 @@ class Pedido extends Model
 
         foreach ($this->materiais as $material) {
             $total += Dinheiro::centimos(
-                Dinheiro::calcularLinha((string) $material->quantidade, (string) $material->valor_unitario, $taxa)['total']
+                Dinheiro::calcularLinha((string) $material->quantidade, (string) $material->valor_unitario, (string) ($material->produtoFaturacao?->taxa_iva ?? $taxa))['total']
             );
         }
 
