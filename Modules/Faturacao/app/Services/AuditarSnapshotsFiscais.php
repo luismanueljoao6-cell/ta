@@ -218,6 +218,32 @@ class AuditarSnapshotsFiscais
                         $problemas[] = "A linha {$indice} não contém TaxPointDate válido no snapshot.";
                     }
 
+                    $taxaLinha = (float) ($linha['taxa_iva'] ?? 0);
+                    if ($taxaLinha > 0) {
+                        $chaveTaxa = number_format($taxaLinha, 2, '.', '');
+                        $codigoTaxa = $configuracaoFiscal['codigos_taxa'][$chaveTaxa] ?? null;
+                        if (! is_string($codigoTaxa)
+                            || trim((string) ($configuracaoFiscal['descricoes_taxa'][$codigoTaxa] ?? '')) === '') {
+                            $problemas[] = "A linha {$indice} não tem código e descrição de imposto congelados para a taxa {$chaveTaxa}.";
+                        }
+                    } elseif (($snapshot['tipo_documento_fiscal'] ?? null) === 'ND') {
+                        $codigoNaoSujeicao = trim((string) ($configuracaoFiscal['nd_codigo_nao_sujeicao'] ?? ''));
+                        $mencaoNaoSujeicao = trim((string) ($configuracaoFiscal['nd_mencao_nao_sujeicao'] ?? ''));
+                        if (! preg_match('/^(M[0-9]{2})+$/', $codigoNaoSujeicao)
+                            || mb_strlen($mencaoNaoSujeicao) < 6 || mb_strlen($mencaoNaoSujeicao) > 60) {
+                            $problemas[] = "A linha {$indice} não tem código/menção de não sujeição congelados para a nota de débito.";
+                        }
+                    } else {
+                        $motivo = strtoupper(trim((string) ($linha['motivo_isencao']['codigo'] ?? '')));
+                        $motivosDisponiveis = (array) ($configuracaoFiscal['motivos_isencao'] ?? []);
+                        $mencao = trim((string) ($linha['motivo_isencao']['mencao'] ?? ''));
+                        if ($motivo === '' || ! isset($motivosDisponiveis[$motivo])
+                            || ! preg_match('/^(M[0-9]{2})+$/', $motivo)
+                            || mb_strlen($mencao) < 6 || mb_strlen($mencao) > 60) {
+                            $problemas[] = "A linha {$indice} não tem motivo de isenção/não sujeição congelado e válido.";
+                        }
+                    }
+
                     foreach (['id', 'codigo', 'descricao', 'unidade'] as $campo) {
                         if (! array_key_exists($campo, $linha['produto'])) {
                             $problemas[] = "A estrutura de produto da linha {$indice} não contém {$campo}.";
