@@ -315,8 +315,24 @@ class SafTExportService
             'autofaturacao' => (int) $autofaturacao,
         ];
 
-        if ($cliente['nome'] === '') {
-            throw new \RuntimeException("Snapshot do cliente {$customerId}: nome obrigatório em falta.");
+        $comprimentosCliente = [
+            'nome' => [200, $cliente['nome']],
+            'morada_detalhe' => [200, $cliente['morada_detalhe']],
+            'cidade' => [50, $cliente['cidade']],
+            'codigo_postal' => [20, $cliente['codigo_postal']],
+            'provincia' => [50, $cliente['provincia']],
+            'telefone' => [20, $cliente['telefone']],
+            'email' => [60, $cliente['email']],
+            'tax_id' => [20, $cliente['tax_id']],
+            'account_id' => [30, $cliente['account_id']],
+        ];
+        foreach ($comprimentosCliente as $campo => [$limite, $valor]) {
+            if ($valor === '' || mb_strlen($valor) > $limite) {
+                throw new \RuntimeException("Snapshot do cliente {$customerId}: campo {$campo} vazio ou acima do limite XSD ({$limite}).");
+            }
+        }
+        if (! preg_match('~^(?:[0-9A-Za-z/._+*-]*|Desconhecido)$~', $cliente['account_id'])) {
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: AccountID não respeita o padrão XSD.");
         }
         if (isset($dadosMestres['clientes'][$customerId])
             && $dadosMestres['clientes'][$customerId] !== $cliente) {
@@ -336,6 +352,9 @@ class SafTExportService
             $descricao = trim((string) ($produto['descricao'] ?? ''));
             if (! in_array($tipo, ['P', 'S', 'O', 'E', 'I'], true) || $numeroCodigo === '' || $descricao === '') {
                 throw new \RuntimeException("Snapshot do produto {$productCode}: ProductType, ProductDescription ou ProductNumberCode em falta.");
+            }
+            if (mb_strlen($descricao) > 200 || mb_strlen($numeroCodigo) > 60) {
+                throw new \RuntimeException("Snapshot do produto {$productCode}: descrição ou ProductNumberCode excede o limite XSD.");
             }
 
             $produtoMestre = ['tipo' => $tipo, 'descricao' => $descricao, 'numero_codigo' => $numeroCodigo];
