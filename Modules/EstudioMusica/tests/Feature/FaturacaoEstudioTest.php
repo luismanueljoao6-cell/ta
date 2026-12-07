@@ -160,7 +160,7 @@ class FaturacaoEstudioTest extends TestCase
         try {
             $this->faturacao->gerarFaturaSinal($projeto);
             $this->fail('O sinal não pode ser emitido como FT.');
-        } catch (\\DomainException $exception) {
+        } catch (\DomainException $exception) {
             $this->assertStringContainsString('FA', $exception->getMessage());
         }
 
@@ -172,7 +172,7 @@ class FaturacaoEstudioTest extends TestCase
     }
     public function test_sinal_permanece_bloqueado_ate_suporte_fiscal_de_adiantamento(): void
     {
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->faturacao->gerarFaturaSinal($this->projeto());
     }
     public function test_anular_a_factura_final_permite_refaturar_o_pacote_completo(): void
@@ -295,9 +295,10 @@ class FaturacaoEstudioTest extends TestCase
 
     public function test_projeto_cancelado_nao_pode_ser_faturado(): void
     {
-        $projeto = $this->concluirProjeto($this->projeto('pacote', ['estado' => 'cancelado']));
+        $projeto = $this->concluirProjeto($this->projeto('pacote'));
+        $projeto->update(['estado' => 'cancelado']);
 
-        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectException(\InvalidArgumentException::class);
 
         $this->faturacao->gerarFaturaSaldoFinal($projeto);
     }
@@ -415,14 +416,14 @@ class FaturacaoEstudioTest extends TestCase
             ]],
         ));
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $gateway->abaterAdiantamento($this->empresa->id, $fa->id, $ft->id, '45600.00', 'estudio-fa-ft-0001');
     }
     public function test_sinal_nao_e_emitido_como_ft_mesmo_com_agt_desactivada(): void
     {
         config(['faturacao.agt.ativo' => false]);
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('FA');
 
         $this->faturacao->gerarFaturaSinal($this->projeto());
