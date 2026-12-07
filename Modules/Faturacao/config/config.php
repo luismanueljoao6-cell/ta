@@ -98,8 +98,9 @@ return [
     // Permanecem vazios até serem atribuídos/confirmados pela AGT.
     'saft_tax_entity' => env('FATURACAO_SAFT_TAX_ENTITY', ''),
     'saft_product_company_tax_id' => env('FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID', ''),
-    'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', ''),
+    'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', '0'),
     'saft_source_id' => env('FATURACAO_SAFT_SOURCE_ID', ''),
+    'saft_product_id' => env('FATURACAO_SAFT_PRODUCT_ID', ''),
 
     /*
     | XSD SAF-T (AO) de referência, versionado no módulo e fixado por SHA-256.
