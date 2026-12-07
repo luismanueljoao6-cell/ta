@@ -84,9 +84,9 @@ class AgtDocumentoBuilder
         ];
 
         if ($documento instanceof Recibo) {
-            // O builder só suporta os tipos de recibo cujo payload está definido neste módulo.
-            // RC permanece bloqueado enquanto a divergência entre o Anexo I e o schema vivo 2.0 não for resolvida.
-            if (! in_array($documento->tipoDocumentoFiscal(), ['AR', 'RG'], true)) {
+            // Neste módulo, apenas RG tem payload paymentReceipt implementado e condicionado a HML.
+            // RC permanece bloqueado pela divergência de schema; AR ainda não tem fluxo de emissão.
+            if ($documento->tipoDocumentoFiscal() !== 'RG') {
                 throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, sem mapeamento paymentReceipt confirmado neste módulo.");
             }
 
