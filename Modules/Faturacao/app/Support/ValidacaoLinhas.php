@@ -97,6 +97,22 @@ final class ValidacaoLinhas
         }
     }
 
+    /**
+     * A data do facto tributário é obrigatória no documento emitido.
+     * Mantém-se opcional no rascunho para permitir completar documentos antigos,
+     * mas nunca se emite uma linha sem data explícita e persistida.
+     *
+     * @param iterable<int, object> $linhas
+     */
+    public static function validarDatasFactoTributario(iterable $linhas, string $documento): void
+    {
+        foreach ($linhas as $indice => $linha) {
+            if (($linha->tax_point_date ?? null) === null) {
+                throw new \\DomainException("{$documento}, linha ".($indice + 1).": a data do facto tributário (TaxPointDate) é obrigatória antes da emissão.");
+            }
+        }
+    }
+
     /** Código de motivo normalizado (maiúsculas, sem espaços); null se vazio. */
     public static function normalizarMotivo(mixed $motivo): ?string
     {
