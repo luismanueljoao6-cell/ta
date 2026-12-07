@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use InvalidArgumentException;
@@ -27,6 +28,7 @@ use Modules\Atelier\Services\PortalLinkService;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Support\Acesso;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Models\Produto;
 use Throwable;
 
 class PedidoController extends Controller
@@ -70,6 +72,8 @@ class PedidoController extends Controller
             'clientes' => Cliente::orderBy('nome')->get(),
             'costureiras' => request()->user()->empresa->utilizadores()->orderBy('name')->get(),
             'tiposServico' => config('atelier.tipos_servico'),
+            'produtosServico' => Produto::query()->where('empresa_id', request()->user()->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
+            'produtosMaterial' => Produto::query()->where('empresa_id', request()->user()->empresa_id)->where('ativo', true)->where('saft_product_type', 'P')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
         ]);
     }
 
@@ -78,6 +82,7 @@ class PedidoController extends Controller
         $pedido = DB::transaction(function () use ($request) {
             $pedido = Pedido::create([
                 'cliente_id' => $request->validated('cliente_id'),
+                'produto_faturacao_id' => $request->validated('produto_faturacao_id'),
                 'medida_id' => $request->validated('medida_id'),
                 'responsavel_id' => $request->validated('responsavel_id'),
                 'tipo_servico' => $request->validated('tipo_servico'),
@@ -94,6 +99,7 @@ class PedidoController extends Controller
             foreach ($request->validated('materiais', []) as $indice => $dadosMaterial) {
                 $material = new PedidoMaterial([
                     'pedido_id' => $pedido->id,
+                    'produto_faturacao_id' => $dadosMaterial['produto_faturacao_id'],
                     'descricao' => $dadosMaterial['descricao'],
                     'quantidade' => $dadosMaterial['quantidade'],
                     'valor_unitario' => $dadosMaterial['valor_unitario'],
@@ -121,10 +127,12 @@ class PedidoController extends Controller
         $pedido = Pedido::findOrFail($pedido);
         $this->garantirAcessoAoPedido($pedido);
 
-        $pedido->load(['cliente', 'medida', 'responsavel', 'fotos', 'materiais', 'provas', 'fatura', 'reciboSinal', 'reciboSaldoFinal']);
+        $pedido->load(['cliente', 'produtoFaturacao', 'medida', 'responsavel', 'fotos', 'materiais.produtoFaturacao', 'provas', 'fatura', 'reciboSinal', 'reciboSaldoFinal']);
 
         return view('atelier::pedidos.mostrar', [
             'pedido' => $pedido,
+            'produtosServico' => Produto::query()->where('empresa_id', $pedido->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
+            'produtosMaterial' => Produto::query()->where('empresa_id', $pedido->empresa_id)->where('ativo', true)->where('saft_product_type', 'P')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'proximosEstados' => $this->statusService->proximosEstadosPossiveis($pedido),
             'podeEmitirFaturas' => $pedido->empresa->podeEmitirFaturas(),
             'linkPortal' => $pedido->cliente ? $this->portalLinkService->gerarLinkAcesso($pedido->cliente) : null,
@@ -141,6 +149,28 @@ class PedidoController extends Controller
         $pedido->update($request->validated());
 
         return back()->with('sucesso', 'Pedido atualizado.');
+    }
+
+    public function atualizarProdutoMaterial(Request $request, int $pedido, int $material): RedirectResponse
+    {
+        abort_unless($this->podeGerir(), 403);
+
+        $pedidoModel = Pedido::findOrFail($pedido);
+        $dados = $request->validate([
+            'produto_faturacao_id' => [
+                'required',
+                'integer',
+                Rule::exists('produtos', 'id')
+                    ->where('empresa_id', $pedidoModel->empresa_id)
+                    ->where('ativo', true)
+                    ->where('saft_product_type', 'P')
+                    ->whereNotNull('saft_product_number_code'),
+            ],
+        ]);
+
+        $pedidoModel->materiais()->findOrFail($material)->update($dados);
+
+        return back()->with('sucesso', 'Produto fiscal do material actualizado.');
     }
 
     public function adicionarFotos(Request $request, int $pedido): RedirectResponse
