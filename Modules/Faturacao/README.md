@@ -255,7 +255,7 @@ Com `FATURACAO_AGT_ATIVO=true` o módulo deixa de numerar localmente: só emite 
 2. Cada empresa adere à faturação eletrónica no Portal do Contribuinte e a sua chave
    privada vai para `storage/app/faturacao/chaves/{NIF}.pem`.
 3. Pede a série: `php artisan faturacao:agt-solicitar-serie <empresa> FT`
-   (repete para NC, ND e RG; RC continua bloqueado até ter linhas próprias. Repetir o pedido para uma série existente é uma extensão).
+   (repete para NC, ND, RC e RG; RC usa `paymentReceipt` no regime de IVA de caixa e exige homologação própria da alocação por linha).
 
 A implementação local de envio, consulta de estado e QR Code existe; a aceitação real continua dependente de homologação AGT.
 
