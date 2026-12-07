@@ -120,6 +120,7 @@ class SafTPreValidacao
         $erros = [];
         $anterior = [];
         $faturasVerificadas = [];
+        $faturasAlocacoesVerificadas = [];
 
         $existeReciboNoPeriodo = Recibo::withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
@@ -222,8 +223,14 @@ class SafTPreValidacao
                 $erros[] = "{$ref}: {$e->getMessage()}";
             }
 
-            if ($recibo->fatura_id !== null && $recibo->tipoDocumentoFiscal() === 'RG') {
-                foreach ($this->validarAlocacoesRecibo($recibo, $ref) as $erro) {
+            if (
+                $recibo->fatura_id !== null
+                && $recibo->tipoDocumentoFiscal() === 'RG'
+                && ! isset($faturasAlocacoesVerificadas[$recibo->fatura_id])
+            ) {
+                $faturasAlocacoesVerificadas[$recibo->fatura_id] = true;
+
+                foreach ($this->validarAlocacoesFatura((int) $empresa->id, (int) $recibo->fatura_id, $ref) as $erro) {
                     $erros[] = $erro;
                 }
             }
@@ -269,19 +276,13 @@ class SafTPreValidacao
      *
      * @return list<string>
      */
-    protected function validarAlocacoesRecibo(Recibo $recibo, string $referencia): array
+    protected function validarAlocacoesFatura(int $empresaId, int $faturaId, string $referencia): array
     {
         $erros = [];
-        $alocacoes = $recibo->alocacoes_fiscais;
-
-        if (! is_array($alocacoes)) {
-            return ["{$referencia}: recibo sem alocações fiscais por linha; exportação bloqueada."];
-        }
-
         $fatura = Fatura::withoutGlobalScopes()
-            ->where('empresa_id', $recibo->empresa_id)
+            ->where('empresa_id', $empresaId)
             ->with('linhas')
-            ->find($recibo->fatura_id);
+            ->find($faturaId);
 
         if (! $fatura || ! $fatura->estaEmitido()) {
             return ["{$referencia}: factura de origem ausente ou não emitida para validar as alocações."];
@@ -289,66 +290,89 @@ class SafTPreValidacao
 
         $linhas = $fatura->linhas->values();
 
-        if ($linhas->isEmpty() || count($alocacoes) !== $linhas->count()) {
-            return ["{$referencia}: quantidade de alocações fiscais não coincide com as linhas da factura de origem."];
+        if ($linhas->isEmpty()) {
+            return ["{$referencia}: factura de origem sem linhas para validar as alocações."];
         }
 
-        $vistos = [];
-        $liquidoTotal = 0;
-        $impostoTotal = 0;
-        $brutoTotal = 0;
+        $liquidosRestantes = $linhas->map(fn ($linha): int => Dinheiro::centimos($linha->valor_sem_iva))->all();
+        $impostosRestantes = $linhas->map(fn ($linha): int => Dinheiro::centimos($linha->valor_iva))->all();
+        $brutosRestantes = $linhas->map(fn ($linha): int => Dinheiro::centimos($linha->valor_total))->all();
         $numeroOrigem = (string) $fatura->numero_documento;
         $dataOrigem = $fatura->data_emissao?->format('Y-m-d');
 
-        foreach ($alocacoes as $alocacao) {
-            if (! is_array($alocacao)) {
-                $erros[] = "{$referencia}: alocação fiscal com estrutura inválida.";
+        $recibos = Recibo::withoutGlobalScopes()
+            ->where('empresa_id', $empresaId)
+            ->where('fatura_id', $faturaId)
+            ->where('estado', 'emitido')
+            ->orderBy('numero_sequencial')
+            ->get(['id', 'valor', 'alocacoes_fiscais']);
+
+        foreach ($recibos as $recibo) {
+            $alocacoes = $recibo->alocacoes_fiscais;
+
+            if (! is_array($alocacoes) || count($alocacoes) !== $linhas->count()) {
+                $erros[] = "{$referencia}: recibo {$recibo->numero_documento} sem alocações fiscais completas por linha.";
 
                 continue;
             }
 
-            $lineNo = filter_var($alocacao['lineNo'] ?? null, FILTER_VALIDATE_INT);
-            $liquido = $alocacao['valor_sem_iva_centimos'] ?? null;
-            $imposto = $alocacao['valor_iva_centimos'] ?? null;
-            $bruto = $alocacao['valor_total_centimos'] ?? null;
+            $vistos = [];
+            $liquidoTotal = 0;
+            $impostoTotal = 0;
+            $brutoTotal = 0;
+
+            foreach ($alocacoes as $alocacao) {
+                if (! is_array($alocacao)) {
+                    $erros[] = "{$referencia}: recibo {$recibo->numero_documento} contém alocação fiscal com estrutura inválida.";
+
+                    continue;
+                }
+
+                $lineNo = filter_var($alocacao['lineNo'] ?? null, FILTER_VALIDATE_INT);
+                $liquido = $alocacao['valor_sem_iva_centimos'] ?? null;
+                $imposto = $alocacao['valor_iva_centimos'] ?? null;
+                $bruto = $alocacao['valor_total_centimos'] ?? null;
+
+                if (
+                    $lineNo === false || $lineNo < 1 || $lineNo > $linhas->count()
+                    || isset($vistos[$lineNo])
+                    || ($alocacao['sourceDocumentNo'] ?? null) !== $numeroOrigem
+                    || ($alocacao['sourceDocumentDate'] ?? null) !== $dataOrigem
+                    || ! is_int($liquido) || $liquido < 0
+                    || ! is_int($imposto) || $imposto < 0
+                    || ! is_int($bruto) || $bruto !== $liquido + $imposto
+                ) {
+                    $erros[] = "{$referencia}: recibo {$recibo->numero_documento} contém alocação incompleta, duplicada ou incoerente com a factura.";
+                    continue;
+                }
+
+                $indice = $lineNo - 1;
+
+                if (
+                    $liquido > $liquidosRestantes[$indice]
+                    || $imposto > $impostosRestantes[$indice]
+                    || $bruto > $brutosRestantes[$indice]
+                ) {
+                    $erros[] = "{$referencia}: recibo {$recibo->numero_documento} excede o saldo fiscal da linha {$lineNo} da factura.";
+                    continue;
+                }
+
+                $vistos[$lineNo] = true;
+                $liquidosRestantes[$indice] -= $liquido;
+                $impostosRestantes[$indice] -= $imposto;
+                $brutosRestantes[$indice] -= $bruto;
+                $liquidoTotal += $liquido;
+                $impostoTotal += $imposto;
+                $brutoTotal += $bruto;
+            }
 
             if (
-                $lineNo === false || $lineNo < 1 || $lineNo > $linhas->count()
-                || isset($vistos[$lineNo])
-                || ($alocacao['sourceDocumentNo'] ?? null) !== $numeroOrigem
-                || ($alocacao['sourceDocumentDate'] ?? null) !== $dataOrigem
-                || ! is_int($liquido) || $liquido < 0
-                || ! is_int($imposto) || $imposto < 0
-                || ! is_int($bruto) || $bruto !== $liquido + $imposto
+                count($vistos) !== $linhas->count()
+                || $brutoTotal !== Dinheiro::centimos($recibo->valor)
+                || $liquidoTotal + $impostoTotal !== $brutoTotal
             ) {
-                $erros[] = "{$referencia}: alocação fiscal incompleta, duplicada ou incoerente com a factura de origem.";
-
-                continue;
+                $erros[] = "{$referencia}: base, IVA e bruto das alocações do recibo {$recibo->numero_documento} não reconciliam com o valor assinado.";
             }
-
-            $linha = $linhas[$lineNo - 1];
-            $liquidoOriginal = Dinheiro::centimos($linha->valor_sem_iva);
-            $impostoOriginal = Dinheiro::centimos($linha->valor_iva);
-            $brutoOriginal = Dinheiro::centimos($linha->valor_total);
-
-            if ($liquido > $liquidoOriginal || $imposto > $impostoOriginal || $bruto > $brutoOriginal) {
-                $erros[] = "{$referencia}: alocação excede os valores da linha {$lineNo} da factura de origem.";
-
-                continue;
-            }
-
-            $vistos[$lineNo] = true;
-            $liquidoTotal += $liquido;
-            $impostoTotal += $imposto;
-            $brutoTotal += $bruto;
-        }
-
-        if (
-            count($vistos) !== $linhas->count()
-            || $brutoTotal !== Dinheiro::centimos($recibo->valor)
-            || $liquidoTotal + $impostoTotal !== $brutoTotal
-        ) {
-            $erros[] = "{$referencia}: soma de base, IVA e bruto das alocações não coincide com o valor assinado do recibo.";
         }
 
         return $erros;
