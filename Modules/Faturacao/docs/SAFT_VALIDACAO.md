@@ -16,11 +16,11 @@ Passar na pré-validação interna ou produzir XML bem formado **não** signific
 O exportador gera os blocos `Header`, `MasterFiles` e `SourceDocuments`, incluindo:
 
 - `SalesInvoices`: facturas e notas de crédito/débito emitidas no período;
-- `Payments`: não é serializado. A pré-validação bloqueia períodos que contenham recibos até estar concluído o mapeamento fiscal completo das linhas, origens, impostos e totais;
+- `Payments`: existe um serializador provisório, mas a pré-validação bloqueia períodos que contenham recibos até estar concluído e validado o mapeamento fiscal de linhas, origens, impostos, estados e totais;
 - `TaxTable` e `DocumentTotals`;
 - informação de hash e versão da chave, quando existente.
 
-Os recibos **já são exportados** em `Payments`. A estrutura concreta desse bloco continua provisória e depende de validação contra o XSD oficial; não se deve confundir a presença do bloco com conformidade.
+Embora exista código para `Payments`, a pré-validação impede a publicação de períodos com recibos. O bloco continua provisório e não está aprovado para uso fiscal; não se deve confundir a existência do serializador com conformidade.
 
 ## Snapshots fiscais
 
@@ -38,7 +38,7 @@ Os snapshots históricos anteriores à alteração não são preenchidos retroac
 
 O projecto adopta o XSD `SAFTAO1.01_01.xsd`, versão **1.01_01** (namespace `urn:OECD:StandardAuditFile-Tax:AO_1.01_01`), como referência técnica para implementação e testes. Esta é a versão de referência definida para o projecto. A adopção técnica não equivale, por si só, a homologação do software nem a aceitação de ficheiros pela AGT.
 
-1. Obtém o ficheiro `SAFTAO1.01_01.xsd` do repositório público `assoft-portugal/SAF-T-AO` e guarda-o em `storage/app/faturacao/saft/SAF-T-AO.xsd` ou define `FATURACAO_SAFT_XSD_PATH`.
+1. O XSD de referência `SAFTAO1.01_01.xsd` já está incluído em `Modules/Faturacao/resources/xsd/`. A configuração aponta para esse ficheiro por omissão. Só define `FATURACAO_SAFT_XSD_PATH` se estiveres a substituir o ficheiro por uma cópia cuja identidade e SHA-256 tenham sido verificados.
 2. Corre:
 
    ```bash
@@ -82,13 +82,13 @@ Esta é a referência técnica adoptada para o desenvolvimento e os testes do pr
 | Área | Estrutura indicada pelo XSD 1.01_01 | Estado observado no exportador |
 |---|---|---|
 | Namespace | `urn:OECD:StandardAuditFile-Tax:AO_1.01_01` | Opcional/configurável; sem XSD configurado pode não existir namespace |
-| Header | Inclui, pela ordem definida, `TaxEntity`, `ProductCompanyTaxID`, `SoftwareValidationNumber` e `CompanyAddress` estruturada | Faltam campos obrigatórios; morada é texto simples; `SoftwareCertificateNumber` não substitui automaticamente `SoftwareValidationNumber` |
-| Customer | `CustomerID`, `AccountID`, `CustomerTaxID`, `CompanyName`, `BillingAddress` estruturada e `SelfBillingIndicator` | Exporta apenas ID, NIF, nome e endereço textual |
+| Header | Inclui, pela ordem definida, `TaxEntity`, `ProductCompanyTaxID`, `SoftwareValidationNumber` e `CompanyAddress` estruturada | Mapeamento implementado; validação integral contra o XSD ainda não executada nesta fase |
+| Customer | `CustomerID`, `AccountID`, `CustomerTaxID`, `CompanyName`, `BillingAddress` estruturada e `SelfBillingIndicator` | Mapeamento a partir dos snapshots implementado; validação XSD integral pendente |
 | Identidade Customer | O XSD declara unicidade de `CustomerID` em `MasterFiles` | Não é possível exportar duas versões históricas do mesmo cliente com o mesmo ID; usar o ID actual também perde o retrato histórico |
-| Product | Exige `ProductType`, `ProductCode`, `ProductDescription` e `ProductNumberCode` | Exporta apenas código e descrição; o cadastro Produto não possui campo explícito para ProductType |
+| Product | Exige `ProductType`, `ProductCode`, `ProductDescription` e `ProductNumberCode` | Campos fiscais explícitos e mapeamento a partir dos snapshots implementados; validação XSD integral pendente |
 | Identidade Product | O XSD declara unicidade de `ProductCode` em `MasterFiles` | A exportação actual percorre o catálogo actual, sem reconstruir versões a partir dos snapshots |
-| Invoice | Exige bloco `DocumentStatus`, datas/estado, `SourceID`, `SourceBilling`, hash, tipo, regimes especiais e CustomerID, entre outros | O exportador coloca `InvoiceStatus` directamente no documento e não gera o bloco completo |
-| Invoice Line | Exige número da linha, ProductCode, ProductDescription, Quantity, UnitOfMeasure, UnitPrice, TaxPointDate, Description, valor a débito/crédito e Tax | O exportador não gera vários destes campos, incluindo ProductCode, UnitOfMeasure e TaxPointDate |
+| Invoice | Exige bloco `DocumentStatus`, datas/estado, `SourceID`, `SourceBilling`, hash, tipo, regimes especiais e CustomerID, entre outros | Serialização dos campos principais implementada; validação XSD integral pendente e tipos/regimes não suportados continuam bloqueados |
+| Invoice Line | Exige número da linha, ProductCode, ProductDescription, Quantity, UnitOfMeasure, UnitPrice, TaxPointDate, Description, valor a débito/crédito e Tax | Mapeamento implementado a partir dos snapshots; a emissão agora bloqueia linhas sem `TaxPointDate` persistida; validação XSD integral pendente |
 | Payments | Exige bloco `DocumentStatus`, SourceID, SystemEntryDate, CustomerID, linhas com origem/data e totais completos | A estrutura actual é provisória e não segue a sequência completa indicada no XSD |
 
 ### Consequências para os snapshots
@@ -153,6 +153,7 @@ A implementação foi avançada na branch de trabalho, sem execução de testes/
 - Invoice: gera DocumentStatus, SpecialRegimes, SourceID/SourceBilling, CustomerID, linhas com ProductCode/UnitOfMeasure/TaxPointDate, referências de notas e totais.
 - Configuração: AccountID e NIF de consumidor final usam os valores expressamente documentados no XSD; classificação de produto, moradas, indicadores e origem são capturados no momento da emissão.
 - Bloqueios: FA, regimes especiais activos, linhas sem produto, snapshots incompletos e períodos com recibos não geram ficheiros publicáveis.
+- A emissão de FT/FA/NC/ND agora valida que cada linha tem `TaxPointDate` persistida e tipada; não usa a data de emissão como substituto. Em NC, a data é reconstruída da linha original.
 - Ainda não existe prova de conformidade até a suite ser executada e o XML integral passar pelo XSD adoptado. A aceitação/homologação AGT continua por provar.
 
 ### Integrações de módulos operacionais
