@@ -74,8 +74,9 @@ class FaturacaoGatewayService implements FaturacaoGateway
         string|int $valor,
         string $meioPagamento,
         int $faturaId,
+        ?string $saftPaymentMechanism = null,
     ): Recibo {
-        return $this->recibos->emitirRegularizacao($empresaId, $clienteId, $valor, $meioPagamento, $faturaId);
+        return $this->recibos->emitirRegularizacao($empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
     }
 
     public function emitirFatura(Fatura $fatura): Fatura
@@ -89,8 +90,9 @@ class FaturacaoGatewayService implements FaturacaoGateway
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId = null,
+        ?string $saftPaymentMechanism = null,
     ): Recibo {
-        return $this->recibos->emitir($empresaId, $clienteId, $valor, $meioPagamento, $faturaId);
+        return $this->recibos->emitir($empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
     }
 
     public function abaterAdiantamento(
