@@ -198,6 +198,9 @@ class SafTRecibosTest extends TestCase
         $fatura = $this->faturaEmitida();
         $recibo = $this->recibo($fatura, '100.00');
 
+        $this->assertSame('NU', $recibo->saft_payment_mechanism);
+        $this->assertSame('NU', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
+
         $this->assertSame(
             $recibo->data_pagamento->format('Y-m-d'),
             $recibo->snapshot_fiscal['documento']['data_pagamento'] ?? null,
@@ -304,6 +307,40 @@ class SafTRecibosTest extends TestCase
         $this->assertNotEmpty(array_filter(
             $erros,
             fn ($erro) => str_contains($erro, 'mecanismo de pagamento SAF-T diverge do snapshot fiscal'),
+        ));
+    }
+
+    public function test_mapeamentos_dos_meios_nao_multicaixa_sao_congelados_no_recibo(): void
+    {
+        foreach ([
+            ['transferencia', 'TB'],
+            ['outro', 'OU'],
+        ] as [$meio, $codigo]) {
+            $fatura = $this->faturaEmitida();
+            $recibo = app(ReciboService::class)->emitir(
+                $this->empresa->id,
+                $this->cliente->id,
+                '100.00',
+                $meio,
+                $fatura->id,
+            );
+
+            $this->assertSame($codigo, $recibo->saft_payment_mechanism);
+            $this->assertSame($codigo, $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
+        }
+    }
+
+    public function test_pre_validacao_aceita_mecanismo_congelado_de_meio_nao_multicaixa(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertSame('NU', $recibo->saft_payment_mechanism);
+        $this->assertEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'meio de pagamento sem mapeamento SAF-T válido e congelado'),
         ));
     }
 
