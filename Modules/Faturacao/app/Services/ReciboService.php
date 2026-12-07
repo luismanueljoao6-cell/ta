@@ -116,11 +116,11 @@ class ReciboService
         // A especificação publicada e o schema vivo 2.0 da AGT divergem quanto ao payload RC.
         // Manter o tipo bloqueado até existir esclarecimento escrito ou homologação reproduzível.
         if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
-            throw new \\DomainException('A comunicação AGT de recibos RC permanece bloqueada: o Anexo I do Decreto Executivo 683/25 prevê paymentReceipt, mas o schema vivo 2.0 da AGT indica lines para RC. Aguardar esclarecimento oficial ou homologação; não converter RC em RG.');
+            throw new \DomainException('A comunicação AGT de recibos RC permanece bloqueada: o Anexo I do Decreto Executivo 683/25 prevê paymentReceipt, mas o schema vivo 2.0 da AGT indica lines para RC. Aguardar esclarecimento oficial ou homologação; não converter RC em RG.');
         }
 
         if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
-            throw new \\DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
+            throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
 
         try {
