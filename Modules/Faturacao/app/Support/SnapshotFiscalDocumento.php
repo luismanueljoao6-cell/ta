@@ -46,6 +46,12 @@ final class SnapshotFiscalDocumento
                 'nif' => $cliente->nif,
                 'pais' => $cliente->pais,
                 'morada' => $cliente->morada,
+                'saft_account_id' => $cliente->saft_account_id,
+                'morada_detalhe' => $cliente->morada_detalhe,
+                'morada_cidade' => $cliente->morada_cidade,
+                'morada_codigo_postal' => $cliente->morada_codigo_postal,
+                'morada_provincia' => $cliente->morada_provincia,
+                'saft_self_billing_indicator' => $cliente->saft_self_billing_indicator,
             ];
 
         $identificadoresOrigem = is_array($faturaSnapshot['identificadores_saft'] ?? null)
@@ -75,6 +81,7 @@ final class SnapshotFiscalDocumento
                 'nome_comercial' => $empresa->nome_comercial,
                 'nome_legal' => $empresa->nome_legal,
                 'nif' => $empresa->nif,
+                'numero_registo_comercial' => $empresa->numero_registo_comercial,
                 'regime_fiscal_empresa' => $empresa->regime_fiscal,
                 'morada' => $empresa->morada,
                 'municipio' => $empresa->municipio,
@@ -130,6 +137,12 @@ final class SnapshotFiscalDocumento
                 'nif' => $cliente->nif,
                 'pais' => $cliente->pais,
                 'morada' => $cliente->morada,
+                'saft_account_id' => $cliente->saft_account_id,
+                'morada_detalhe' => $cliente->morada_detalhe,
+                'morada_cidade' => $cliente->morada_cidade,
+                'morada_codigo_postal' => $cliente->morada_codigo_postal,
+                'morada_provincia' => $cliente->morada_provincia,
+                'saft_self_billing_indicator' => $cliente->saft_self_billing_indicator,
             ];
         $faturacao = ConfiguracaoFiscalEmpresa::obter((int) $empresa->id);
         $linhas = $documento->linhas()->get();
@@ -167,6 +180,8 @@ final class SnapshotFiscalDocumento
                     'codigo' => $produto?->codigo,
                     'descricao' => $produto?->nome ?? (string) $linha->descricao,
                     'unidade' => $produto?->unidade,
+                    'saft_product_type' => $produto?->saft_product_type,
+                    'saft_product_number_code' => $produto?->saft_product_number_code,
                 ];
             }
 
@@ -241,6 +256,7 @@ final class SnapshotFiscalDocumento
                 'nome_comercial' => $empresa->nome_comercial,
                 'nome_legal' => $empresa->nome_legal,
                 'nif' => $empresa->nif,
+                'numero_registo_comercial' => $empresa->numero_registo_comercial,
                 'regime_fiscal_empresa' => $empresa->regime_fiscal,
                 'morada' => $empresa->morada,
                 'municipio' => $empresa->municipio,
