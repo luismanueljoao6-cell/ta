@@ -16,6 +16,7 @@ use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoEvidenciaAdquirente;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\NotaCreditoEvidenciaAdquirenteService;
 use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
@@ -111,7 +112,7 @@ class NotaController extends Controller
             'clientes' => $fatura ? collect() : Cliente::orderBy('nome')->get(['id', 'nome', 'nif']),
             'linhasIniciais' => $linhasAntigas !== [] ? $linhasAntigas : $linhasDaFatura,
             'taxaNaInterface' => $tipo === 'credito' || (bool) config('faturacao.nota_debito_liquida_iva', false),
-            'produtos' => \Modules\Faturacao\Models\Produto::ativos()->whereNotNull('saft_product_type')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
+            'produtos' => Produto::ativos()->whereNotNull('saft_product_type')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'motivosIsencao' => collect(ConfiguracaoFiscalEmpresa::motivosDisponiveis((int) $request->user()->empresa_id))
                 ->map(fn (array $motivo, string $codigo) => "{$codigo} — {$motivo['mencao']}")
                 ->all(),
