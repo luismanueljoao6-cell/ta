@@ -467,3 +467,22 @@ As conclusões anteriores descrevem o estado encontrado na auditoria inicial. Na
 - Foram acrescentados testes para taxas mistas, pagamentos parciais, reconciliação dos totais e excesso acumulado por linha. Ainda não foram executados.
 
 Esta actualização não fecha a homologação. `FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA` deve continuar desactivada em produção até aos ensaios e confirmação da AGT em HML. O exportador SAF-T XML continua bloqueado globalmente para Payments, porque a serialização segundo o XSD é uma tarefa distinta do payload JSON da API AGT.
+
+## 24. Revalidação em 2026-12-07 — divergência RC permanece no schema vivo 2.0
+
+A consulta actual ao Portal do Parceiro da AGT (serviço **Registar Factura**, schema 2.0) confirma:
+
+- `documentType` enumera RC — Recibo de Caixa e assinala que só é utilizado por contribuintes enquadrados no Regime de Caixa do IVA.
+- A tabela `lines` exclui apenas AR e RG; para RC, o schema operacional indica o preenchimento de `lines`.
+- A tabela `paymentReceipt` torna o objecto obrigatório apenas para AR e RG; RC não está nessa lista.
+- Em contraste, o Anexo I do Decreto Executivo n.º 683/25 inclui RC entre os tipos sem `lines` e com `paymentReceipt`.
+
+Fontes reconsultadas:
+- Portal do Parceiro AGT, schema 2.0, serviço Registar Factura: https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+- Decreto Executivo n.º 683/25, Anexo I: https://www.ucm.minfin.gov.ao/cs/groups/public/documents/document/aw40/otuy/~edisp/minfin4952361.pdf
+
+**Decisão mantida:** RC continua bloqueado quando a comunicação AGT está activa. Não implementar nem activar `paymentReceipt` para RC com base apenas no Anexo I, nem enviar `lines` apenas com base no schema vivo. Solicitar esclarecimento formal ou executar homologação HML que produza evidência reproduzível do payload aceite. Não converter RC em RG/AR.
+
+A distinção SAF-T mantém-se: o XSD 1.01_01 admite RC em `Payments/PaymentType`, mas a exportação XML de `Payments` permanece bloqueada até o serializador completo estar implementado e validado. A divergência RC descrita acima diz respeito à API JSON, não altera o XSD.
+
+**Estado no código desta branch:** `ReciboService` bloqueia RC com AGT activa e `AgtDocumentoBuilder` não o serializa como `paymentReceipt`. Foi acrescentado teste de regressão para preservar o bloqueio. O teste ainda não foi executado.
