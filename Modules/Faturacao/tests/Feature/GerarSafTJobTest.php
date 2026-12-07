@@ -26,6 +26,12 @@ class GerarSafTJobTest extends TestCase
         Storage::fake('local');
         $this->inicio = now()->startOfMonth()->toDateString();
         $this->fim = now()->toDateString();
+        config([
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '6200000001',
+            'faturacao.saft_software_validation_number' => '0',
+        ]);
     }
 
     protected function xsd(string $elementoRaiz, string $tipo): string
@@ -42,7 +48,20 @@ class GerarSafTJobTest extends TestCase
 
     protected function empresa(): Empresa
     {
-        return Empresa::create(['nome_comercial' => 'Empresa SAF-T Job', 'nif' => '620000001']);
+        return Empresa::create([
+            'nome_comercial' => 'Empresa SAF-T Job',
+            'nif' => '6200000001',
+            'numero_registo_comercial' => 'RC-6200000001',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
     }
 
     protected function executar(Empresa $empresa): void
@@ -116,7 +135,7 @@ class GerarSafTJobTest extends TestCase
     {
         $this->app['env'] = 'production';
         config([
-            'faturacao.saft_numero_certificado' => '12345',
+            'faturacao.saft_software_validation_number' => '123/AGT/2026',
             'faturacao.saft_xsd_path' => $this->xsd('AuditFile', 'xs:anyType'),
         ]);
         $empresa = $this->empresa();
@@ -135,7 +154,7 @@ class GerarSafTJobTest extends TestCase
     {
         $this->app['env'] = 'production';
         config([
-            'faturacao.saft_numero_certificado' => '12345',
+            'faturacao.saft_software_validation_number' => '123/AGT/2026',
             'faturacao.saft_xsd_path' => sys_get_temp_dir().'/nao-existe-'.uniqid().'.xsd',
         ]);
         $empresa = $this->empresa();
