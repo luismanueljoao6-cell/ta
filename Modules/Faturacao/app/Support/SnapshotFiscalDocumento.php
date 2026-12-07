@@ -46,6 +46,8 @@ final class SnapshotFiscalDocumento
                 'nif' => $cliente->nif,
                 'pais' => $cliente->pais,
                 'morada' => $cliente->morada,
+                'telefone' => $cliente->telefone,
+                'email' => $cliente->email,
                 'saft_account_id' => $cliente->saft_account_id,
                 'morada_detalhe' => $cliente->morada_detalhe,
                 'morada_cidade' => $cliente->morada_cidade,
