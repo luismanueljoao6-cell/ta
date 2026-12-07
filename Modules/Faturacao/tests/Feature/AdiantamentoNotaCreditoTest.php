@@ -56,7 +56,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($this->empresa, $this->cliente, [
-            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'dinheiro', $fa->id);
@@ -68,7 +68,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $ft = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
@@ -89,7 +89,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
             'descricao' => 'Correção',
             'quantidade' => 1,
             'preco_unitario' => $valor,
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]];
     }
 
