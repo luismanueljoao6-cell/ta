@@ -464,6 +464,8 @@ class SafTRecibosTest extends TestCase
         $servico->emitir($rascunho);
         $fatura = Fatura::withoutGlobalScopes()->findOrFail($rascunho->id);
 
+        config(['faturacao.agt.ativo' => true]);
+
         $primeiro = $this->recibo($fatura, '820.00');
         $segundo = $this->recibo($fatura, '820.00');
 
