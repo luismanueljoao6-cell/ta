@@ -217,6 +217,38 @@ class SafTRecibosTest extends TestCase
         $this->assertArrayNotHasKey('multicaixa', $configuracao['saft_meios_pagamento'] ?? []);
     }
 
+    public function test_alocacao_rg_congela_classificacao_fiscal_da_linha_de_origem(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+        $alocacao = $recibo->alocacoes_fiscais[0] ?? [];
+
+        $this->assertSame('IVA', $alocacao['tax_type'] ?? null);
+        $this->assertSame('NOR', $alocacao['tax_code'] ?? null);
+        $this->assertNull($alocacao['tax_exemption_code'] ?? null);
+        $this->assertSame('14', $alocacao['tax_percentage'] ?? null);
+    }
+
+    public function test_pre_validacao_detecta_classificacao_fiscal_alterada_na_alocacao_rg(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+        $alocacoes = $recibo->alocacoes_fiscais;
+        $alocacoes[0]['tax_code'] = 'ISE';
+
+        $this->removerProtecoes();
+        DB::table('recibos')->where('id', $recibo->id)->update([
+            'alocacoes_fiscais' => json_encode($alocacoes, JSON_THROW_ON_ERROR),
+        ]);
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'classificação fiscal congelada'),
+        ));
+    }
+
     public function test_snapshot_conserva_mecanismo_especifico_do_multicaixa(): void
     {
         $fatura = $this->faturaEmitida();
