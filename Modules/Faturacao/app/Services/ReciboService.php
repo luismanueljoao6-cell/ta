@@ -90,9 +90,24 @@ class ReciboService
             throw new \InvalidArgumentException("Meio de pagamento inválido: '{$meioPagamento}'.");
         }
 
+        $mecanismosXsd = ['CC', 'CD', 'CH', 'CI', 'CO', 'CS', 'DE', 'MB', 'NU', 'OU', 'PR', 'TB'];
+
         if ($saftPaymentMechanism !== null
             && ($meioPagamento !== 'multicaixa' || ! in_array($saftPaymentMechanism, ['MB', 'CD', 'CC'], true))) {
             throw new \InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
+        }
+
+        // Resolver uma única vez e congelar no recibo. Multicaixa exige escolha explícita.
+        $mecanismoPagamento = $meioPagamento === 'multicaixa'
+            ? $saftPaymentMechanism
+            : ((array) config('faturacao.saft_meios_pagamento', []))[$meioPagamento] ?? null;
+
+        if ($mecanismoPagamento !== null && ! in_array($mecanismoPagamento, $mecanismosXsd, true)) {
+            throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
+        }
+
+        if ($meioPagamento !== 'multicaixa' && $mecanismoPagamento === null) {
+            throw new \DomainException("O meio de pagamento '{$meioPagamento}' não tem mapeamento SAF-T configurado.");
         }
 
         if ($tipo === 'RG' && $faturaId === null) {
@@ -111,7 +126,7 @@ class ReciboService
         }
 
         try {
-            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $saftPaymentMechanism) {
+            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento) {
                 GuardaEmissao::garantir($empresaId);
 
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
@@ -138,7 +153,7 @@ class ReciboService
                     'valor' => Dinheiro::formatar($centimos),
                     'moeda' => 'AOA',
                     'meio_pagamento' => $meioPagamento,
-                    'saft_payment_mechanism' => $saftPaymentMechanism,
+                    'saft_payment_mechanism' => $mecanismoPagamento,
                     'alocacoes_fiscais' => $alocacoesFiscais,
                 ]);
 
