@@ -157,8 +157,8 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
         }
 
         if (! $publicar) {
-            throw new \RuntimeException(
-                "Sem o XSD oficial em \"{$validador->caminhoXsd()}\" o SAF-T não pode ser marcado como pronto em produção; guardado em {$caminho} só para diagnóstico."
+            throw new \\RuntimeException(
+                "O SAF-T não foi publicado porque não foi validado pelo XSD oficial adoptado. Diagnóstico guardado em {$caminho}."
             );
         }
     }
