@@ -240,7 +240,7 @@ class SafTExportService
     /**
      * @param  array<string, array<string, mixed>>  $clientes
      * @param  array<string, array<string, mixed>>  $produtos
-     * @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados
+     * @param  array<string, array{0: string, 1: string, 2: string, 3: string}>  $impostosUsados
      */
     protected function tabelasMestras(DOMDocument $doc, array $clientes, array $produtos, array $impostosUsados = []): DOMElement
     {
@@ -412,12 +412,12 @@ class SafTExportService
 
         ksort($impostosUsados);
 
-        foreach ($impostosUsados as [$tipo, $codigo, $taxa]) {
+        foreach ($impostosUsados as [$tipo, $codigo, $taxa, $descricao]) {
             $entrada = $doc->createElement('TaxTableEntry');
             $entrada->appendChild($this->no($doc, 'TaxType', $tipo));
             $entrada->appendChild($this->no($doc, 'TaxCountryRegion', 'AO'));
             $entrada->appendChild($this->no($doc, 'TaxCode', $codigo));
-            $entrada->appendChild($this->no($doc, 'Description', $descricoes[$codigo] ?? $codigo));
+            $entrada->appendChild($this->no($doc, 'Description', $descricao));
             $entrada->appendChild($this->no($doc, 'TaxPercentage', $taxa));
             $tabela->appendChild($entrada);
         }
@@ -583,9 +583,19 @@ class SafTExportService
                 'taxa_iva' => $linhaSnapshot['taxa_iva'] ?? null,
                 'motivo_isencao' => $motivoSnapshot,
             ];
-            [$tipoImposto, $codigoImposto, $motivo] = $this->classificarImposto($m, $linhaFiscal);
+            [$tipoImposto, $codigoImposto, $motivo] = $this->classificarImposto($m, $linhaFiscal, $configuracao);
             $taxa = number_format((float) $linhaSnapshot['taxa_iva'], 2, '.', '');
-            $impostosUsados["{$tipoImposto}|{$codigoImposto}|{$taxa}"] = [$tipoImposto, $codigoImposto, $taxa];
+            $descricoesImposto = (array) ($configuracao['descricoes_taxa'] ?? []);
+            $descricaoImposto = trim((string) ($descricoesImposto[$codigoImposto] ?? $codigoImposto));
+            if ($descricaoImposto === '') {
+                throw new \RuntimeException("Documento {$m->numero_documento}: descrição da taxa {$codigoImposto} ausente no snapshot.");
+            }
+            $chaveImposto = "{$tipoImposto}|{$codigoImposto}|{$taxa}";
+            $entradaImposto = [$tipoImposto, $codigoImposto, $taxa, $descricaoImposto];
+            if (isset($impostosUsados[$chaveImposto]) && $impostosUsados[$chaveImposto] !== $entradaImposto) {
+                throw new \RuntimeException("Documento {$m->numero_documento}: mapeamento histórico da taxa {$codigoImposto} diverge dentro do período.");
+            }
+            $impostosUsados[$chaveImposto] = $entradaImposto;
 
             $l = $doc->createElement('Line');
             $l->appendChild($this->no($doc, 'LineNumber', $indice + 1));
@@ -624,7 +634,9 @@ class SafTExportService
             $l->appendChild($imposto);
 
             if ($motivo !== null) {
-                $mencao = trim((string) ($linhaSnapshot['motivo_isencao']['mencao'] ?? ''));
+                $mencao = $m instanceof NotaCreditoDebito && $m->tipo === 'debito'
+                    ? trim((string) ($configuracao['nd_mencao_nao_sujeicao'] ?? ''))
+                    : trim((string) ($linhaSnapshot['motivo_isencao']['mencao'] ?? ''));
                 if (mb_strlen($mencao) < 6 || mb_strlen($mencao) > 60 || ! preg_match('/^(M[0-9]{2})+$/', $motivo)) {
                     throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": TaxExemptionReason/TaxExemptionCode não respeitam os limites e padrões XSD.");
                 }
@@ -667,12 +679,12 @@ class SafTExportService
      *
      * @return array{0: string, 1: string, 2: ?string} [taxType, taxCode, taxExemptionCode]
      */
-    public function classificarImposto(Fatura|NotaCreditoDebito $documento, object $linha): array
+    public function classificarImposto(Fatura|NotaCreditoDebito $documento, object $linha, array $configuracaoFiscal = []): array
     {
         $taxa = (float) $linha->taxa_iva;
 
         if ($taxa > 0) {
-            $codigos = (array) config('faturacao.agt.codigos_taxa', []);
+            $codigos = (array) ($configuracaoFiscal['codigos_taxa'] ?? config('faturacao.agt.codigos_taxa', []));
 
             $chave = number_format($taxa, 2, '.', '');
             $codigo = $codigos[$chave] ?? null;
@@ -688,7 +700,7 @@ class SafTExportService
         }
 
         if ($documento instanceof NotaCreditoDebito && $documento->tipo === 'debito') {
-            $codigo = strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao')));
+            $codigo = strtoupper(trim((string) ($configuracaoFiscal['nd_codigo_nao_sujeicao'] ?? config('faturacao.agt.nd_codigo_nao_sujeicao'))));
 
             if ($codigo === '') {
                 throw new \RuntimeException('A nota de débito não tem código de não sujeição configurado para o SAF-T (AO).');
@@ -698,7 +710,8 @@ class SafTExportService
         }
 
         $motivo = strtoupper(trim((string) ($linha->motivo_isencao ?? '')));
-        $entrada = ((array) config('faturacao.motivos_isencao', []))[$motivo] ?? null;
+        $motivos = (array) ($configuracaoFiscal['motivos_isencao'] ?? config('faturacao.motivos_isencao', []));
+        $entrada = $motivos[$motivo] ?? null;
 
         if ($motivo === '' || ! is_array($entrada)) {
             throw new \RuntimeException('Uma linha isenta não tem um motivo de isenção SAF-T (AO) válido.');
