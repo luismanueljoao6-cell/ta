@@ -151,6 +151,37 @@ class AuditarSnapshotsFiscais
                 $problemas[] = "O snapshot do adquirente não contém {$campo}, obrigatório no MasterFiles.Customer.";
             }
         }
+        $indicadorAutofaturacao = $adquirente['saft_self_billing_indicator'] ?? null;
+        if (! in_array($indicadorAutofaturacao, [0, 1, false, true, '0', '1'], true)) {
+            $problemas[] = 'O indicador de autofaturação do adquirente não tem valor booleano explícito.';
+        } elseif ((int) $indicadorAutofaturacao === 1) {
+            $problemas[] = 'A autofaturação do adquirente ainda não está suportada no fluxo fiscal.';
+        }
+
+        $accountId = trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido';
+        $nifAdquirente = trim((string) ($adquirente['nif'] ?? ''));
+        $nomeAdquirente = trim((string) ($adquirente['nome'] ?? ''));
+        $moradaAdquirente = trim((string) ($adquirente['morada_detalhe'] ?? ''));
+        $cidadeAdquirente = trim((string) ($adquirente['morada_cidade'] ?? ''));
+        $limitesAdquirente = [
+            'nome' => [200, $nomeAdquirente],
+            'nif' => [20, $nifAdquirente !== '' ? $nifAdquirente : '999999999'],
+            'morada_detalhe' => [200, $moradaAdquirente],
+            'morada_cidade' => [50, $cidadeAdquirente],
+            'morada_codigo_postal' => [20, trim((string) ($adquirente['morada_codigo_postal'] ?? ''))],
+            'morada_provincia' => [50, trim((string) ($adquirente['morada_provincia'] ?? ''))],
+            'telefone' => [20, trim((string) ($adquirente['telefone'] ?? ''))],
+            'email' => [60, trim((string) ($adquirente['email'] ?? ''))],
+            'saft_account_id' => [30, $accountId],
+        ];
+        foreach ($limitesAdquirente as $campo => [$limite, $valor]) {
+            if (mb_strlen($valor) > $limite) {
+                $problemas[] = "O campo {$campo} do adquirente excede o limite de {$limite} caracteres do SAF-T.";
+            }
+        }
+        if (! preg_match('~^(?:[0-9A-Za-z/._+*-]*|Desconhecido)$~', $accountId)) {
+            $problemas[] = 'O AccountID do adquirente não respeita o padrão permitido pelo SAF-T.';
+        }
 
         $configuracaoFiscal = is_array($snapshot['configuracao_fiscal'] ?? null) ? $snapshot['configuracao_fiscal'] : [];
         if (trim((string) ($configuracaoFiscal['source_id'] ?? '')) === ''
@@ -245,8 +276,17 @@ class AuditarSnapshotsFiscais
                     if (! in_array($linha['produto']['saft_product_type'] ?? null, ['P', 'S', 'O', 'E', 'I'], true)) {
                         $problemas[] = "A linha {$indice} não contém ProductType válido no snapshot.";
                     }
-                    if (trim((string) ($linha['produto']['saft_product_number_code'] ?? '')) === '') {
-                        $problemas[] = "A linha {$indice} não contém ProductNumberCode no snapshot.";
+                    $descricaoProduto = trim((string) ($linha['produto']['descricao'] ?? ''));
+                    $numeroCodigoProduto = trim((string) ($linha['produto']['saft_product_number_code'] ?? ''));
+                    $unidadeProduto = trim((string) ($linha['produto']['unidade'] ?? ''));
+                    if ($descricaoProduto === '' || mb_strlen($descricaoProduto) > 200) {
+                        $problemas[] = "A linha {$indice} não contém ProductDescription válida (máximo 200 caracteres).";
+                    }
+                    if ($numeroCodigoProduto === '' || mb_strlen($numeroCodigoProduto) > 60) {
+                        $problemas[] = "A linha {$indice} não contém ProductNumberCode válido (máximo 60 caracteres).";
+                    }
+                    if ($unidadeProduto === '' || mb_strlen($unidadeProduto) > 20) {
+                        $problemas[] = "A linha {$indice} não contém UnitOfMeasure válida (máximo 20 caracteres).";
                     }
                     if (! preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', (string) ($linha['tax_point_date'] ?? ''))) {
                         $problemas[] = "A linha {$indice} não contém TaxPointDate válido no snapshot.";
