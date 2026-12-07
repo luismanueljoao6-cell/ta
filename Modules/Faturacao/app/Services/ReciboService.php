@@ -31,7 +31,7 @@ class ReciboService
 
     /**
      * @param  string|int  $valor  em unidades monetárias (ex.: '500.00')
-     * @param  int|null  $faturaId  nulo para recibos de adiantamento
+     * @param  int|null  $faturaId  nullable apenas nos fluxos legados; comunicação AGT exige documento de origem
      *
      * @throws Throwable
      */
@@ -127,7 +127,7 @@ class ReciboService
             $regimesOrigem = $faturaOrigem?->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
 
             if (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true) {
-                throw new \\DomainException('O tipo RC exige que a factura de origem tenha sido emitida com o regime de IVA de caixa congelado no snapshot fiscal.');
+                throw new \DomainException('O tipo RC exige que a factura de origem tenha sido emitida com o regime de IVA de caixa congelado no snapshot fiscal.');
             }
 
             if (! config('faturacao.agt.rc_alocacao_homologada')) {
