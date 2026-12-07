@@ -42,6 +42,7 @@ homologação fiscal** e não devem ser apresentados como tal.
 ## 4. H3 — salvaguarda ativa (adiantamentos e abatimentos)
 
 - Os abatimentos continuam a ser **contabilidade interna**: não geram documento fiscal nem entram na comunicação AGT/SAF-T.
+- Com `faturacao.agt.ativo=true`, `AbatimentoAdiantamentoService::abater()` também fica bloqueado, salvo se `FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS=true`; a flag deve permanecer `false` até existir representação fiscal documentada e ensaio HML aceite.
 - A pré-validação do SAF-T reconcilia cada abatimento (mesma empresa, FA→FT, mesmo cliente, totais) e, **em produção**,
   recusa períodos com abatimentos enquanto `FATURACAO_ABATIMENTOS_ADIANTAMENTO_CONFIRMADOS` for `false` (por omissão).
 - `true` afirma que a representação fiscal está definida **e implementada**. Só se muda depois de fechar o ponto H3
