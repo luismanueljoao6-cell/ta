@@ -378,6 +378,18 @@ class ReciboService
                     throw new \DomainException('Existe um recibo anterior com alocação fiscal incompleta, inválida ou acima do saldo da linha.');
                 }
 
+                [$tipoImpostoAnterior, $codigoImpostoAnterior, $codigoIsencaoAnterior] = app(SafTExportService::class)
+                    ->classificarImposto($fatura, $linhas[$lineNo - 1], $configuracaoFiscalOrigem);
+
+                if (
+                    ($alocacaoAnterior['tax_type'] ?? null) !== $tipoImpostoAnterior
+                    || ($alocacaoAnterior['tax_code'] ?? null) !== $codigoImpostoAnterior
+                    || ($alocacaoAnterior['tax_exemption_code'] ?? null) !== $codigoIsencaoAnterior
+                    || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== (string) $linhas[$lineNo - 1]->taxa_iva
+                ) {
+                    throw new \\DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão RG bloqueada.');
+                }
+
                 $linhasAnteriores[$lineNo] = true;
                 $liquidosRestantes[$lineNo - 1] -= $valorLiquidoAnterior;
                 $impostosRestantes[$lineNo - 1] -= $valorImpostoAnterior;
