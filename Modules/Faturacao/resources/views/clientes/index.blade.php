@@ -88,7 +88,7 @@
                                     @csrf
                                     @method('PUT')
                                     <input name="saft_account_id" value="{{ $cliente->saft_account_id }}" placeholder="Conta contabilística (opcional)" maxlength="30" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
-                                    <input name="morada_detalhe" value="{{ $cliente->morada_detalhe }}" placeholder="Morada detalhada" required maxlength="250" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <input name="morada_detalhe" value="{{ $cliente->morada_detalhe }}" placeholder="Morada detalhada" required maxlength="200" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
                                     <input name="morada_cidade" value="{{ $cliente->morada_cidade }}" placeholder="Cidade / município" required maxlength="50" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
                                     <input name="morada_codigo_postal" value="{{ $cliente->morada_codigo_postal }}" placeholder="Código postal" maxlength="20" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
                                     <input name="morada_provincia" value="{{ $cliente->morada_provincia }}" placeholder="Província" maxlength="50" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
