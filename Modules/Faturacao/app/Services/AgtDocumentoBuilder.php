@@ -140,6 +140,13 @@ class AgtDocumentoBuilder
                 1000,
             );
 
+            // Documentos históricos podem ter sido emitidos antes da validação
+            // exigir operation_type. Não enviar esses produtos como SG por omissão.
+            if (! empty($linha->produto_id)
+                && (! is_string($linha->operation_type) || trim($linha->operation_type) === '')) {
+                throw AgtException::configuracaoInvalida("a linha ".($indice + 1)." do documento {$documento->numero_documento} está ligada a um produto sem classificação AGT explícita; o envio foi bloqueado.");
+            }
+
             $item = [
                 'lineNumber' => $indice + 1,
                 'operationType' => $this->tipoOperacao($linha->operation_type ?? null),
