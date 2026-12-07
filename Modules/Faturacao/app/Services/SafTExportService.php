@@ -422,7 +422,10 @@ class SafTExportService
         $noCredito->textContent = Dinheiro::formatar($totalCredito);
 
         $fonte->appendChild($vendas);
-        $fonte->appendChild($this->pagamentos($doc, $empresa, $inicio, $fim));
+        $pagamentos = $this->pagamentos($doc, $empresa, $inicio, $fim);
+        if ($pagamentos !== null) {
+            $fonte->appendChild($pagamentos);
+        }
 
         return $fonte;
     }
@@ -570,9 +573,23 @@ class SafTExportService
         return $no;
     }
 
-    /** Recibos (RC/RG) emitidos no período. Estrutura PROVISÓRIA: confirmar contra o XSD oficial. */
-    protected function pagamentos(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim): DOMElement
+    /** Recibos permanecem bloqueados até o mapeamento completo das linhas fiscais de Payments. */
+    protected function pagamentos(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim): ?DOMElement
     {
+        $existeRecibo = Recibo::withoutGlobalScopes()
+            ->where('empresa_id', $empresa->id)
+            ->whereIn('estado', ['emitido', 'anulado'])
+            ->whereDate('data_emissao', '>=', $inicio->toDateString())
+            ->whereDate('data_emissao', '<=', $fim->toDateString())
+            ->exists();
+
+        if ($existeRecibo) {
+            throw new \\RuntimeException('O período contém recibos, mas o mapeamento completo de Payments (DocumentStatus, linhas, origem, imposto e totais) ainda não foi fechado; exportação interrompida.');
+        }
+
+        return null;
+
+        /*
         $pagamentos = $doc->createElement('Payments');
 
         $noEntradas = $this->no($doc, 'NumberOfEntries', 0);
@@ -638,6 +655,7 @@ class SafTExportService
         $noCredito->textContent = Dinheiro::formatar($totalCredito);
 
         return $pagamentos;
+        */
     }
 
     /**
