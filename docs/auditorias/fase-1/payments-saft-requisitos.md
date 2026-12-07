@@ -34,7 +34,7 @@ Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpr
 
 - Nunca gerar `CustomerID`, `OriginatingON`, `InvoiceDate`, `PaymentDate`, meio de pagamento ou código fiscal por aproximação.
 - Um recibo sem documento de origem não pode ser associado ficticiamente a uma factura. O fluxo de adiantamento tem de identificar a factura de adiantamento correspondente.
-- Um recibo anulado exige a data/hora efectiva da anulação; a data de emissão não substitui esse instante.
+- Um recibo anulado exige a data/hora efectiva da anulação; a data de emissão não substitui esse instante. A tabela admite o estado `anulado`, mas a auditoria do fluxo actual não encontrou uma operação central de anulação de recibos nem um instante persistido para esse estado; não se deve activar a exportação de recibos anulados até implementar e validar esse percurso.
 - As alocações devem reconciliar, em cêntimos, o valor líquido, imposto e bruto do recibo, respeitando as linhas e taxas do documento de origem.
 - Notas de crédito/débito e abatimentos exigem referências e sinais correctos; não podem ser tratados como simples pagamentos positivos.
 - Não assumir que a data de emissão coincide com a data de pagamento se o fluxo permitir retrodatação.
