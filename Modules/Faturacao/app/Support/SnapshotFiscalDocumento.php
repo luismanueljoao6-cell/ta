@@ -100,6 +100,7 @@ final class SnapshotFiscalDocumento
                     'autofaturacao' => $faturacao['saft_autofaturacao'],
                     'iva_caixa' => $faturacao['saft_iva_caixa'],
                     'faturacao_terceiros' => $faturacao['saft_faturacao_terceiros'],
+                    'retencao_iva_terceiros' => $faturacao['saft_retencao_iva_terceiros'],
                 ],
                 'source_id' => trim((string) config('faturacao.saft_source_id', '')) ?: null,
                 'source_billing' => 'P',
