@@ -13,6 +13,7 @@ return new class extends Migration
         });
 
         Schema::table('notas_credito_debito_linhas', function (Blueprint $table): void {
+            $table->foreignId('produto_id')->nullable()->constrained('produtos')->nullOnDelete();
             $table->date('tax_point_date')->nullable();
         });
     }
@@ -20,6 +21,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('notas_credito_debito_linhas', function (Blueprint $table): void {
+            $table->dropConstrainedForeignId('produto_id');
             $table->dropColumn('tax_point_date');
         });
 
