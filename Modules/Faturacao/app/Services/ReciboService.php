@@ -235,7 +235,7 @@ class ReciboService
      * fiscal da factura. Enquanto não existir mapeamento por linha homologado
      * para rectificativos/abatimentos, esses cenários ficam bloqueados na AGT.
      *
-     * @return array<int, array{lineNo: int, sourceDocumentNo: string, sourceDocumentDate: string, valor_sem_iva_centimos: int}>
+     * @return array<int, array{lineNo: int, sourceDocumentNo: string, sourceDocumentDate: string, valor_sem_iva_centimos: int, valor_iva_centimos: int, valor_total_centimos: int}>
      */
     protected function construirAlocacoesFiscais(int $empresaId, int $faturaId, int $valorBrutoCentimos): array
     {
@@ -273,13 +273,9 @@ class ReciboService
             throw new \DomainException('A factura não tem linhas ou totais válidos para alocação fiscal do recibo.');
         }
 
-        $taxas = $linhas->map(fn ($linha): string => (string) $linha->taxa_iva)->unique()->values();
-
-        if ($taxas->count() !== 1) {
-            throw new \DomainException('A submissão AGT de recibos RG com várias taxas de IVA na mesma factura fica bloqueada até homologação da repartição do imposto por linha.');
-        }
-
-        $pesosOriginais = [];
+        $pesosLiquidosOriginais = [];
+        $pesosImpostoOriginais = [];
+        $pesosBrutosOriginais = [];
         $totalLiquidoLinhas = 0;
         $totalImpostoLinhas = 0;
         $totalBrutoLinhas = 0;
@@ -290,7 +286,9 @@ class ReciboService
             $brutoLinha = Dinheiro::centimos($linha->valor_total);
 
             if (
-                $brutoLinha !== $liquidoLinha + $impostoLinha
+                $liquidoLinha < 0
+                || $impostoLinha < 0
+                || $brutoLinha !== $liquidoLinha + $impostoLinha
                 || $liquidoLinha > PHP_INT_MAX - $totalLiquidoLinhas
                 || $impostoLinha > PHP_INT_MAX - $totalImpostoLinhas
                 || $brutoLinha > PHP_INT_MAX - $totalBrutoLinhas
@@ -298,7 +296,9 @@ class ReciboService
                 throw new \DomainException('Uma linha da factura contém totais inválidos ou excede o limite inteiro seguro; a alocação do recibo foi bloqueada.');
             }
 
-            $pesosOriginais[] = $liquidoLinha;
+            $pesosLiquidosOriginais[] = $liquidoLinha;
+            $pesosImpostoOriginais[] = $impostoLinha;
+            $pesosBrutosOriginais[] = $brutoLinha;
             $totalLiquidoLinhas += $liquidoLinha;
             $totalImpostoLinhas += $impostoLinha;
             $totalBrutoLinhas += $brutoLinha;
@@ -308,17 +308,19 @@ class ReciboService
             $totalLiquidoLinhas !== $totalLiquido
             || $totalImpostoLinhas !== $totalImposto
             || $totalBrutoLinhas !== $totalBruto
-            || $totalLiquido <= 0
+            || $totalBruto <= 0
         ) {
             throw new \DomainException('A soma líquida, do IVA ou bruta das linhas não coincide com os totais da factura; a alocação do recibo foi bloqueada.');
         }
 
-        $pesosRestantes = $pesosOriginais;
+        $liquidosRestantes = $pesosLiquidosOriginais;
+        $impostosRestantes = $pesosImpostoOriginais;
+        $brutosRestantes = $pesosBrutosOriginais;
         $numeroDocumento = (string) $fatura->numero_documento;
         $dataDocumento = $fatura->data_emissao->format('Y-m-d');
 
-        // Recibos anteriores têm de possuir snapshot completo para que a
-        // repartição acumulada nunca ultrapasse o valor líquido de uma linha.
+        // Recibos anteriores têm de possuir decomposição completa por linha.
+        // Dados antigos só com base líquida não são suficientes para reconstruir IVA.
         $recibosAnteriores = Recibo::withoutGlobalScopes()
             ->where('empresa_id', $empresaId)
             ->where('fatura_id', $faturaId)
@@ -336,6 +338,9 @@ class ReciboService
             }
 
             $linhasAnteriores = [];
+            $somaLiquidaAnterior = 0;
+            $somaImpostoAnterior = 0;
+            $somaBrutaAnterior = 0;
 
             foreach ($alocacoesAnteriores as $alocacaoAnterior) {
                 if (! is_array($alocacaoAnterior)) {
@@ -343,69 +348,94 @@ class ReciboService
                 }
 
                 $lineNo = filter_var($alocacaoAnterior['lineNo'] ?? null, FILTER_VALIDATE_INT);
-                $origem = (string) ($alocacaoAnterior['sourceDocumentNo'] ?? '');
-                $data = (string) ($alocacaoAnterior['sourceDocumentDate'] ?? '');
+                $origem = $alocacaoAnterior['sourceDocumentNo'] ?? null;
+                $data = $alocacaoAnterior['sourceDocumentDate'] ?? null;
                 $valorLiquidoAnterior = $alocacaoAnterior['valor_sem_iva_centimos'] ?? null;
+                $valorImpostoAnterior = $alocacaoAnterior['valor_iva_centimos'] ?? null;
+                $valorBrutoAnteriorLinha = $alocacaoAnterior['valor_total_centimos'] ?? null;
 
-                if ($lineNo === false || $lineNo < 1 || $lineNo > count($linhas)
+                if (
+                    $lineNo === false || $lineNo < 1 || $lineNo > count($linhas)
                     || isset($linhasAnteriores[$lineNo])
                     || $origem !== $numeroDocumento
                     || $data !== $dataDocumento
-                    || ! is_int($valorLiquidoAnterior)
-                    || $valorLiquidoAnterior < 0
-                    || $valorLiquidoAnterior > $pesosRestantes[$lineNo - 1]) {
-                    throw new \DomainException('Existe um recibo anterior com alocação fiscal inválida ou acima do saldo da linha.');
+                    || ! is_int($valorLiquidoAnterior) || $valorLiquidoAnterior < 0
+                    || ! is_int($valorImpostoAnterior) || $valorImpostoAnterior < 0
+                    || ! is_int($valorBrutoAnteriorLinha)
+                    || $valorBrutoAnteriorLinha !== $valorLiquidoAnterior + $valorImpostoAnterior
+                    || $valorLiquidoAnterior > $liquidosRestantes[$lineNo - 1]
+                    || $valorImpostoAnterior > $impostosRestantes[$lineNo - 1]
+                    || $valorBrutoAnteriorLinha > $brutosRestantes[$lineNo - 1]
+                ) {
+                    throw new \DomainException('Existe um recibo anterior com alocação fiscal incompleta, inválida ou acima do saldo da linha.');
                 }
 
                 $linhasAnteriores[$lineNo] = true;
-                $pesosRestantes[$lineNo - 1] -= $valorLiquidoAnterior;
+                $liquidosRestantes[$lineNo - 1] -= $valorLiquidoAnterior;
+                $impostosRestantes[$lineNo - 1] -= $valorImpostoAnterior;
+                $brutosRestantes[$lineNo - 1] -= $valorBrutoAnteriorLinha;
+                $somaLiquidaAnterior += $valorLiquidoAnterior;
+                $somaImpostoAnterior += $valorImpostoAnterior;
+                $somaBrutaAnterior += $valorBrutoAnteriorLinha;
             }
 
             $brutoAnterior = Dinheiro::centimos($reciboAnterior->valor);
-            $impostoAnterior = Dinheiro::multiplicarDividirPorExcesso($brutoAnterior, $totalImposto, $totalBruto);
-            $liquidoAnterior = $brutoAnterior - $impostoAnterior;
-            $somaAnterior = array_sum(array_map(
-                fn (array $alocacao): int => $alocacao['valor_sem_iva_centimos'],
-                $alocacoesAnteriores,
-            ));
 
             if (
                 count($linhasAnteriores) !== count($linhas)
-                || $somaAnterior !== $liquidoAnterior
+                || $somaBrutaAnterior !== $brutoAnterior
+                || $somaLiquidaAnterior + $somaImpostoAnterior !== $brutoAnterior
                 || $brutoAnterior > $totalBruto - $brutoAcumulado
-                || $impostoAnterior > $totalImposto - $impostoAcumulado
+                || $somaImpostoAnterior > $totalImposto - $impostoAcumulado
             ) {
                 throw new \DomainException('Um recibo anterior não coincide com os totais assinados ou excede o saldo bruto/IVA da factura.');
             }
 
             $brutoAcumulado += $brutoAnterior;
-            $impostoAcumulado += $impostoAnterior;
+            $impostoAcumulado += $somaImpostoAnterior;
         }
 
-        $impostoRecebido = Dinheiro::multiplicarDividirPorExcesso($valorBrutoCentimos, $totalImposto, $totalBruto);
+        $brutoAcumuladoComNovo = $brutoAcumulado + $valorBrutoCentimos;
+        $impostoAcumuladoAlvo = Dinheiro::multiplicarDividirPorExcesso($brutoAcumuladoComNovo, $totalImposto, $totalBruto);
+        $impostoRecebido = $impostoAcumuladoAlvo - $impostoAcumulado;
 
         if (
             $valorBrutoCentimos > $totalBruto - $brutoAcumulado
-            || $impostoRecebido > $totalImposto - $impostoAcumulado
+            || $impostoRecebido < 0
+            || $impostoRecebido > array_sum($impostosRestantes)
         ) {
             throw new \DomainException('O recibo excede o saldo bruto ou o saldo de IVA ainda disponível na factura. A alocação foi bloqueada.');
         }
 
         $liquidoRecebido = $valorBrutoCentimos - $impostoRecebido;
-        $totalLiquidoRestante = array_sum($pesosRestantes);
 
-        if ($liquidoRecebido > $totalLiquidoRestante) {
+        if ($liquidoRecebido > array_sum($liquidosRestantes)) {
             throw new \DomainException('O valor líquido do recibo excede o saldo fiscal restante das linhas da factura.');
         }
 
-        $valoresPorLinha = Dinheiro::distribuirProporcionalmente($liquidoRecebido, $pesosRestantes);
+        // A base tributável e o IVA são distribuídos separadamente pelos saldos
+        // remanescentes de cada linha; assim, taxas diferentes não são fundidas.
+        $valoresLiquidosPorLinha = Dinheiro::distribuirProporcionalmente($liquidoRecebido, $liquidosRestantes);
+        $valoresImpostoPorLinha = Dinheiro::distribuirProporcionalmente($impostoRecebido, $impostosRestantes);
 
-        return $linhas->map(fn ($linha, int $indice): array => [
-            'lineNo' => $indice + 1,
-            'sourceDocumentNo' => $numeroDocumento,
-            'sourceDocumentDate' => $dataDocumento,
-            'valor_sem_iva_centimos' => $valoresPorLinha[$indice],
-        ])->all();
+        return $linhas->map(function ($linha, int $indice) use (
+            $numeroDocumento,
+            $dataDocumento,
+            $valoresLiquidosPorLinha,
+            $valoresImpostoPorLinha,
+        ): array {
+            $liquido = $valoresLiquidosPorLinha[$indice];
+            $imposto = $valoresImpostoPorLinha[$indice];
+
+            return [
+                'lineNo' => $indice + 1,
+                'sourceDocumentNo' => $numeroDocumento,
+                'sourceDocumentDate' => $dataDocumento,
+                'valor_sem_iva_centimos' => $liquido,
+                'valor_iva_centimos' => $imposto,
+                'valor_total_centimos' => $liquido + $imposto,
+            ];
+        })->all();
     }
 
     /**
