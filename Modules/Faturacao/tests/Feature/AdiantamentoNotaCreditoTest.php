@@ -118,6 +118,22 @@ class AdiantamentoNotaCreditoTest extends TestCase
         }
     }
 
+    public function test_abatimento_fa_ft_fica_bloqueado_quando_agt_esta_ativa_sem_homologacao(): void
+    {
+        $fa = $this->adiantamentoRecebido();
+        $ft = $this->faturaFinal();
+
+        config([
+            'faturacao.agt.ativo' => true,
+            'faturacao.agt.abatimentos_homologados' => false,
+        ]);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('não está homologado como regularização fiscal AGT');
+
+        $this->abater($fa, $ft, '500.00');
+    }
+
     public function test_anulacao_total_de_adiantamento_abatido_e_recusada(): void
     {
         $fa = $this->adiantamentoRecebido();
