@@ -28,7 +28,7 @@ O XSD admite `PaymentType` RC, RG e AR. `PaymentStatus` admite N (normal) e A (a
 | `outro` | `OU` | Outros meios |
 | `multicaixa` | Sem mapeamento automático | O rótulo actual não distingue referência Multicaixa (`MB`) de cartão de débito (`CD`) ou crédito (`CC`). |
 
-Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpretação de recibos históricos a partir da configuração actual. O enum completo do XSD é `CC`, `CD`, `CH`, `CI`, `CO`, `CS`, `DE`, `MB`, `NU`, `OU`, `PR` e `TB`; os códigos não associados a um meio interno inequívoco permanecem sem mapeamento.
+Os códigos concretos são congelados no próprio recibo e no snapshot fiscal; a configuração histórica também é preservada. Para dinheiro, transferência e outros, o serviço central resolve `NU`, `TB` e `OU` no momento da emissão. Para Multicaixa, o código é recolhido explicitamente. Não alterar a interpretação de recibos históricos a partir da configuração actual. O enum completo do XSD é `CC`, `CD`, `CH`, `CI`, `CO`, `CS`, `DE`, `MB`, `NU`, `OU`, `PR` e `TB`; os códigos não associados a um meio interno inequívoco permanecem sem mapeamento.
 
 ## Regras de segurança de dados
 
@@ -44,9 +44,9 @@ Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpr
 
 - O recibo passou a persistir `data_pagamento` numa coluna própria, preenchida no mesmo instante usado para a emissão/assinatura; o snapshot lê esse campo e não infere a data a partir de `data_emissao`.
 - Recibos históricos sem `data_pagamento`, ou cujo snapshot diverge do valor persistido, são assinalados pela pré-validação. Não se faz backfill automático porque não há prova de que a data de emissão tenha sido sempre a data efectiva do pagamento.
-- O snapshot passou a conservar também `SourcePayment=P` e os códigos de meios de pagamento SAF-T.
+- O snapshot conserva `SourcePayment=P`, `SourceID` e a configuração histórica dos meios. O serviço central resolve e persiste o código concreto (`NU`, `TB`, `OU` ou `MB`/`CD`/`CC`) no próprio recibo e no snapshot.
 - O mapeamento genérico `multicaixa` continua deliberadamente ausente. Os formulários centrais, Atelier e Estúdio de Música recolhem separadamente referência (`MB`), cartão de débito (`CD`) ou cartão de crédito (`CC`). O contrato `FaturacaoGateway` propaga o detalhe até ao serviço fiscal central, que o persiste no recibo e congela no snapshot. Recibos antigos e integrações que não forneçam esse detalhe continuam sem mecanismo SAF-T e não podem ser inferidos.
-- A pré-validação compara o mecanismo persistido com o snapshot, exige `MB`/`CD`/`CC` para Multicaixa e confirma que os restantes meios têm um código XSD permitido congelado na configuração histórica. Divergências ou ausência do detalhe bloqueiam o período.
+- A pré-validação confirma `SourcePayment=P`, presença de `SourceID`, igualdade entre o mecanismo persistido e o snapshot, e correspondência entre o código persistido e o mapeamento histórico para os meios não Multicaixa. Exige `MB`/`CD`/`CC` para Multicaixa. Divergências ou ausência do detalhe bloqueiam o período.
 - As alocações por linha actualmente são construídas apenas no fluxo RG com AGT activa e têm restrições para várias taxas, rectificativos e abatimentos.
 - O exportador SAF-T ainda bloqueia globalmente a secção Payments. A próxima implementação deve substituir esse bloqueio por validação específica por recibo, alargando a serialização apenas aos casos cuja informação histórica esteja completa e reconciliada.
 
