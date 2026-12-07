@@ -205,90 +205,52 @@ class SafTExportService
         return $cab;
     }
 
-    /** @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados */
-    protected function tabelasMestras(DOMDocument $doc, Empresa $empresa, array $impostosUsados = []): DOMElement
+    /**
+     * @param  array<string, array<string, mixed>>  $clientes
+     * @param  array<string, array<string, mixed>>  $produtos
+     * @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados
+     */
+    protected function tabelasMestras(DOMDocument $doc, array $clientes, array $produtos, array $impostosUsados = []): DOMElement
     {
         $tabelas = $doc->createElement('MasterFiles');
 
-        $clientes = Cliente::withoutGlobalScopes()->where('empresa_id', $empresa->id)->orderBy('id')->lazy(200);
-        foreach ($clientes as $cliente) {
-            $nif = trim((string) $cliente->nif);
-            $conta = trim((string) $cliente->saft_account_id);
-            $detalheMorada = trim((string) $cliente->morada_detalhe);
-            $cidade = trim((string) $cliente->morada_cidade);
-            $pais = strtoupper(trim((string) $cliente->pais));
-            $pais = $pais === 'ANGOLA' ? 'AO' : $pais;
-            $autofaturacao = $cliente->saft_self_billing_indicator;
-
-            $obrigatorios = [
-                'NIF' => $nif,
-                'saft_account_id' => $conta,
-                'morada_detalhe' => $detalheMorada,
-                'morada_cidade' => $cidade,
-            ];
-            foreach ($obrigatorios as $campo => $valor) {
-                if ($valor === '') {
-                    throw new \RuntimeException("Cliente {$cliente->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
-                }
-            }
-
-            if (! preg_match('/^[A-Z]{2}$/', $pais)) {
-                throw new \RuntimeException("Cliente {$cliente->id}: país deve ser um código ISO 3166-1 alfa-2.");
-            }
-
-            if (! in_array($autofaturacao, [0, 1, false, true, '0', '1'], true)) {
-                throw new \RuntimeException("Cliente {$cliente->id}: saft_self_billing_indicator deve ser explicitamente 0 ou 1.");
-            }
-
+        ksort($clientes);
+        foreach ($clientes as $customerId => $cliente) {
             $c = $doc->createElement('Customer');
-            $c->appendChild($this->no($doc, 'CustomerID', $cliente->id));
-            $c->appendChild($this->no($doc, 'AccountID', $conta));
-            $c->appendChild($this->no($doc, 'CustomerTaxID', $nif));
-            $c->appendChild($this->no($doc, 'CompanyName', $cliente->nome));
+            $c->appendChild($this->no($doc, 'CustomerID', $customerId));
+            $c->appendChild($this->no($doc, 'AccountID', $cliente['account_id']));
+            $c->appendChild($this->no($doc, 'CustomerTaxID', $cliente['tax_id']));
+            $c->appendChild($this->no($doc, 'CompanyName', $cliente['nome']));
 
             $morada = $doc->createElement('BillingAddress');
-            $morada->appendChild($this->no($doc, 'AddressDetail', $detalheMorada));
-            $morada->appendChild($this->no($doc, 'City', $cidade));
-            if (trim((string) $cliente->morada_codigo_postal) !== '') {
-                $morada->appendChild($this->no($doc, 'PostalCode', $cliente->morada_codigo_postal));
+            $morada->appendChild($this->no($doc, 'AddressDetail', $cliente['morada_detalhe']));
+            $morada->appendChild($this->no($doc, 'City', $cliente['cidade']));
+            if ($cliente['codigo_postal'] !== '') {
+                $morada->appendChild($this->no($doc, 'PostalCode', $cliente['codigo_postal']));
             }
-            if (trim((string) $cliente->morada_provincia) !== '') {
-                $morada->appendChild($this->no($doc, 'Province', $cliente->morada_provincia));
+            if ($cliente['provincia'] !== '') {
+                $morada->appendChild($this->no($doc, 'Province', $cliente['provincia']));
             }
-            $morada->appendChild($this->no($doc, 'Country', $pais));
+            $morada->appendChild($this->no($doc, 'Country', $cliente['pais']));
             $c->appendChild($morada);
 
-            if (trim((string) $cliente->telefone) !== '') {
-                $c->appendChild($this->no($doc, 'Telephone', $cliente->telefone));
+            if ($cliente['telefone'] !== '') {
+                $c->appendChild($this->no($doc, 'Telephone', $cliente['telefone']));
             }
-            if (trim((string) $cliente->email) !== '') {
-                $c->appendChild($this->no($doc, 'Email', $cliente->email));
+            if ($cliente['email'] !== '') {
+                $c->appendChild($this->no($doc, 'Email', $cliente['email']));
             }
-            $c->appendChild($this->no($doc, 'SelfBillingIndicator', (int) $autofaturacao));
+            $c->appendChild($this->no($doc, 'SelfBillingIndicator', $cliente['autofaturacao']));
             $tabelas->appendChild($c);
         }
 
-        $produtos = Produto::withoutGlobalScopes()->where('empresa_id', $empresa->id)->orderBy('id')->lazy(200);
-        foreach ($produtos as $produto) {
-            $tipoProduto = strtoupper(trim((string) $produto->saft_product_type));
-            $codigo = trim((string) $produto->codigo);
-            $numeroCodigo = trim((string) $produto->saft_product_number_code);
-            $descricao = trim((string) $produto->nome);
-
-            if (! in_array($tipoProduto, ['P', 'S', 'O', 'E', 'I'], true)) {
-                throw new \RuntimeException("Produto {$produto->id}: saft_product_type deve ser P, S, O, E ou I.");
-            }
-            foreach (['codigo' => $codigo, 'nome' => $descricao, 'saft_product_number_code' => $numeroCodigo] as $campo => $valor) {
-                if ($valor === '') {
-                    throw new \RuntimeException("Produto {$produto->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
-                }
-            }
-
+        ksort($produtos);
+        foreach ($produtos as $productCode => $produto) {
             $p = $doc->createElement('Product');
-            $p->appendChild($this->no($doc, 'ProductType', $tipoProduto));
-            $p->appendChild($this->no($doc, 'ProductCode', $codigo));
-            $p->appendChild($this->no($doc, 'ProductDescription', $descricao));
-            $p->appendChild($this->no($doc, 'ProductNumberCode', $numeroCodigo));
+            $p->appendChild($this->no($doc, 'ProductType', $produto['tipo']));
+            $p->appendChild($this->no($doc, 'ProductCode', $productCode));
+            $p->appendChild($this->no($doc, 'ProductDescription', $produto['descricao']));
+            $p->appendChild($this->no($doc, 'ProductNumberCode', $produto['numero_codigo']));
             $tabelas->appendChild($p);
         }
 
