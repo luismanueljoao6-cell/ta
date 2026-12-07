@@ -439,11 +439,12 @@ pagamento parcial, arredondamentos e múltiplas linhas terem sido confirmados
 no ambiente HML da AGT. Só depois dessa confirmação operacional deve ser
 definida como true.
 
-Mesmo com a flag activa, continuam bloqueados os RG com notas de crédito/débito,
-abatimentos ou recibos anteriores sem snapshot completo. A alocação interna de
-base, IVA e bruto por linha já suporta taxas de IVA mistas, mas essa capacidade
-não equivale a homologação AGT. RC continua bloqueado porque exige lines próprias; não é convertido
-implicitamente em RG.
+Mesmo com as flags activas, continuam bloqueados RC/RG com notas de crédito/débito,
+abatimentos ou recibos anteriores sem snapshot completo. A alocação automática por
+linha só aceita facturas com uma classe fiscal uniforme; taxas, isenções ou classes
+mistas continuam bloqueadas até existir repartição fiscal por classe. RC usa
+`paymentReceipt` (não `lines`), exige factura de origem com `iva_caixa=true` no
+snapshot histórico e permanece desligado até homologação HML própria.
 
 Esta flag não representa certificação do software pela AGT.
 
