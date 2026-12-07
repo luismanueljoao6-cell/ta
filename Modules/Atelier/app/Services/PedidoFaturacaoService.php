@@ -133,9 +133,9 @@ class PedidoFaturacaoService
      *
      * @throws PedidoException|Throwable
      */
-    public function registarPagamentoFinal(Pedido $pedido, string $meioPagamento): Recibo
+    public function registarPagamentoFinal(Pedido $pedido, string $meioPagamento, ?string $saftPaymentMechanism = null): Recibo
     {
-        return DB::transaction(function () use ($pedido, $meioPagamento) {
+        return DB::transaction(function () use ($pedido, $meioPagamento, $saftPaymentMechanism) {
             $original = $pedido;
             $pedido = $this->bloquear($pedido);
 
@@ -180,6 +180,7 @@ class PedidoFaturacaoService
                 Dinheiro::formatar($saldo),
                 $meioPagamento,
                 (int) $fatura->id,
+                $saftPaymentMechanism,
             );
 
             $pedido->update(['recibo_saldo_final_id' => $recibo->id]);
