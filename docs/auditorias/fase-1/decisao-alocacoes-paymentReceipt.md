@@ -286,7 +286,7 @@ Isto significa que a conclusão correcta não é que o módulo Faturação não 
 - a sequência interna de movimentos não demonstra, por si só, que os documentos de recebimento usados são os tipos correctos na facturação electrónica;
 - a configuração actual não inclui AR;
 - o serviço de recibos só emite RC/RG, com bloqueios explícitos;
-- o builder ainda não reconstrói `paymentReceipt` a partir de alocações fiscais persistidas por linha;
+- o builder já reconstrói `paymentReceipt` a partir das alocações persistidas por linha, validando base, IVA, bruto e totais assinados; a confirmação HML continua pendente;
 - o ponto H3 da própria matriz de homologação continua aberto: representação de FA/abatimentos na FT, comunicação AGT e SAF-T;
 - o ponto H7 também continua aberto: ensaio integral no ambiente de homologação AGT.
 
