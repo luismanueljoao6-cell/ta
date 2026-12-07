@@ -22,6 +22,7 @@ class RegistarPagamentoFinalRequest extends FormRequest
     {
         return [
             'meio_pagamento' => ['required', 'string', 'in:dinheiro,transferencia,multicaixa,outro'],
+            'saft_payment_mechanism' => ['nullable', 'required_if:meio_pagamento,multicaixa', 'string', 'in:MB,CD,CC'],
         ];
     }
 }
