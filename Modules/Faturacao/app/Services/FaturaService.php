@@ -201,6 +201,7 @@ class FaturaService
                 'operation_type' => strtoupper(trim((string) ($dadosLinha['operation_type'] ?? config('faturacao.agt.operation_type_padrao', 'SG')))),
                 'motivo_isencao' => ValidacaoLinhas::normalizarMotivo($dadosLinha['motivo_isencao'] ?? null),
                 'ordem' => $indice,
+                'tax_point_date' => $dadosLinha['tax_point_date'],
             ]);
 
             $linha->calcularValores()->save();
