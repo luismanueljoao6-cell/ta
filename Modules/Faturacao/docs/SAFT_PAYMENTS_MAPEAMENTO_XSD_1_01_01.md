@@ -70,16 +70,16 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 | Cabeçalho Payments | A secção inteira é interrompida quando existe qualquer recibo no período | A regra de débito/crédito e os totais de controlo ainda não estão implementados |
 | PaymentRefNo | Não é serializado; a exportação está bloqueada | Falta definir composição XSD e provar unicidade global |
 | TransactionDate | Não é serializado; `data_pagamento` passou a ser persistida e congelada no snapshot | Falta definir a semântica exacta de TransactionDate e distingui-la de PaymentDate |
-| PaymentType | Usa `tipoDocumentoFiscal()` | Confirmar enumeração RC/RG/AR e restrição do regime de caixa |
+| PaymentType | Usa `tipoDocumentoFiscal()`; o XSD enumera RC/RG/AR | RC exige IVA de caixa conforme documentação técnica AGT; serialização XML continua bloqueada até fechar os restantes campos |
 | DocumentStatus | Não é serializado; `SourceID` e `SourcePayment=P` são congelados e verificados | Falta o fluxo central de anulação, data/hora de estado e motivo; o contentor XML ainda não existe |
 | PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
 | SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
 | CustomerID | Usa `cliente_id` | Deve referenciar CustomerID SAF-T histórico, não chave interna sem mapeamento |
-| Line | O serviço RC/RG congela base, IVA, total e classificação fiscal (TaxType, TaxCode, código de isenção e percentagem) por linha da factura de origem; reutiliza `SafTExportService::classificarImposto()` | Falta serializar os dados e definir adiantamentos sem documento de origem |
+| Line | O serviço RC/RG congela base, IVA, total e classificação fiscal (TaxType, TaxCode, código de isenção e percentagem) por linha da factura de origem; reutiliza `SafTExportService::classificarImposto()` | Falta serializar os dados e fechar a representação das facturas FA como documento de origem; recibos AGT sem factura de origem são bloqueados |
 | SourceDocumentID | O snapshot de alocação conserva número e data da factura de origem | Falta serializar e validar as referências dentro de cada linha XML |
 | Valores da linha | A alocação congela `valor_sem_iva_centimos`, `valor_iva_centimos`, `valor_total_centimos` e os campos `tax_type`, `tax_code`, `tax_exemption_code`, `tax_percentage`; a pré-validação reconstrói a classificação a partir da factura e detecta divergências | Falta LineNumber XML, sinal, serialização das isenções e reconciliação no XML |
 | DocumentTotals | Não é serializado | TaxPayable, NetTotal e GrossTotal têm de ser calculados a partir das linhas e reconciliados |
-| Snapshot | Guarda data de pagamento, proveniência, mecanismo, documento de origem e alocações com base/IVA/bruto por linha; auditoria compara alocações com o registo | A versão 2 ainda não contém parcelas por meio nem classificação fiscal SAF-T por linha |
+| Snapshot | Guarda data de pagamento, proveniência, mecanismo, documento de origem e alocações com base/IVA/bruto e classificação fiscal por linha; auditoria compara alocações com o registo | A versão 2 ainda não contém parcelas por meio nem os campos finais de PaymentTax específicos do XSD |
 
 ## Dados congelados e limitações do snapshot de recibo v1
 
