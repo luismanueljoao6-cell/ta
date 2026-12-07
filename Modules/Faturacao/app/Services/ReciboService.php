@@ -40,8 +40,9 @@ class ReciboService
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId = null,
+        ?string $saftPaymentMechanism = null,
     ): Recibo {
-        return $this->emitirTipo('RC', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId);
+        return $this->emitirTipo('RC', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
     }
 
     /**
@@ -59,8 +60,9 @@ class ReciboService
         string|int $valor,
         string $meioPagamento,
         int $faturaId,
+        ?string $saftPaymentMechanism = null,
     ): Recibo {
-        return $this->emitirTipo('RG', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId);
+        return $this->emitirTipo('RG', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
     }
 
     /** @throws Throwable */
@@ -71,6 +73,7 @@ class ReciboService
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId,
+        ?string $saftPaymentMechanism,
     ): Recibo {
         $centimos = Dinheiro::centimos($valor);
 
@@ -85,6 +88,11 @@ class ReciboService
         // A regra vive no serviço (não só nos FormRequests): qualquer módulo que emita recibos tem a mesma garantia.
         if (! array_key_exists($meioPagamento, (array) config('faturacao.meios_pagamento', []))) {
             throw new \InvalidArgumentException("Meio de pagamento inválido: '{$meioPagamento}'.");
+        }
+
+        if ($saftPaymentMechanism !== null
+            && ($meioPagamento !== 'multicaixa' || ! in_array($saftPaymentMechanism, ['MB', 'CD', 'CC'], true))) {
+            throw new \\InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
         }
 
         if ($tipo === 'RG' && $faturaId === null) {
@@ -103,7 +111,7 @@ class ReciboService
         }
 
         try {
-            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId) {
+            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $saftPaymentMechanism) {
                 GuardaEmissao::garantir($empresaId);
 
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
@@ -130,6 +138,7 @@ class ReciboService
                     'valor' => Dinheiro::formatar($centimos),
                     'moeda' => 'AOA',
                     'meio_pagamento' => $meioPagamento,
+                    'saft_payment_mechanism' => $saftPaymentMechanism,
                     'alocacoes_fiscais' => $alocacoesFiscais,
                 ]);
 
