@@ -199,7 +199,7 @@ class AgtSubmissaoTest extends TestCase
     {
         $fatura = $this->emitirFatura();
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('IVA de caixa');
 
         app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '500.00', 'dinheiro', $fatura->id);
