@@ -60,6 +60,7 @@ class FaturacaoConcorrenciaTest extends TestCase
             'cliente_id' => $cliente->id,
             'produto_faturacao_id' => $produto->id,
             'servico_concluido_em' => now(),
+            'status' => 'pronto_para_retirada',
             'tipo_servico' => 'confecao_medida',
             'descricao' => 'Vestido',
             'valor_orcamento' => $valor,
