@@ -35,6 +35,7 @@ final class ConfiguracaoFiscalEmpresa
             'saft_autofaturacao' => array_key_exists('saft_autofaturacao', $configuracao) ? (bool) $configuracao['saft_autofaturacao'] : null,
             'saft_iva_caixa' => array_key_exists('saft_iva_caixa', $configuracao) ? (bool) $configuracao['saft_iva_caixa'] : null,
             'saft_faturacao_terceiros' => array_key_exists('saft_faturacao_terceiros', $configuracao) ? (bool) $configuracao['saft_faturacao_terceiros'] : null,
+            'saft_retencao_iva_terceiros' => array_key_exists('saft_retencao_iva_terceiros', $configuracao) ? (bool) $configuracao['saft_retencao_iva_terceiros'] : null,
         ];
     }
 
