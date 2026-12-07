@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\EmissaoNaoPermitidaException;
 use Modules\Faturacao\Models\AgtSubmissao;
@@ -28,19 +29,29 @@ class BloqueioComunicacaoAgtTest extends TestCase
         $this->empresa = Empresa::create(['nome_comercial' => 'Loja Comunicação', 'nif' => '5001636863']);
     }
 
-    protected function submissao(string $estado, int $diasAtras, ?Empresa $empresa = null, int $id = 1): AgtSubmissao
-    {
+    protected function submissao(
+        string $estado,
+        int $diasAtras,
+        ?Empresa $empresa = null,
+        int $id = 1,
+        ?array $erros = null,
+        ?int $diasDesdeUltimaActualizacao = null,
+    ): AgtSubmissao {
         $s = AgtSubmissao::create([
             'empresa_id' => ($empresa ?? $this->empresa)->id,
             'documento_type' => 'fatura',
             'documento_id' => $id,
             'documento_no' => "FT A2026/{$id}",
             'estado' => $estado,
+            'erros' => $erros,
         ]);
 
-        $s->forceFill(['created_at' => now()->subDays($diasAtras)])->saveQuietly();
+        DB::table('agt_submissoes')->where('id', $s->id)->update([
+            'created_at' => now()->subDays($diasAtras),
+            'updated_at' => now()->subDays($diasDesdeUltimaActualizacao ?? $diasAtras),
+        ]);
 
-        return $s;
+        return $s->fresh();
     }
 
     public function test_pendente_ha_mais_de_60_dias_bloqueia_a_emissao(): void
@@ -52,19 +63,40 @@ class BloqueioComunicacaoAgtTest extends TestCase
         GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
     }
 
-    public function test_erro_tecnico_e_aguarda_intervencao_tambem_contam(): void
+    public function test_falha_de_rede_ha_mais_de_60_dias_bloqueia(): void
     {
-        foreach ([AgtSubmissao::ERRO, AgtSubmissao::AGUARDA_INTERVENCAO] as $i => $estado) {
-            AgtSubmissao::query()->delete();
-            $this->submissao($estado, 90, null, $i + 1);
+        $this->submissao(AgtSubmissao::ERRO, 90, null, 1, [
+            ['codigo' => 'REDE', 'descricao' => 'Falha de transporte'],
+        ]);
 
-            try {
-                GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
-                $this->fail("O estado {$estado} devia bloquear.");
-            } catch (EmissaoNaoPermitidaException $e) {
-                $this->assertStringContainsString('60 dias', $e->getMessage());
-            }
-        }
+        $this->expectException(EmissaoNaoPermitidaException::class);
+
+        GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
+    }
+
+    public function test_erro_local_e_payload_divergente_nao_contam_como_falha_de_comunicacao(): void
+    {
+        $this->submissao(AgtSubmissao::ERRO, 90, null, 1, [
+            ['codigo' => 'LOCAL', 'descricao' => 'Erro de construção local'],
+        ]);
+        $this->submissao(AgtSubmissao::AGUARDA_INTERVENCAO, 90, null, 2, [
+            ['codigo' => 'PAYLOAD_DIVERGENTE', 'descricao' => 'Intervenção humana necessária'],
+        ]);
+
+        GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
+
+        $this->assertTrue(true);
+    }
+
+    public function test_falha_de_rede_recente_nao_bloqueia(): void
+    {
+        $this->submissao(AgtSubmissao::ERRO, 90, null, 1, [
+            ['codigo' => 'REDE', 'descricao' => 'Falha de transporte'],
+        ], 59);
+
+        GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
+
+        $this->assertTrue(true);
     }
 
     public function test_pendente_recente_nao_bloqueia(): void
