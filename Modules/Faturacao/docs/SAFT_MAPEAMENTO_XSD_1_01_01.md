@@ -153,3 +153,18 @@ A matriz acima descreve a análise inicial. O estado actual do código foi alter
 - ProductType/ProductNumberCode, morada estruturada, SelfBillingIndicator e TaxPointDate são capturados para novas emissões. Linhas sem produto são bloqueadas.
 - DocumentStatus, SpecialRegimes, SourceID/SourceBilling, referências e totais foram implementados. FA, regimes especiais activos e períodos com recibos permanecem bloqueados.
 - A implementação ainda não foi testada nem validada integralmente pelo XSD nesta etapa. Não declarar conformidade ou homologação antes dessa evidência.
+
+
+## Actualização normativa — factura de adiantamento (FA), 2026-12-07
+
+A leitura directa da enumeração `InvoiceType` no XSD adoptado `SAFTAO1.01_01.xsd` confirma os valores `FT`, `FR`, `VD`, `GF`, `FG`, `AC`, `AR`, `ND`, `NC`, `AF`, `TV` e os tipos específicos do sector segurador (`RP`, `RE`, `CS`, `LD`, `RA`). **O valor `FA` não existe nesta enumeração.**
+
+O Decreto Presidencial n.º 71/25, artigo 4.º, n.º 1, determina a emissão de factura para adiantamentos e pagamentos antecipados; o artigo 8.º, n.º 10, determina que a regularização de facturas de adiantamento seja feita por notas de crédito. Portanto:
+
+- A obrigação legal de documentar o adiantamento não autoriza a inventar um `InvoiceType` SAF-T.
+- Não mapear `FA` automaticamente para `FT`, `FR`, `AR` ou outro tipo sem especificação técnica oficial que demonstre a equivalência.
+- Manter o bloqueio explícito de `FA` no exportador SAF-T enquanto a AGT não publicar/confirmar a representação correspondente.
+- Manter igualmente bloqueados os períodos cuja regularização de FA dependa de abatimentos internos ainda sem representação fiscal homologada.
+- Registar a resposta formal da AGT e o teste HML antes de alterar esta decisão.
+
+Esta decisão é deliberadamente conservadora: preserva a obrigação de emitir o documento fiscal comercial e impede apenas a produção de um SAF-T com um tipo de documento que o XSD não admite. A ausência de `FA` no XSD é uma constatação estrutural; a representação alternativa eventualmente aceite pela AGT continua a exigir confirmação externa.
