@@ -30,7 +30,7 @@ class AgtAssinaturaService
         $detalhe = [
             'productId' => (string) config('faturacao.agt.software.product_id'),
             'productVersion' => (string) config('faturacao.agt.software.product_version'),
-            'softwareValidationNumber' => (string) config('faturacao.saft_numero_certificado'),
+            'softwareValidationNumber' => (string) config('faturacao.saft_software_validation_number'),
         ];
 
         // O serviço registarFactura exige signatureVersion; o serviço de criação
