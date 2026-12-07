@@ -131,6 +131,7 @@ class PedidoController extends Controller
 
         return view('atelier::pedidos.mostrar', [
             'pedido' => $pedido,
+            'podeGerirPedido' => $this->podeGerir(),
             'produtosServico' => Produto::query()->where('empresa_id', $pedido->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'produtosMaterial' => Produto::query()->where('empresa_id', $pedido->empresa_id)->where('ativo', true)->where('saft_product_type', 'P')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'proximosEstados' => $this->statusService->proximosEstadosPossiveis($pedido),
@@ -153,7 +154,7 @@ class PedidoController extends Controller
 
     public function atualizarProdutoMaterial(Request $request, int $pedido, int $material): RedirectResponse
     {
-        abort_unless($this->podeGerir(), 403);
+        abort_unless(Acesso::pode($request->user(), 'atelier.pedidos.financeiro'), 403);
 
         $pedidoModel = Pedido::findOrFail($pedido);
         $dados = $request->validate([
