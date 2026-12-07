@@ -80,7 +80,7 @@ class AuditarSnapshotsFiscais
         }
 
         $problemas = [];
-        $versaoEsperada = $tipo === 'recibo' ? 1 : 3;
+        $versaoEsperada = $tipo === 'recibo' ? 2 : 4;
 
         if (($snapshot['versao'] ?? null) !== $versaoEsperada) {
             $problemas[] = "Versão de snapshot inesperada; esperada {$versaoEsperada}.";
@@ -113,6 +113,30 @@ class AuditarSnapshotsFiscais
         foreach (['nome', 'nif', 'morada'] as $campo) {
             if (! array_key_exists($campo, $adquirente)) {
                 $problemas[] = "O snapshot do adquirente não contém o campo {$campo}.";
+            }
+        }
+
+        foreach (['numero_registo_comercial', 'tax_entity'] as $campo) {
+            if (trim((string) ($emitente[$campo] ?? '')) === '') {
+                $problemas[] = "O snapshot do emitente não contém {$campo}, obrigatório no cabeçalho SAF-T.";
+            }
+        }
+
+        foreach (['morada_detalhe', 'morada_cidade', 'pais', 'saft_self_billing_indicator'] as $campo) {
+            if (! array_key_exists($campo, $adquirente) || $adquirente[$campo] === null || trim((string) $adquirente[$campo]) === '') {
+                $problemas[] = "O snapshot do adquirente não contém {$campo}, obrigatório no MasterFiles.Customer.";
+            }
+        }
+
+        $configuracaoFiscal = is_array($snapshot['configuracao_fiscal'] ?? null) ? $snapshot['configuracao_fiscal'] : [];
+        if (trim((string) ($configuracaoFiscal['source_id'] ?? '')) === ''
+            || ($configuracaoFiscal['source_billing'] ?? null) !== 'P') {
+            $problemas[] = 'O snapshot não contém SourceID/SourceBilling válidos.';
+        }
+        $regimesEspeciais = is_array($configuracaoFiscal['regimes_especiais'] ?? null) ? $configuracaoFiscal['regimes_especiais'] : [];
+        foreach (['autofaturacao', 'iva_caixa', 'faturacao_terceiros', 'retencao_iva_terceiros'] as $indicador) {
+            if (! array_key_exists($indicador, $regimesEspeciais) || ! is_bool($regimesEspeciais[$indicador])) {
+                $problemas[] = "O snapshot não contém declaração explícita do regime especial {$indicador}.";
             }
         }
 
@@ -168,6 +192,19 @@ class AuditarSnapshotsFiscais
                     }
                     if (($linha['produto']['id'] ?? null) === null && $productCode !== null) {
                         $problemas[] = "A linha {$indice} sem produto não pode conter ProductCode.";
+                    }
+
+                    if (($linha['produto']['id'] ?? null) === null) {
+                        $problemas[] = "A linha {$indice} não está associada a um produto do catálogo; ProductCode é obrigatório no SAF-T.";
+                    }
+                    if (! in_array($linha['produto']['saft_product_type'] ?? null, ['P', 'S', 'O', 'E', 'I'], true)) {
+                        $problemas[] = "A linha {$indice} não contém ProductType válido no snapshot.";
+                    }
+                    if (trim((string) ($linha['produto']['saft_product_number_code'] ?? '')) === '') {
+                        $problemas[] = "A linha {$indice} não contém ProductNumberCode no snapshot.";
+                    }
+                    if (! preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', (string) ($linha['tax_point_date'] ?? ''))) {
+                        $problemas[] = "A linha {$indice} não contém TaxPointDate válido no snapshot.";
                     }
 
                     foreach (['id', 'codigo', 'descricao', 'unidade'] as $campo) {
