@@ -93,3 +93,25 @@ Antes de alterar snapshots ou XML, têm de estar aprovadas e testáveis:
 ## Limites
 
 Documento de análise técnica. Não altera o comportamento da aplicação, não valida XML e não declara conformidade SAF-T, homologação ou aceitação AGT.
+
+
+## Actualização de origens e captura — 2026-12-07
+
+A implementação agora dispõe das seguintes origens para novas emissões:
+
+| Campo SAF-T | Origem congelada / configuração | Regra de segurança |
+|---|---|---|
+| Header.CompanyID | `Empresa.numero_registo_comercial` | Obrigatório; não reutilizar NIF |
+| Header.TaxEntity | `Empresa.configuracoes.faturacao.saft_tax_entity` | Obrigatório por empresa; sem valor presumido |
+| Header.ProductCompanyTaxID | `FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID` | NIF do produtor do software; obrigatório |
+| Header.SoftwareValidationNumber | `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER` (fallback legado `FATURACAO_SAFT_NUMERO_CERTIFICADO`) | Fonte única partilhada com a API AGT; `0` bloqueia produção |
+| Header.ProductID | `FATURACAO_SAFT_PRODUCT_ID` | Formato exigido pelo XSD: Nome da aplicação/Nome da empresa produtora |
+| Customer.AccountID | Campo opcional `clientes.saft_account_id` | Se não houver plano de contas, usar o literal XSD `Desconhecido` |
+| Customer.BillingAddress | `morada_detalhe`, `morada_cidade`, código postal, província e país | Capturado na emissão; país em ISO alfa-2 |
+| Customer.SelfBillingIndicator | `clientes.saft_self_billing_indicator` | Capturado explicitamente; autofaturação activa permanece bloqueada |
+| Product.ProductType / ProductNumberCode | `produtos.saft_product_type` e `produtos.saft_product_number_code` | Capturados no snapshot; não inferir de `controla_stock` |
+| Invoice.Line.TaxPointDate | `fatura_linhas.tax_point_date` / `notas_credito_debito_linhas.tax_point_date` | Data exigida na emissão; notas de crédito herdam a data da linha original |
+| Invoice.SourceID / SourceBilling | `FATURACAO_SAFT_SOURCE_ID` e origem `P` | Congelados no snapshot; origem integrada/manual exige mapeamento próprio |
+| Invoice.SpecialRegimes | Configuração fiscal por empresa | Todos os indicadores são declarados; regimes activos sem tratamento fiscal completo bloqueiam exportação |
+
+Facturas/notas usam snapshot v4 e recibos snapshot v2. O auditor integrado na pré-validação bloqueia snapshots antigos/incompletos, sem os completar com dados actuais. O serializador Payments permanece bloqueado para períodos com recibos. A implementação ainda aguarda execução dos testes e validação integral pelo XSD 1.01_01.
