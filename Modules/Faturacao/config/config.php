@@ -242,6 +242,7 @@ return [
         'nd_mencao_nao_sujeicao' => env('FATURACAO_AGT_ND_MENCAO_NS') ?: null,
         // Taxa de IVA (2 casas) => taxCode da AGT (NOR, INT, RED, OUT). Só as listadas são enviadas.
         'codigos_taxa' => ['14.00' => 'NOR'],
+        'descricoes_taxa' => ['NOR' => 'Taxa normal', 'ISE' => 'Isento', 'OUT' => 'Outra taxa', 'NS' => 'Não sujeito'],
         'software' => [
             'product_id' => env('FATURACAO_AGT_PRODUCT_ID', 'Saas1'),
             'product_version' => env('FATURACAO_AGT_PRODUCT_VERSION', '1.0.0'),
