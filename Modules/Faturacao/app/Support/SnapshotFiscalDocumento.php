@@ -269,6 +269,7 @@ final class SnapshotFiscalDocumento
                 'customer_id' => $customerId,
             ],
             'tipo_correcao' => $documento instanceof NotaCreditoDebito ? $documento->tipo_correcao : null,
+            'tipo_documento_fiscal' => $documento->tipoDocumentoFiscal(),
             'capturado_em' => now()->toIso8601String(),
             'emitente' => [
                 'empresa_id' => (int) $empresa->id,
