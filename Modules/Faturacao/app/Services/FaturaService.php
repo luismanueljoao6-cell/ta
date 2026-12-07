@@ -109,7 +109,12 @@ class FaturaService
                     throw new \DomainException('Não é possível emitir uma fatura sem linhas.');
                 }
 
-                // O valor assinado tem de bater exatamente com as linhas.
+                // O valor assinado tem de bater exactamente com as linhas.
+                // TaxPointDate não pode ser inferida da data de emissão.
+                ValidacaoLinhas::validarDatasFactoTributario(
+                    $fatura->linhas()->orderBy('ordem')->get(),
+                    $fatura->tipoDocumentoFiscal(),
+                );
                 $this->recalcularTotais($fatura);
 
                 $resultado = $this->numeracaoService->proximoNumero($fatura->empresa_id, $fatura->tipoDocumentoFiscal());
