@@ -326,6 +326,11 @@ class NotaCreditoDebitoService
                 }
 
                 $this->reconstruirRascunhoCreditoAntesDaEmissao($nota);
+                // NC herda a data original; ND tem de a declarar no próprio rascunho.
+                ValidacaoLinhas::validarDatasFactoTributario(
+                    $nota->linhas()->orderBy('ordem')->get(),
+                    $nota->tipoDocumentoFiscal(),
+                );
                 $this->recalcularTotais($nota);
                 $this->garantirDebitoSemIva($nota);
                 $this->garantirLimiteDeCredito($nota);
