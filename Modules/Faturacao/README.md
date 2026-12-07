@@ -272,8 +272,11 @@ no documento, por isso é igual ao que foi assinado.
 Limitações atuais (os documentos nestes casos ficam em `erro`, sem bloquear os outros):
 isenções enquanto a tabela de motivos não estiver confirmada (ver "Fase 2 da auditoria"),
 documentos em divisa, recibos sem fatura (recusados logo na emissão com a AGT ativa).
-`operationType` é `SG` para todas as linhas e só a taxa de 14% (`NOR`) está mapeada em
-`agt.codigos_taxa`. Um documento `invalido`/`rejeitado` só se corrige com um documento novo
+`operationType` usa `SG` como padrão para linhas sem produto associado; com a AGT activa,
+linhas ligadas a produtos do catálogo exigem classificação explícita (`TB`, `SG`, etc.), porque
+o catálogo ainda não distingue bens de serviços. Só a taxa de 14% (`NOR`) está mapeada em
+`agt.codigos_taxa`; outras taxas continuam bloqueadas até existir mapeamento confirmado.
+Um documento `invalido`/`rejeitado` só se corrige com um documento novo
 (regra E46): `php artisan faturacao:agt-corrigir <id>` (só faturas).
 
 Submissões **sem `requestID`** que ficam paradas — em `erro` técnico ou a aguardar intervenção por
