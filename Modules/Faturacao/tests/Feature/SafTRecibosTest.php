@@ -186,6 +186,14 @@ class SafTRecibosTest extends TestCase
             $recibo->data_emissao->format('Y-m-d'),
             $recibo->snapshot_fiscal['documento']['data_pagamento'] ?? null,
         );
+
+        $configuracao = $recibo->snapshot_fiscal['configuracao_fiscal'] ?? [];
+
+        $this->assertSame('P', $configuracao['source_payment'] ?? null);
+        $this->assertSame('NU', $configuracao['saft_meios_pagamento']['dinheiro'] ?? null);
+        $this->assertSame('TB', $configuracao['saft_meios_pagamento']['transferencia'] ?? null);
+        $this->assertSame('OU', $configuracao['saft_meios_pagamento']['outro'] ?? null);
+        $this->assertArrayNotHasKey('multicaixa', $configuracao['saft_meios_pagamento'] ?? []);
     }
 
 }
