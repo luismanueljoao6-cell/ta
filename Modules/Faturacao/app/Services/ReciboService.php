@@ -47,8 +47,8 @@ class ReciboService
     }
 
     /**
-     * Recibo de regularização (RG): refere SEMPRE a fatura que regulariza e, com a AGT ativa,
-     * segue como `paymentReceipt` (a AGT só aceita paymentReceipt em AR/RG). Usa série própria
+     * Recibo de regularização (RG): refere SEMPRE a factura que regulariza e segue como
+     * `paymentReceipt` na comunicação AGT. Usa série própria
      * do tipo RG (com a AGT ativa, a série RG tem de estar autorizada: AgtSerieService::solicitar).
      *
      * @param  string|int  $valor  em unidades monetárias (ex.: '500.00')
