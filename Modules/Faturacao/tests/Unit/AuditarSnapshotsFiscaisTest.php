@@ -197,6 +197,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $recibo->data_emissao = '2026-12-04';
         $recibo->data_pagamento = '2026-12-03';
         $recibo->saft_payment_mechanism = 'TB';
+        $recibo->alocacoes_fiscais = [];
         $recibo->estado = 'anulado';
         $recibo->valor = '75.00';
         $recibo->moeda = 'AOA';
