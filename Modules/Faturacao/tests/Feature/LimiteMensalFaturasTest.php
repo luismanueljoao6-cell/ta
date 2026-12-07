@@ -56,7 +56,7 @@ class LimiteMensalFaturasTest extends TestCase
     protected function rascunho(Empresa $empresa, Cliente $cliente): Fatura
     {
         return app(FaturaService::class)->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Serviço de exemplo', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14],
+            ['descricao' => 'Serviço de exemplo', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
     }
 
