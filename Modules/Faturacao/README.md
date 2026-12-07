@@ -440,6 +440,10 @@ completo. RC continua bloqueado porque exige lines próprias; não é convertido
 implicitamente em RG.
 
 Esta flag não representa certificação do software pela AGT.
+
+## Adiantamentos e abatimentos FA→FT
+
+O abatimento actual é um movimento de reconciliação interna e não emite, por si só, a nota de crédito necessária à regularização fiscal do adiantamento. Por isso, com a comunicação AGT activa, a operação fica bloqueada por omissão. `FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS` deve permanecer `false` até a representação documental estar definida e confirmada em homologação AGT; não activar apenas para desbloquear o fluxo.
 ## Autorização por empresa
 
 As rotas autenticadas usam o middleware `permission:` depois de `tenant`.
