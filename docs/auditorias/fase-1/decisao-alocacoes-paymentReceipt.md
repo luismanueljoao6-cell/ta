@@ -486,3 +486,18 @@ Fontes reconsultadas:
 A distinção SAF-T mantém-se: o XSD 1.01_01 admite RC em `Payments/PaymentType`, mas a exportação XML de `Payments` permanece bloqueada até o serializador completo estar implementado e validado. A divergência RC descrita acima diz respeito à API JSON, não altera o XSD.
 
 **Estado no código desta branch:** `ReciboService` bloqueia RC com AGT activa e `AgtDocumentoBuilder` não o serializa como `paymentReceipt`. Foi acrescentado teste de regressão para preservar o bloqueio. O teste ainda não foi executado.
+
+
+## 25. Precisão do bloqueio de comunicação de 60 dias — revisão de 2026-12-07
+
+A auditoria do fluxo de submissão distinguiu estados que antes eram agregados indevidamente:
+
+- `PENDENTE`: documento ainda não enviado; continua a contar quando permanece sem actualização por mais de N dias.
+- `ERRO` com `erros[0].codigo = REDE`: falha de transporte após esgotar tentativas; conta a partir de `updated_at`, que representa a última tentativa registada.
+- `ERRO` com `LOCAL`: erro de construção/configuração local, não prova indisponibilidade de comunicação AGT.
+- `AGUARDA_INTERVENCAO` com `PAYLOAD_DIVERGENTE`: paragem de segurança para evitar reutilizar UUID com conteúdo diferente; não prova falha de transporte.
+- `INVALIDO`, `REJEITADO` e outros estados finais: respostas da AGT, pelo que a comunicação ocorreu.
+
+A implementação anterior contava qualquer `ERRO` e qualquer `AGUARDA_INTERVENCAO` com base em `created_at`, podendo bloquear por um erro local antigo ou por uma divergência de payload mesmo quando a comunicação com a AGT tinha ocorrido. O controlo foi ajustado para contar apenas pendências antigas e falhas explicitamente classificadas como `REDE`, usando a última actualização/ tentativa. A regra de 60 dias mantém-se configurável e continua desligável apenas com o valor zero, conforme a configuração existente.
+
+Foram acrescentados testes para falha de rede antiga, falha de rede recente, erro local antigo e divergência de payload antiga. **Os testes ainda não foram executados**; a validação completa fica para a etapa de testes definida no plano do Passo 1.
