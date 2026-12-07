@@ -190,6 +190,7 @@ class GatewayFronteiraTest extends TestCase
             'quantidade' => $quantidade,
             'preco_unitario' => $preco,
             'taxa_iva' => $taxa,
+            'tax_point_date' => now()->toDateString(),
         ]]));
     }
 
