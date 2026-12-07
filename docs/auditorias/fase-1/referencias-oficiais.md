@@ -34,19 +34,21 @@ Estado: **consultadas directamente em 2026-11-23**. As divergências entre o ane
 | Repositório | https://github.com/assoft-portugal/SAF-T-AO (terceiro, **não é da AGT**) |
 | Licença | MIT |
 | Afirmação do README | «XSD Oficial do Governo de Angola para uso no SAF-T AO» |
-| Ficheiro | `XSD/SAFTAO1.01_01.xsd` (125 559 bytes) |
-| Blob SHA (git) | `7ed8c7ef3f013b035e7f1bfdd98359b0a15bb610` |
-| Commit do repositório | `ed86c7d5a5ab21cf5ebb410507a5de04a86663f3` |
+| Ficheiro | `XSD/SAFTAO1.01_01.xsd` |
+| Release de origem | `1.01_01.0.008` |
+| Blob SHA (git) da origem | `c0825ac2872202efdfd65fae097b02416100fac6` |
+| SHA-256 publicado na release | `8b48b5a834ac91ad49e1d0e73fb843ce938db0b26182a3c020813a7b033389e2` |
+| SHA-256 da cópia versionada no SaaS | `c0d3410861cf2256a4088f05f92ba75dc616019af0ed69825c164bc15c7bb952` |
 | targetNamespace | `urn:OECD:StandardAuditFile-Tax:AO_1.01_01` |
 | Versão declarada no XSD | `1.01_01` |
 
-O hash foi **reconfirmado em 2026-11-18** descarregando o ficheiro do commit fixado e comparando com `git hash-object`.
+A cópia do SaaS é fixada pelo seu próprio SHA-256; o validador verifica esse hash local, não presume que o hash publicado da release seja o hash dos bytes versionados após a normalização de codificação/linhas.
 
 Classificação: **nível 5 até ser confrontado com o ficheiro publicado pela AGT.** A origem é uma afirmação do próprio repositório de terceiros. Serve para validação técnica provisória; **não** prova conformidade nem aceitação pela AGT.
 
 ## 4. Estado da validação XSD no SaaS1 (evidência no código)
 
-- A branch `fiscal/01-conformidade-integral` inclui `Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd`, cópia não modificada do ficheiro de referência ASSOFT, e preserva a licença MIT.
+- A branch `fiscal/01-conformidade-integral` inclui `Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd`, cópia versionada da release ASSOFT `1.01_01.0.008`, com licença MIT e SHA-256 local fixado.
 - `config/config.php` usa esse ficheiro por omissão; `FATURACAO_SAFT_XSD_PATH` só permite apontar para uma cópia externa cuja identidade SHA-256 seja a mesma.
 - `SafTValidadorXsdTest` passa a verificar a presença, o namespace e a identidade do XSD incluído. A validação do XML efectivamente gerado continua pendente porque o exportador permanece provisório e não cumpre ainda toda a estrutura/limites do esquema.
 - O job e o controlador mantêm a regra fail-closed: ficheiros sem validação e referência adoptada ficam apenas para diagnóstico.
