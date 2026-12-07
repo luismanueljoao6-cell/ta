@@ -120,6 +120,17 @@ class SafTPreValidacao
         $anterior = [];
         $faturasVerificadas = [];
 
+        $existeReciboNoPeriodo = Recibo::withoutGlobalScopes()
+            ->where('empresa_id', $empresa->id)
+            ->whereIn('estado', ['emitido', 'anulado'])
+            ->where('data_emissao', '>=', $de)
+            ->where('data_emissao', '<', Carbon::parse($ate)->addDay()->toDateString())
+            ->exists();
+
+        if ($existeReciboNoPeriodo) {
+            $erros[] = 'O período contém recibos, mas o serializador SAF-T de Payments está bloqueado até fechar DocumentStatus, métodos, linhas de origem, impostos e totais.';
+        }
+
         $recibos = Recibo::withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
             ->whereIn('estado', ['emitido', 'anulado'])
@@ -321,7 +332,7 @@ class SafTPreValidacao
             if (! is_string($codigo) || trim($codigo) === '') {
                 $erros[] = "A taxa de IVA {$chave}% é aceite na emissão mas não tem código SAF-T (AO) em faturacao.agt.codigos_taxa.";
             }
-            if (! preg_match('/^(?:NOR|ISE|OUT|[0-9.]+|NS|NA)$/', $codigo)) {
+            if (is_string($codigo) && ! preg_match('/^(?:NOR|ISE|OUT|[0-9.]+|NS|NA)$/', $codigo)) {
                 $erros[] = "O código {$codigo} da taxa {$chave}% não é permitido pelo XSD SAF-T AO 1.01_01.";
             }
         }
