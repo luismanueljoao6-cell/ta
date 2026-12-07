@@ -153,6 +153,25 @@ class CadeiaFiscalTest extends TestCase
         $recibo->delete();
     }
 
+    public function test_triggers_da_base_de_dados_protegem_recibos_anulados(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('A inspeção do SQL do trigger é específica de SQLite.');
+        }
+
+        $alteracao = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_alteracao'"
+        );
+        $exclusao = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_exclusao'"
+        );
+
+        $this->assertNotNull($alteracao);
+        $this->assertNotNull($exclusao);
+        $this->assertStringContainsString("'anulado'", $alteracao->sql);
+        $this->assertStringContainsString("'anulado'", $exclusao->sql);
+    }
+
     public function test_rascunho_pode_ser_livremente_alterado_antes_de_emitido(): void
     {
         [$empresa, $cliente] = $this->criarEmpresaComCliente('300000005');
