@@ -92,8 +92,8 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $faturas = app(FaturaService::class);
 
         return $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço A', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '250.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço A', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '250.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ], 'Observação original'));
     }
 
