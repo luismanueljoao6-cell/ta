@@ -12,6 +12,7 @@ use Modules\Faturacao\Models\FaturaLinha;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Support\SafTPaymentMechanism;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Jws;
@@ -192,12 +193,10 @@ class SafTPreValidacao
             $meioPagamento = (string) ($documentoRecibo['meio_pagamento'] ?? '');
             $mecanismoPersistido = $documentoRecibo['saft_payment_mechanism'] ?? null;
             $mecanismoActual = $recibo->saft_payment_mechanism;
-            $mecanismosPermitidos = ['CC', 'CD', 'CH', 'CI', 'CO', 'CS', 'DE', 'MB', 'NU', 'OU', 'PR', 'TB'];
-
             if ($mecanismoPersistido !== $mecanismoActual) {
                 $erros[] = "{$ref}: mecanismo de pagamento SAF-T diverge do snapshot fiscal.";
             } elseif ($meioPagamento === 'multicaixa') {
-                if (! in_array($mecanismoPersistido, ['MB', 'CD', 'CC'], true)) {
+                if (! SafTPaymentMechanism::permitidoParaMulticaixa(is_string($mecanismoPersistido) ? $mecanismoPersistido : null)) {
                     $erros[] = "{$ref}: pagamento Multicaixa sem mecanismo SAF-T específico (MB, CD ou CC); não será inferido.";
                 }
             } else {
@@ -207,7 +206,7 @@ class SafTPreValidacao
                 $mecanismoEsperado = $mapeamentoMeios[$meioPagamento] ?? null;
 
                 if (! is_string($mecanismoEsperado)
-                    || ! in_array($mecanismoEsperado, $mecanismosPermitidos, true)
+                    || ! SafTPaymentMechanism::permitido($mecanismoEsperado)
                     || $mecanismoPersistido !== $mecanismoEsperado) {
                     $erros[] = "{$ref}: meio de pagamento sem mapeamento SAF-T válido e congelado no snapshot.";
                 }
