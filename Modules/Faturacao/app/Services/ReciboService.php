@@ -368,11 +368,6 @@ class ReciboService
                 'tax_percentage' => (string) $linha->taxa_iva,
             ];
             $classificacoesPorLinha[$indice] = $classificacao;
-            $classesFiscais[hash('sha256', json_encode($classificacao, JSON_THROW_ON_ERROR))] = true;
-        }
-
-        if (count($classesFiscais) > 1) {
-            throw new \DomainException('A alocação automática do recibo ainda não suporta facturas com taxas, isenções ou classes fiscais diferentes; emissão bloqueada para evitar repartir IVA entre linhas incorrectas.');
         }
 
         // Recibos anteriores têm de possuir decomposição completa por linha.
