@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
+use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
@@ -122,7 +123,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
     {
         $fa = $this->adiantamentoRecebido();
         $ft = $this->faturaFinal();
-        $gateway = app(\Modules\Faturacao\Contracts\FaturacaoGateway::class);
+        $gateway = app(FaturacaoGateway::class);
 
         $this->assertSame(114000, $gateway->disponivelAdiantamentoCentimos($fa));
 
