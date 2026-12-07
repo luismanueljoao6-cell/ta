@@ -95,11 +95,11 @@ return [
     'saft_numero_certificado' => env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0'),
 
     /*
-    | XSD oficial do SAF-T (AO), usado para validar cada ficheiro gerado. Obtém-no
-    | nas especificações oficiais da AGT e guarda-o neste caminho. Sem ele, em
-    | produção, nenhum SAF-T é marcado como pronto para exportação fiscal.
+    | XSD SAF-T (AO) de referência, versionado no módulo e fixado por SHA-256.
+    | Pode ser substituído por caminho externo apenas com revisão técnica; o
+    | validador continua a exigir a identidade exacta adoptada pelo projecto.
     */
-    'saft_xsd_path' => env('FATURACAO_SAFT_XSD_PATH') ?: storage_path('app/faturacao/saft/SAF-T-AO.xsd'),
+    'saft_xsd_path' => env('FATURACAO_SAFT_XSD_PATH') ?: base_path('Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd'),
 
     /*
     | xmlns do elemento raiz do SAF-T (AO). Vazio por omissão: nesse caso usa-se o targetNamespace do
