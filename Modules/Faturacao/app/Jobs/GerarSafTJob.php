@@ -135,7 +135,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
             'estado' => $estado,
             'sha256' => hash('sha256', $xml),
             'tamanho_bytes' => strlen($xml),
-            'numero_certificado' => (string) config('faturacao.saft_numero_certificado', '0'),
+            'software_validation_number' => (string) config('faturacao.saft_software_validation_number', '0'),
             'xsd' => $validador->disponivel() ? basename($validador->caminhoXsd()) : null,
             'xsd_sha256' => $validador->sha256(),
             'xsd_referencia_1_01_01_verificada' => $validador->referenciaAdotadaVerificada(),
