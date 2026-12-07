@@ -62,8 +62,8 @@ O RG implementado nesta fase só pode ser submetido quando:
 
 A base tributável e o IVA são distribuídos separadamente pelos saldos remanescentes
 de cada linha. Os cêntimos residuais são distribuídos pelo método dos maiores restos,
-com desempate pela ordem fiscal original. O IVA acumulado segue o arredondamento por
-excesso do total pago até ao momento. O snapshot é guardado no próprio recibo antes
+com desempate pela ordem fiscal original. O IVA de cada recibo respeita o arredondamento
+por excesso aplicado ao próprio recibo na assinatura fiscal. O snapshot é guardado no próprio recibo antes
 da emissão e fica protegido pela imutabilidade do documento.
 
 **Limites deliberados:** RC continua bloqueado com AGT activa até serem construídas as
