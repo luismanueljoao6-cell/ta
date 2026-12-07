@@ -221,9 +221,9 @@ class FaturacaoEstudioService
      *
      * @throws InvalidArgumentException|DomainException
      */
-    public function registrarRecibo(ProjetoMusical $projeto, Fatura $fatura, string $meioPagamento, string|int|null $valor = null): Recibo
+    public function registrarRecibo(ProjetoMusical $projeto, Fatura $fatura, string $meioPagamento, string|int|null $valor = null, ?string $saftPaymentMechanism = null): Recibo
     {
-        return DB::transaction(function () use ($projeto, $fatura, $meioPagamento, $valor) {
+        return DB::transaction(function () use ($projeto, $fatura, $meioPagamento, $valor, $saftPaymentMechanism) {
             $pertenceAoProjeto = (int) $fatura->empresa_id === (int) $projeto->empresa_id
                 && $projeto->faturas()->where('faturas.id', $fatura->id)->exists();
 
@@ -249,6 +249,7 @@ class FaturacaoEstudioService
                 $valor,
                 $meioPagamento,
                 (int) $fatura->id,
+                $saftPaymentMechanism,
             );
 
             $projeto->recibos()->attach($recibo->id);
