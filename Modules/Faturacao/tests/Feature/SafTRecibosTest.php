@@ -429,7 +429,7 @@ class SafTRecibosTest extends TestCase
 
     public function test_aloca_base_iva_e_total_por_linha_com_taxas_diferentes_em_recibos_parciais(): void
     {
-        $produto = \\Modules\\Faturacao\\Models\\Produto::create([
+        $produto = \Modules\Faturacao\Models\Produto::create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'SERV-MULTI-'.uniqid(),
             'nome' => 'Serviço com taxa diferente',
