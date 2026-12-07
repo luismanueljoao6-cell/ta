@@ -427,4 +427,61 @@ class SafTRecibosTest extends TestCase
         $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'alocacoes_fiscais')));
     }
 
+    public function test_aloca_base_iva_e_total_por_linha_com_taxas_diferentes_em_recibos_parciais(): void
+    {
+        $produto = \\Modules\\Faturacao\\Models\\Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SERV-MULTI-'.uniqid(),
+            'nome' => 'Serviço com taxa diferente',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-MULTI-'.uniqid(),
+        ]);
+
+        $servico = app(FaturaService::class);
+        $rascunho = $servico->criarRascunho($this->empresa, $this->cliente, [
+            [
+                'produto_id' => $produto->id,
+                'descricao' => 'Serviço tributado',
+                'quantidade' => 1,
+                'preco_unitario' => '1000.00',
+                'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
+            ],
+            [
+                'produto_id' => $produto->id,
+                'descricao' => 'Serviço não sujeito',
+                'quantidade' => 1,
+                'preco_unitario' => '500.00',
+                'taxa_iva' => 0,
+                'tax_point_date' => now()->toDateString(),
+            ],
+        ]);
+        $servico->emitir($rascunho);
+        $fatura = Fatura::withoutGlobalScopes()->findOrFail($rascunho->id);
+
+        $primeiro = $this->recibo($fatura, '820.00');
+        $segundo = $this->recibo($fatura, '820.00');
+
+        $alocacoes = $primeiro->alocacoes_fiscais;
+        $this->assertCount(2, $alocacoes);
+        $this->assertSame(50000, $alocacoes[0]['valor_sem_iva_centimos']);
+        $this->assertSame(7000, $alocacoes[0]['valor_iva_centimos']);
+        $this->assertSame(57000, $alocacoes[0]['valor_total_centimos']);
+        $this->assertSame(25000, $alocacoes[1]['valor_sem_iva_centimos']);
+        $this->assertSame(0, $alocacoes[1]['valor_iva_centimos']);
+        $this->assertSame(25000, $alocacoes[1]['valor_total_centimos']);
+
+        $this->assertSame(75000, array_sum(array_column($alocacoes, 'valor_sem_iva_centimos')));
+        $this->assertSame(7000, array_sum(array_column($alocacoes, 'valor_iva_centimos')));
+        $this->assertSame(82000, array_sum(array_column($alocacoes, 'valor_total_centimos')));
+        $this->assertSame(14000, array_sum(array_column($segundo->alocacoes_fiscais, 'valor_iva_centimos')));
+        $this->assertSame(164000, array_sum(array_column($segundo->alocacoes_fiscais, 'valor_total_centimos'))
+            + array_sum(array_column($primeiro->alocacoes_fiscais, 'valor_total_centimos')));
+    }
+
 }
