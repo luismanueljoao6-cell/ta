@@ -169,6 +169,12 @@ class SafTPreValidacao
                 $erros[] = "{$ref}: recibo sem data/hora de sistema (SystemEntryDate).";
             }
 
+            if ($recibo->data_pagamento === null
+                || ! is_array($recibo->snapshot_fiscal)
+                || ($recibo->snapshot_fiscal['documento']['data_pagamento'] ?? null) !== $recibo->data_pagamento->format('Y-m-d')) {
+                $erros[] = "{$ref}: data efectiva de pagamento ausente ou divergente do snapshot fiscal; PaymentDate não pode ser inferida.";
+            }
+
             try {
                 if (Dinheiro::centimos($recibo->valor) <= 0) {
                     $erros[] = "{$ref}: o valor do recibo tem de ser superior a zero.";
