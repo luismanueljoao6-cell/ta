@@ -149,8 +149,20 @@ class SafTPreValidacao
 
             $ref = $this->referencia($recibo);
 
-            if (trim((string) $recibo->numero_documento) === '') {
-                $erros[] = "{$ref}: recibo sem número de documento.";
+            $paymentRefNo = trim((string) $recibo->numero_documento);
+            $tipoPagamento = $recibo->tipoDocumentoFiscal();
+            $numeroSequencial = (int) $recibo->numero_sequencial;
+
+            if (
+                $paymentRefNo === ''
+                || mb_strlen($paymentRefNo) > 60
+                || ! preg_match('/^([^ ]+) ([^\/\^ ]+)\/([0-9]+)$/', $paymentRefNo, $partesPaymentRef)
+                || ! in_array($tipoPagamento, ['RC', 'RG', 'AR'], true)
+                || ($partesPaymentRef[1] ?? null) !== $tipoPagamento
+                || (int) ($partesPaymentRef[3] ?? 0) !== $numeroSequencial
+                || $numeroSequencial < 1
+            ) {
+                $erros[] = "{$ref}: PaymentRefNo inválido; deve respeitar o tipo, o identificador/série e o número sequencial do XSD SAF-T AO 1.01_01.";
             }
 
             if (trim((string) $recibo->hash) === '') {
