@@ -21,26 +21,43 @@
             </div>
         @endif
 
-        <div class="mt-4" data-faturacao-clientes>
-            <button type="button" data-acao="alternar-formulario-cliente"
-                    aria-controls="formulario-novo-cliente" aria-expanded="false"
-                    class="text-sm font-medium text-indigo-600 hover:text-indigo-500">
-                <span data-rotulo-formulario-cliente>+ Novo cliente</span>
-            </button>
+        <details class="mt-4 group" @if ($errors->any()) open @endif>
+            <summary class="w-fit cursor-pointer list-none text-sm font-medium text-indigo-600 hover:text-indigo-500">
+                <span class="group-open:hidden">+ Novo cliente</span>
+                <span class="hidden group-open:inline">− Fechar</span>
+            </summary>
 
-            <form id="formulario-novo-cliente" hidden method="POST" action="{{ route('faturacao.clientes.store') }}"
+            <form method="POST" action="{{ route('faturacao.clientes.store') }}"
                   class="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:bg-zinc-900 dark:border-zinc-800">
                 @csrf
-                <input name="nome" placeholder="Nome" required class="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2 dark:border-zinc-700">
-                <input name="nif" placeholder="NIF (opcional — consumidor final)" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="telefone" placeholder="Telefone" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="email" type="email" placeholder="E-mail" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <input name="morada" placeholder="Morada" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
-                <button type="submit" class="sm:col-span-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">
+
+                @if ($errors->any())
+                    <div role="alert" class="sm:col-span-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                        <p class="font-semibold">Verifica os dados do cliente:</p>
+                        <ul class="mt-1 list-disc pl-5">
+                            @foreach ($errors->all() as $erro)
+                                <li>{{ $erro }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                <input name="nome" value="{{ old('nome') }}" placeholder="Nome" required maxlength="255"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2 dark:border-zinc-700">
+                <input name="nif" value="{{ old('nif') }}" placeholder="NIF (opcional — consumidor final)" maxlength="20"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="telefone" value="{{ old('telefone') }}" placeholder="Telefone" maxlength="30"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="email" type="email" value="{{ old('email') }}" placeholder="E-mail" maxlength="255"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="morada" value="{{ old('morada') }}" placeholder="Morada" maxlength="255"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <button type="submit"
+                        class="sm:col-span-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">
                     Guardar cliente
                 </button>
             </form>
-        </div>
+        </details>
 
         <div class="mt-6 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:divide-zinc-800">
             @forelse ($clientes as $cliente)
