@@ -13,6 +13,7 @@ use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AgtDocumentoBuilder;
 use Modules\Faturacao\Services\AgtSerieService;
 use Modules\Faturacao\Services\AgtSubmissaoService;
@@ -368,6 +369,39 @@ class AgtSubmissaoTest extends TestCase
         $this->expectExceptionMessage('snapshot imutável de alocação por linha');
 
         app(AgtDocumentoBuilder::class)->construir($recibo);
+    }
+
+    public function test_documento_legado_com_produto_sem_classificacao_agt_fica_bloqueado(): void
+    {
+        config(['faturacao.agt.ativo' => false]);
+
+        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'P-LEGADO',
+            'nome' => 'Produto legado',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => 14,
+            'ativo' => true,
+        ]);
+
+        $servico = app(FaturaService::class);
+        $fatura = $servico->emitir($servico->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Produto legado',
+            'quantidade' => 1,
+            'preco_unitario' => 1000,
+            'taxa_iva' => 14,
+        ]]));
+
+        $fatura->linhas()->update(['operation_type' => null]);
+        config(['faturacao.agt.ativo' => true]);
+
+        $this->expectException(AgtException::class);
+        $this->expectExceptionMessage('sem classificação AGT explícita');
+
+        app(AgtDocumentoBuilder::class)->construir($fatura->fresh('linhas'));
     }
 
     public function test_tipo_de_operacao_da_linha_e_preservado_no_payload_agt(): void
