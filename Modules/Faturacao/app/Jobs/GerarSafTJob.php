@@ -100,7 +100,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
 
         // Um SAF-T sem validação XSD nunca é um artefacto publicável, nem em desenvolvimento.
         // A pasta principal é reservada a ficheiros efectivamente validados pelo esquema adoptado.
-        $publicar = $estado === self::ESTADO_VALIDADO;
+        $publicar = $estado === self::ESTADO_VALIDADO && $validador->referenciaAdotadaVerificada();
 
         $disco = Storage::disk('local');
         $dir = "faturacao/saft/{$this->empresa->id}";
@@ -149,6 +149,12 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
             'estado' => $estado,
             'tamanho_bytes' => strlen($xml),
         ]);
+
+        if ($estado === self::ESTADO_VALIDADO && ! $validador->referenciaAdotadaVerificada()) {
+            throw new \\RuntimeException(
+                'O SAF-T passou no XSD indicado, mas o esquema não corresponde à referência 1.01_01 adoptada; o ficheiro ficou apenas para diagnóstico em '.$caminho.'.'
+            );
+        }
 
         if ($estado === self::ESTADO_REJEITADO) {
             throw new \RuntimeException(
