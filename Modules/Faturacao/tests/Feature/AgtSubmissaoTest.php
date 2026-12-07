@@ -129,7 +129,7 @@ class AgtSubmissaoTest extends TestCase
         }
 
         $servico = app(FaturaService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
 
         return $servico->emitir($servico->criarRascunho($this->empresa, $this->cliente, $linhas));
     }
@@ -234,8 +234,8 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $rascunho = $faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
         $fatura = $faturas->emitir($rascunho);
 
@@ -300,8 +300,8 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $recibos = app(ReciboService::class);
@@ -336,8 +336,8 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço normal', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço reduzido', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 7],
+            ['descricao' => 'Serviço normal', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço reduzido', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 7, 'tax_point_date' => now()->toDateString()],
         ]));
 
         try {
@@ -382,7 +382,7 @@ class AgtSubmissaoTest extends TestCase
             'nome' => 'Produto legado',
             'unidade' => 'UN',
             'preco_unitario' => '1000.00',
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
             'ativo' => true,
         ]);
 
@@ -392,7 +392,7 @@ class AgtSubmissaoTest extends TestCase
             'descricao' => 'Produto legado',
             'quantidade' => 1,
             'preco_unitario' => 1000,
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]]));
 
         $fatura->linhas()->update(['operation_type' => null]);
@@ -413,7 +413,7 @@ class AgtSubmissaoTest extends TestCase
             'descricao' => 'Material de produção',
             'quantidade' => 1,
             'preco_unitario' => 1000,
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
             'operation_type' => 'TB',
         ]]);
         $servico->emitir($fatura);
@@ -435,7 +435,7 @@ class AgtSubmissaoTest extends TestCase
             'quantidade' => 2,
             'preco_unitario_base' => '1000.00',
             'preco_unitario' => '900.00',
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
             'operation_type' => 'SG',
         ]]);
         $servico->emitir($fatura);
@@ -900,7 +900,7 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço de valor reduzido', 'quantidade' => 1, 'preco_unitario' => '1.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço de valor reduzido', 'quantidade' => 1, 'preco_unitario' => '1.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $recibos = app(ReciboService::class);
