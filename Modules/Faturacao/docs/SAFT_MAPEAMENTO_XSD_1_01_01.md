@@ -177,8 +177,14 @@ A enumeração `InvoiceType` do XSD SAF-T 1.01_01 não é a enumeração `docume
 Consequências:
 - A factura de adiantamento FA continua a ser um tipo válido na comunicação JSON à AGT. O bloqueio descrito nesta matriz aplica-se exclusivamente à exportação SAF-T XML.
 - Não transportar o valor `FA` para `InvoiceType` do XML nem convertê-lo automaticamente em `FT` sem confirmação técnica oficial da AGT.
-- Para recibos RC, a API JSON usa `paymentReceipt` e não `lines`; a documentação do Portal do Parceiro restringe RC ao regime de IVA de caixa.
-- A implementação JSON RC exige factura de origem com `regimes_especiais.iva_caixa=true` no snapshot histórico e flag de homologação RC separada. A flag permanece desligada até validação HML.
+- RC é reservado ao regime de IVA de caixa, mas o payload está em divergência: o Anexo I do Decreto 683/25 indica `paymentReceipt`, enquanto o schema vivo 2.0 da AGT indica `lines` para RC. O módulo mantém o envio RC bloqueado até esclarecimento escrito ou homologação reproduzível.
 - A serialização SAF-T de recibos continua bloqueada globalmente até completar `Payments`; o facto de RC existir no enum do XSD não significa que o serializador esteja concluído.
 
 **Fontes normativas/técnicas:** Decreto Executivo n.º 683/25, Anexo I (API de facturação electrónica); XSD SAF-T AO 1.01_01 adoptado no módulo; documentação técnica do Portal do Parceiro da AGT para o uso do tipo RC.
+
+
+## Nota de segurança — divergência operacional do tipo RC
+
+A enumeração do Anexo I do Decreto Executivo n.º 683/25 e a documentação operacional viva da AGT não coincidem no payload do tipo RC. O Anexo I inclui RC na lista de documentos sem `lines` e com `paymentReceipt`; o schema vivo 2.0 enumera RC como tipo, mas só exclui AR/RG de `lines` e só exige `paymentReceipt` para AR/RG. Não assumir qual das duas estruturas será aceite em produção. A emissão/submissão RC mantém-se bloqueada com AGT activa até clarificação oficial ou homologação documentada.
+
+A restrição de RC ao regime de IVA de caixa mantém-se, independentemente da estrutura final do payload. Esta divergência é específica da API JSON e não altera a enumeração RC em `Payments/PaymentType` do XSD SAF-T.
