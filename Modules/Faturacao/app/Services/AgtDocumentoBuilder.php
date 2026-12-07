@@ -84,10 +84,10 @@ class AgtDocumentoBuilder
         ];
 
         if ($documento instanceof Recibo) {
-            // O Anexo I do Decreto Executivo 683/25 prevê paymentReceipt para RC, RG e AR.
-            // Este modelo suporta RC/RG; AR não é produzido pelo serviço central de recibos.
-            if (! in_array($documento->tipoDocumentoFiscal(), ['RC', 'RG'], true)) {
-                throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, sem mapeamento paymentReceipt suportado neste módulo.");
+            // O builder só suporta os tipos de recibo cujo payload está definido neste módulo.
+            // RC permanece bloqueado enquanto a divergência entre o Anexo I e o schema vivo 2.0 não for resolvida.
+            if (! in_array($documento->tipoDocumentoFiscal(), ['AR', 'RG'], true)) {
+                throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, sem mapeamento paymentReceipt confirmado neste módulo.");
             }
 
             $resultado['paymentReceipt'] = $this->recibo($documento, $assinado['documentTotals']);
@@ -185,33 +185,18 @@ class AgtDocumentoBuilder
      */
     protected function recibo(Recibo $documento, array $totais): array
     {
-        $tipo = $documento->tipoDocumentoFiscal();
-        $homologado = match ($tipo) {
-            'RC' => config('faturacao.agt.rc_alocacao_homologada', false),
-            'RG' => config('faturacao.agt.rg_alocacao_homologada', false),
-            default => false,
-        };
-
-        if (! $homologado) {
-            throw AgtException::configuracaoInvalida("a alocação fiscal de recibos {$tipo} ainda não foi homologada em HML; a submissão foi bloqueada.");
+        if (! config('faturacao.agt.rg_alocacao_homologada')) {
+            throw AgtException::configuracaoInvalida('a alocação fiscal de recibos RG ainda não foi homologada em HML; a submissão foi bloqueada.');
         }
 
-        $snapshotRecibo = is_array($documento->snapshot_fiscal) ? $documento->snapshot_fiscal : [];
-        $regimesSnapshot = $snapshotRecibo['configuracao_fiscal']['regimes_especiais'] ?? [];
-        if ($tipo === 'RC' && (! is_array($regimesSnapshot) || ($regimesSnapshot['iva_caixa'] ?? null) !== true)) {
-            throw AgtException::configuracaoInvalida('o tipo RC não tem o regime de IVA de caixa comprovado no snapshot fiscal histórico.');
+        if ($documento->tipoDocumentoFiscal() !== 'RG') {
+            throw AgtException::configuracaoInvalida("o tipo {$documento->tipoDocumentoFiscal()} ainda não tem um mapeamento paymentReceipt implementado neste módulo.");
         }
 
         $fatura = $documento->fatura_id ? $this->fatura($documento->empresa_id, $documento->fatura_id) : null;
 
         if (! $fatura) {
-            throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} não refere uma factura; recibos de adiantamento têm de referenciar a respectiva factura FA.");
-        }
-
-        $snapshotFatura = is_array($fatura->snapshot_fiscal) ? $fatura->snapshot_fiscal : [];
-        $regimesOrigem = $snapshotFatura['configuracao_fiscal']['regimes_especiais'] ?? [];
-        if ($tipo === 'RC' && (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true)) {
-            throw AgtException::configuracaoInvalida('o recibo RC não referencia uma factura emitida no regime de IVA de caixa; a submissão foi bloqueada.');
+            throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} não refere uma factura; recibos de adiantamento ainda não são suportados.");
         }
 
         $alocacoes = $documento->alocacoes_fiscais;
