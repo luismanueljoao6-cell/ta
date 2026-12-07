@@ -366,10 +366,17 @@ class SafTPreValidacao
                 $brutoTotal += $bruto;
             }
 
+            $impostoEsperado = Dinheiro::multiplicarDividirPorExcesso(
+                $brutoTotal,
+                Dinheiro::centimos($fatura->valor_iva),
+                Dinheiro::centimos($fatura->valor_total),
+            );
+
             if (
                 count($vistos) !== $linhas->count()
                 || $brutoTotal !== Dinheiro::centimos($recibo->valor)
                 || $liquidoTotal + $impostoTotal !== $brutoTotal
+                || $impostoTotal !== $impostoEsperado
             ) {
                 $erros[] = "{$referencia}: base, IVA e bruto das alocações do recibo {$recibo->numero_documento} não reconciliam com o valor assinado.";
             }
