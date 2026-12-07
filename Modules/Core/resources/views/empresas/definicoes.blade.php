@@ -109,6 +109,18 @@
                     </div>
                 </div>
                 <fieldset class="mt-4">
+                    <legend class="text-sm font-medium text-slate-700">Regimes especiais SAF-T</legend>
+                    <p class="mb-2 text-xs text-slate-500">Declara explicitamente os indicadores aplicáveis à empresa. Não actives opções sem confirmação do enquadramento.</p>
+                    @foreach (['saft_autofaturacao' => 'Autofaturação', 'saft_iva_caixa' => 'Regime de IVA de caixa', 'saft_faturacao_terceiros' => 'Faturação por terceiros'] as $campo => $rotulo)
+                        <label class="mb-2 flex items-center gap-2 text-sm text-slate-700">
+                            <input type="hidden" name="configuracoes_fiscais[{{ $campo }}]" value="0">
+                            <input type="checkbox" name="configuracoes_fiscais[{{ $campo }}]" value="1"
+                                   @checked(old('configuracoes_fiscais.'.$campo, $fiscalEmpresa[$campo] ?? false))>
+                            {{ $rotulo }}
+                        </label>
+                    @endforeach
+                </fieldset>
+                <fieldset class="mt-4">
                     <legend class="text-sm font-medium text-slate-700">Motivos de isenção/não sujeição disponíveis</legend>
                     <p class="mb-2 text-xs text-slate-500">A seleção apenas controla o que aparece nos formulários desta empresa; não altera a tabela legal central.</p>
                     <div class="grid max-h-64 gap-2 overflow-y-auto sm:grid-cols-2">
