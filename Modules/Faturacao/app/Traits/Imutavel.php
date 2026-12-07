@@ -11,9 +11,9 @@ use Modules\Faturacao\Exceptions\DocumentoImutavelException;
  * Recibo (qualquer model que a use).
  *
  * Verifica sempre o estado ORIGINAL (antes desta operação), nunca o novo:
- * a própria transição rascunho -> emitida tem de ser permitida (é assim
- * que um documento chega a ser emitido); o que fica bloqueado é qualquer
- * alteração DEPOIS de já estar emitida — incluindo por um super admin.
+ * a transição de rascunho para estado final tem de ser permitida; depois de
+ * emitido ou anulado, qualquer alteração ou exclusão fica bloqueada —
+ * incluindo por um super admin.
  *
  * Nota: isto protege ao nível da aplicação. Para uma segunda camada de
  * defesa (ver README), considera também revogar o privilégio UPDATE/DELETE
