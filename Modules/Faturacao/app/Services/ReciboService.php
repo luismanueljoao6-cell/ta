@@ -396,7 +396,7 @@ class ReciboService
         }
 
         if ($valorBrutoCentimos > $totalBruto - $brutoAcumulado) {
-            throw new \\DomainException('O recibo excede o saldo bruto ainda disponível na factura. A alocação foi bloqueada.');
+            throw new \DomainException('O recibo excede o saldo bruto ainda disponível na factura. A alocação foi bloqueada.');
         }
 
         $brutoAcumuladoComNovo = $brutoAcumulado + $valorBrutoCentimos;
