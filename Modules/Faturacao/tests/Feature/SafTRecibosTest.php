@@ -284,4 +284,27 @@ class SafTRecibosTest extends TestCase
         ));
     }
 
+    public function test_pre_validacao_detecta_mecanismo_actual_divergente_do_snapshot(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = app(ReciboService::class)->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '100.00',
+            'multicaixa',
+            $fatura->id,
+            'MB',
+        );
+
+        $this->removerProtecoes();
+        DB::table('recibos')->where('id', $recibo->id)->update(['saft_payment_mechanism' => 'CD']);
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'mecanismo de pagamento SAF-T diverge do snapshot fiscal'),
+        ));
+    }
+
 }
