@@ -61,6 +61,10 @@ class PedidoStatusService
 
             $bloqueado->status = $novoEstado;
 
+            if ($novoEstado === 'pronto_para_retirada' && $bloqueado->servico_concluido_em === null) {
+                $bloqueado->servico_concluido_em = now();
+            }
+
             if ($novoEstado === 'cancelado') {
                 $bloqueado->motivo_cancelamento = $motivoCancelamento;
             }
