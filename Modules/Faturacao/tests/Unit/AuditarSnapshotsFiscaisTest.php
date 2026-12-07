@@ -9,50 +9,115 @@ use Tests\TestCase;
 
 class AuditarSnapshotsFiscaisTest extends TestCase
 {
-    public function test_identifica_snapshot_de_fatura_completo(): void
+    private function snapshotCompleto(int $empresaId = 7, int $clienteId = 11): array
     {
-        $snapshot = [
-            'versao' => 3,
-            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => IdentificadorHistoricoSafT::customerId(7, ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => '500000001', 'pais' => 'AO', 'morada' => 'Luanda'])],
-            'emitente' => ['empresa_id' => 7],
-            'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => '500000001', 'pais' => 'AO', 'morada' => 'Luanda'],
+        $adquirente = [
+            'cliente_id' => $clienteId,
+            'nome' => 'Cliente',
+            'nif' => '500000001',
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'saft_account_id' => null,
+            'morada_detalhe' => 'Rua de Teste, 1',
+            'morada_cidade' => 'Luanda',
+            'morada_codigo_postal' => null,
+            'morada_provincia' => 'Luanda',
+            'telefone' => null,
+            'email' => null,
+            'saft_self_billing_indicator' => false,
+        ];
+
+        $produto = [
+            'id' => 4,
+            'codigo' => 'P-1',
+            'descricao' => 'Serviço',
+            'unidade' => 'UN',
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SVC-1',
+        ];
+        $produto['identificadores_saft'] = [
+            'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
+            'product_code' => IdentificadorHistoricoSafT::productCode($empresaId, $produto),
+        ];
+
+        return [
+            'versao' => 4,
+            'identificadores_saft' => [
+                'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
+                'customer_id' => IdentificadorHistoricoSafT::customerId($empresaId, $adquirente),
+            ],
+            'emitente' => [
+                'empresa_id' => $empresaId,
+                'numero_registo_comercial' => 'RC-'.$empresaId,
+                'tax_entity' => '1',
+            ],
+            'adquirente' => $adquirente,
+            'configuracao_fiscal' => [
+                'source_id' => 'Teste',
+                'source_billing' => 'P',
+                'regimes_especiais' => [
+                    'autofaturacao' => false,
+                    'iva_caixa' => false,
+                    'faturacao_terceiros' => false,
+                    'retencao_iva_terceiros' => false,
+                ],
+            ],
             'linhas' => [[
-                'produto' => ['id' => 4, 'codigo' => 'P-1', 'descricao' => 'Serviço', 'unidade' => 'un', 'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'product_code' => IdentificadorHistoricoSafT::productCode(7, ['id' => 4, 'codigo' => 'P-1', 'descricao' => 'Serviço', 'unidade' => 'un'])]],
-                'descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00',
-                'preco_unitario_base' => '100.00', 'taxa_iva' => '14.00', 'valor_sem_iva' => '100.00',
-                'valor_iva' => '14.00', 'valor_total' => '114.00', 'operation_type' => null, 'motivo_isencao' => null,
+                'produto' => $produto,
+                'descricao' => 'Serviço',
+                'tax_point_date' => '2026-12-03',
+                'quantidade' => '1',
+                'preco_unitario' => '100.00',
+                'preco_unitario_base' => '100.00',
+                'taxa_iva' => '14.00',
+                'valor_sem_iva' => '100.00',
+                'valor_iva' => '14.00',
+                'valor_total' => '114.00',
+                'operation_type' => 'SG',
+                'motivo_isencao' => null,
             ]],
         ];
+    }
+
+    private function snapshotRecibo(int $empresaId = 7, int $clienteId = 11): array
+    {
+        $snapshot = $this->snapshotCompleto($empresaId, $clienteId);
+        $snapshot['versao'] = 2;
+        unset($snapshot['linhas']);
+        $snapshot['documento'] = [
+            'tipo' => 'RC',
+            'numero' => 'RC A2026/1',
+            'data_emissao' => '2026-12-03',
+            'estado' => 'emitido',
+            'valor' => '50.00',
+            'moeda' => 'AOA',
+            'meio_pagamento' => 'transferencia',
+        ];
+
+        return $snapshot;
+    }
+
+    public function test_identifica_snapshot_de_fatura_completo(): void
+    {
+        $snapshot = $this->snapshotCompleto();
 
         $this->assertSame([], app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11));
     }
 
     public function test_detecta_identidade_de_empresa_e_cliente_incoerente(): void
     {
-        $snapshot = [
-            'versao' => 3,
-            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => IdentificadorHistoricoSafT::customerId(8, ['cliente_id' => 12, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null])],
-            'emitente' => ['empresa_id' => 8],
-            'adquirente' => ['cliente_id' => 12, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null],
-            'linhas' => [],
-        ];
+        $snapshot = $this->snapshotCompleto(8, 12);
 
         $erros = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'nota', 7, 11);
 
-        $this->assertCount(2, $erros);
-        $this->assertStringContainsString('empresa', $erros[0]);
-        $this->assertStringContainsString('cliente', $erros[1]);
+        $this->assertContains('O identificador da empresa no snapshot não corresponde ao documento.', $erros);
+        $this->assertContains('O identificador do cliente no snapshot não corresponde ao documento.', $erros);
     }
 
     public function test_detecta_customer_id_valido_em_formato_mas_incorreto_para_a_identidade(): void
     {
-        $snapshot = [
-            'versao' => 3,
-            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => 'C'.str_repeat('a', 29)],
-            'emitente' => ['empresa_id' => 7],
-            'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => '500000001', 'pais' => 'AO', 'morada' => 'Luanda'],
-            'linhas' => [],
-        ];
+        $snapshot = $this->snapshotCompleto();
+        $snapshot['identificadores_saft']['customer_id'] = 'C'.str_repeat('0', 29);
 
         $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
 
@@ -61,16 +126,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
 
     public function test_identifica_snapshot_de_recibo_completo(): void
     {
-        $snapshot = [
-            'versao' => 1,
-            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => IdentificadorHistoricoSafT::customerId(7, ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null])],
-            'emitente' => ['empresa_id' => 7],
-            'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null],
-            'documento' => [
-                'tipo' => 'RC', 'numero' => 'RC 2026/1', 'data_emissao' => '2026-12-03',
-                'estado' => 'emitido', 'valor' => '50.00', 'moeda' => 'AOA', 'meio_pagamento' => 'transferencia',
-            ],
-        ];
+        $snapshot = $this->snapshotRecibo();
 
         $this->assertSame([], app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'recibo', 7, 11));
     }
@@ -79,25 +135,14 @@ class AuditarSnapshotsFiscaisTest extends TestCase
     {
         $recibo = new Recibo;
         $recibo->tipo_documento = 'RC';
-        $recibo->numero_documento = 'RC 2026/2';
+        $recibo->numero_documento = 'RC A2026/2';
         $recibo->data_emissao = '2026-12-04';
         $recibo->estado = 'anulado';
         $recibo->valor = '75.00';
         $recibo->moeda = 'AOA';
-        $recibo->meio_pagamento = 'transferencia';
+        $recibo->meio_pagamento = 'dinheiro';
 
-        $snapshot = [
-            'versao' => 1,
-            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => IdentificadorHistoricoSafT::customerId(7, ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null])],
-            'emitente' => ['empresa_id' => 7],
-            'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null],
-            'documento' => [
-                'tipo' => 'RC', 'numero' => 'RC 2026/1', 'data_emissao' => '2026-12-03',
-                'estado' => 'emitido', 'valor' => '50.00', 'moeda' => 'AOA', 'meio_pagamento' => 'dinheiro',
-            ],
-        ];
-
-        $erros = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'recibo', 7, 11, $recibo);
+        $erros = app(AuditarSnapshotsFiscais::class)->validarSnapshot($this->snapshotRecibo(), 'recibo', 7, 11, $recibo);
 
         $this->assertCount(4, $erros);
         $this->assertStringContainsString('numero', $erros[0]);
@@ -108,22 +153,18 @@ class AuditarSnapshotsFiscaisTest extends TestCase
 
     public function test_detecta_campos_ausentes_na_estrutura_historica_da_linha(): void
     {
-        $snapshot = [
-            'versao' => 3,
-            'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'customer_id' => IdentificadorHistoricoSafT::customerId(7, ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'pais' => 'AO', 'morada' => null])],
-            'emitente' => ['empresa_id' => 7],
-            'adquirente' => ['cliente_id' => 11, 'nome' => 'Cliente', 'nif' => null, 'morada' => null],
-            'linhas' => [[
-                'produto' => ['id' => null, 'codigo' => null, 'identificadores_saft' => ['algoritmo' => IdentificadorHistoricoSafT::VERSAO, 'product_code' => null]],
-                'descricao' => 'Serviço',
-            ]],
-        ];
+        $snapshot = $this->snapshotCompleto();
+        unset($snapshot['linhas'][0]['produto']['descricao']);
+        unset($snapshot['linhas'][0]['quantidade']);
+        unset($snapshot['linhas'][0]['operation_type']);
+        unset($snapshot['linhas'][0]['tax_point_date']);
 
         $erros = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
 
         $this->assertContains('A estrutura de produto da linha 0 não contém descricao.', $erros);
         $this->assertContains('A linha 0 não contém quantidade.', $erros);
         $this->assertContains('A linha 0 não contém operation_type.', $erros);
+        $this->assertContains('A linha 0 não contém TaxPointDate válido no snapshot.', $erros);
     }
 
     public function test_nao_tenta_reconstruir_snapshot_ausente(): void
