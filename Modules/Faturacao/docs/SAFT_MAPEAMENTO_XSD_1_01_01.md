@@ -168,3 +168,17 @@ O Decreto Presidencial n.º 71/25, artigo 4.º, n.º 1, determina a emissão de 
 - Registar a resposta formal da AGT e o teste HML antes de alterar esta decisão.
 
 Esta decisão é deliberadamente conservadora: preserva a obrigação de emitir o documento fiscal comercial e impede apenas a produção de um SAF-T com um tipo de documento que o XSD não admite. A ausência de `FA` no XSD é uma constatação estrutural; a representação alternativa eventualmente aceite pela AGT continua a exigir confirmação externa.
+
+
+## Actualização complementar — canais de comunicação distintos
+
+A enumeração `InvoiceType` do XSD SAF-T 1.01_01 não é a enumeração `documentType` da API JSON de facturação electrónica. O Anexo I do Decreto Executivo n.º 683/25 inclui `FA` e `RC` na API JSON; o XSD SAF-T não inclui `FA` em `InvoiceType`, mas inclui `RC`, `RG` e `AR` em `Payments/PaymentType`.
+
+Consequências:
+- A factura de adiantamento FA continua a ser um tipo válido na comunicação JSON à AGT. O bloqueio descrito nesta matriz aplica-se exclusivamente à exportação SAF-T XML.
+- Não transportar o valor `FA` para `InvoiceType` do XML nem convertê-lo automaticamente em `FT` sem confirmação técnica oficial da AGT.
+- Para recibos RC, a API JSON usa `paymentReceipt` e não `lines`; a documentação do Portal do Parceiro restringe RC ao regime de IVA de caixa.
+- A implementação JSON RC exige factura de origem com `regimes_especiais.iva_caixa=true` no snapshot histórico e flag de homologação RC separada. A flag permanece desligada até validação HML.
+- A serialização SAF-T de recibos continua bloqueada globalmente até completar `Payments`; o facto de RC existir no enum do XSD não significa que o serializador esteja concluído.
+
+**Fontes normativas/técnicas:** Decreto Executivo n.º 683/25, Anexo I (API de facturação electrónica); XSD SAF-T AO 1.01_01 adoptado no módulo; documentação técnica do Portal do Parceiro da AGT para o uso do tipo RC.
