@@ -18,6 +18,8 @@ class Produto extends Model
         'categoria_id',
         'codigo',
         'codigo_barras',
+        'saft_product_type',
+        'saft_product_number_code',
         'nome',
         'unidade',
         'preco_unitario',
