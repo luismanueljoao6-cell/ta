@@ -32,8 +32,9 @@ Artisan::command('planos:preco {slug : Slug do plano} {preco : Novo preço em Kz
     return 0;
 })->purpose('Altera o preço de um plano (só afeta cobranças futuras)');
 
-// Comunicação com a AGT: envia os documentos pendentes e consulta o estado dos enviados.
-// Só faz algo com FATURACAO_AGT_ATIVO=true. Requer o agendador (php artisan schedule:work / cron).
+// Recuperação AGT: o envio normal é despachado após o commit de cada emissão.
+// Este agendamento envia pendentes e consulta estados como fallback operacional.
+// Só faz algo com FATURACAO_AGT_ATIVO=true. Requer o agendador (schedule:work / cron).
 Schedule::command('faturacao:agt-sincronizar')
     ->everyMinute()
     ->withoutOverlapping()
