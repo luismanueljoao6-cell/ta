@@ -74,6 +74,7 @@ class FaturacaoIntegradaTest extends TestCase
             'cliente_id' => $cliente->id,
             'produto_faturacao_id' => $produtoServico->id,
             'servico_concluido_em' => now(),
+            'status' => 'pronto_para_retirada',
             'tipo_servico' => 'confecao_medida',
             'descricao' => 'Vestido de noiva',
             'valor_orcamento' => $valorOrcamento,
