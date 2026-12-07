@@ -230,6 +230,7 @@ class NotaCreditoDebitoService
                     'operation_type' => isset($dadosLinha['operation_type']) ? strtoupper(trim((string) $dadosLinha['operation_type'])) : null,
                     'motivo_isencao' => $debitoSemIva ? null : ValidacaoLinhas::normalizarMotivo($dadosLinha['motivo_isencao'] ?? null),
                     'ordem' => $indice,
+                    'tax_point_date' => $dadosLinha['tax_point_date'] ?? null,
                 ]))->calcularValores()->save();
             }
 
@@ -291,6 +292,7 @@ class NotaCreditoDebitoService
                 'preco_unitario_base' => $tipoAjuste === 'valor' ? $preco : ($original->preco_unitario_base ?? $original->preco_unitario),
                 'taxa_iva' => $original->taxa_iva,
                 'operation_type' => $original->operation_type,
+                'tax_point_date' => $original->tax_point_date?->format('Y-m-d'),
                 'motivo_isencao' => $original->motivo_isencao,
             ];
         }, $linhas));
