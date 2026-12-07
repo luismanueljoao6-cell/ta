@@ -75,11 +75,11 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 | PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
 | SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
 | CustomerID | Usa `cliente_id` | Deve referenciar CustomerID SAF-T histórico, não chave interna sem mapeamento |
-| Line | O serviço RG constrói alocações líquidas por linha da factura de origem | Falta guardar imposto/base/bruto e classificação fiscal por linha; adiantamentos sem documento de origem não têm regra definida |
+| Line | O serviço RG congela base, IVA e total em cêntimos por linha da factura de origem; a base e o IVA são distribuídos separadamente pelos saldos remanescentes | Falta guardar a classificação SAF-T do imposto por linha e serializar os dados; adiantamentos sem documento de origem não têm regra definida |
 | SourceDocumentID | O snapshot de alocação conserva número e data da factura de origem | Falta serializar e validar as referências dentro de cada linha XML |
-| Valores da linha | Alocação actual guarda apenas base líquida em cêntimos | Falta LineNumber XML, sinal, imposto, isenções e reconciliação por linha |
+| Valores da linha | A alocação congela `valor_sem_iva_centimos`, `valor_iva_centimos` e `valor_total_centimos`; valida a soma exacta com o valor de cada recibo | Falta LineNumber XML, sinal, tipo/código de imposto, isenções e reconciliação no XML |
 | DocumentTotals | Não é serializado | TaxPayable, NetTotal e GrossTotal têm de ser calculados a partir das linhas e reconciliados |
-| Snapshot | Guarda data de pagamento, proveniência, mecanismo, documento de origem e alocações; auditoria compara data, mecanismo e alocações com o registo | A versão 2 ainda não contém parcelas por meio nem decomposição fiscal completa por linha |
+| Snapshot | Guarda data de pagamento, proveniência, mecanismo, documento de origem e alocações com base/IVA/bruto por linha; auditoria compara alocações com o registo | A versão 2 ainda não contém parcelas por meio nem classificação fiscal SAF-T por linha |
 
 ## Dados congelados e limitações do snapshot de recibo v1
 
@@ -130,4 +130,4 @@ A implementação futura deve introduzir uma nova versão de snapshot sem reinte
 
 ## Limites e critério de saída
 
-A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; a auditoria de snapshots compara também data, mecanismo e alocações fiscais com os campos persistidos, e a pré-validação verifica proveniência e mecanismos. O exportador continua a bloquear toda a secção Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
+A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; o serviço RG passou a distribuir e congelar base, IVA e bruto por linha, incluindo facturas com taxas diferentes e recibos parciais. A auditoria de snapshots compara as alocações com os dados persistidos. A classificação fiscal por linha e a serialização XML continuam pendentes; o exportador mantém o bloqueio global de Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
