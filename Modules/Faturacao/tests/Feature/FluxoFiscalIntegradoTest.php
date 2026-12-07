@@ -81,7 +81,7 @@ class FluxoFiscalIntegradoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($empresa, $cliente, [
-            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         app(ReciboService::class)->emitir($empresa->id, $cliente->id, '1140.00', 'dinheiro', $fa->id);
@@ -98,7 +98,7 @@ class FluxoFiscalIntegradoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $ft = $faturas->emitir($faturas->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
@@ -153,7 +153,7 @@ class FluxoFiscalIntegradoTest extends TestCase
             $this->cliente->id,
             'credito',
             'Ajuste',
-            [['fatura_linha_id' => $fa->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '100.00', 'descricao' => 'Correção', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14]],
+            [['fatura_linha_id' => $fa->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '100.00', 'descricao' => 'Correção', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
             $fa->id,
         ));
         $this->assertSame('emitida', $nota->estado);
