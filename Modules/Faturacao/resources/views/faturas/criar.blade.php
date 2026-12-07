@@ -92,6 +92,11 @@
                              data-fatura-linha data-indice="{{ $indice }}">
                             <input type="text" name="linhas[{{ $indice }}][descricao]" value="{{ $linha['descricao'] ?? '' }}" placeholder="Descrição" required
                                    class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-4">
+                            <label class="col-span-12 text-xs text-slate-600 sm:col-span-4">
+                                Data do facto tributário
+                                <input type="date" name="linhas[{{ $indice }}][tax_point_date]" value="{{ $linha['tax_point_date'] ?? '' }}" required
+                                       class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                            </label>
                             <input type="number" name="linhas[{{ $indice }}][quantidade]" value="{{ $linha['quantidade'] ?? 1 }}" step="0.001" min="0.001" placeholder="Qtd" required
                                    class="col-span-4 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-1">
                             <input type="number" name="linhas[{{ $indice }}][preco_unitario_base]" value="{{ $precoBase }}" step="0.01" min="0" placeholder="Preço base (opcional)"
@@ -132,6 +137,11 @@
                      data-fatura-linha data-indice="__INDICE__">
                     <input type="text" name="linhas[__INDICE__][descricao]" placeholder="Descrição" required
                            class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-4">
+                    <label class="col-span-12 text-xs text-slate-600 sm:col-span-4">
+                        Data do facto tributário
+                        <input type="date" name="linhas[__INDICE__][tax_point_date]" required
+                               class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                    </label>
                     <input type="number" name="linhas[__INDICE__][quantidade]" value="1" step="0.001" min="0.001" placeholder="Qtd" required
                            class="col-span-4 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-1">
                     <input type="number" name="linhas[__INDICE__][preco_unitario_base]" step="0.01" min="0" placeholder="Preço base (opcional)"
