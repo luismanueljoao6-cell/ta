@@ -147,13 +147,37 @@ class SafTExportService
         ];
 
         if (! preg_match('~^[^/]+/[^/]+$~', trim((string) config('faturacao.saft_product_id', '')))) {
-            throw new \\RuntimeException('Cabeçalho SAF-T: ProductID deve seguir o formato Nome da aplicação/Nome da empresa produtora.');
+            throw new \RuntimeException('Cabeçalho SAF-T: ProductID deve seguir o formato Nome da aplicação/Nome da empresa produtora.');
         }
 
         foreach ($identificadores as $campo => $valor) {
             if ($valor === '') {
                 throw new \RuntimeException("Cabeçalho SAF-T: falta preencher {$campo}; exportação interrompida.");
             }
+        }
+
+        $limites = [
+            'CompanyID' => [50, $registoComercial],
+            'TaxRegistrationNumber' => [20, $nif],
+            'CompanyName' => [200, $nome],
+            'AddressDetail' => [200, $morada],
+            'City' => [50, $municipio],
+            'Province' => [50, (string) ($emitente['provincia'] ?? '')],
+            'TaxEntity' => [20, trim((string) config('faturacao.saft_tax_entity'))],
+            'ProductCompanyTaxID' => [20, trim((string) config('faturacao.saft_product_company_tax_id'))],
+            'ProductID' => [255, trim((string) config('faturacao.saft_product_id', ''))],
+            'ProductVersion' => [30, (string) config('faturacao.agt.software.product_version', '1.0.0')],
+        ];
+        foreach ($limites as $campo => [$limite, $valor]) {
+            if (mb_strlen($valor) > $limite) {
+                throw new \RuntimeException("Cabeçalho SAF-T: {$campo} excede o limite de {$limite} caracteres do XSD.");
+            }
+        }
+        if (! preg_match('/^[0-9]{10,15}$/', $nif)) {
+            throw new \RuntimeException('Cabeçalho SAF-T: TaxRegistrationNumber tem de ser NIF angolano sem espaços, com 10 a 15 algarismos.');
+        }
+        if (! preg_match('~^(?:[0-9]+/AGT/[0-9]{4}|0)$~', trim((string) config('faturacao.saft_software_validation_number')))) {
+            throw new \RuntimeException('Cabeçalho SAF-T: SoftwareValidationNumber não respeita o padrão NNN/AGT/AAAA ou 0 do XSD.');
         }
 
         $cab = $doc->createElement('Header');
