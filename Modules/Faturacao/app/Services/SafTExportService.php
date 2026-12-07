@@ -565,6 +565,9 @@ class SafTExportService
                 || $productDescription === '' || $unit === '' || $taxPointDate === '' || $descricao === '') {
                 throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": ProductCode, descrição/unidade ou TaxPointDate histórica em falta.");
             }
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $taxPointDate)) {
+                throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": TaxPointDate não é uma data ISO válida.");
+            }
 
             $motivoSnapshot = $linhaSnapshot['motivo_isencao']['codigo'] ?? null;
             $linhaFiscal = (object) [
@@ -609,8 +612,8 @@ class SafTExportService
 
             if ($motivo !== null) {
                 $mencao = trim((string) ($linhaSnapshot['motivo_isencao']['mencao'] ?? ''));
-                if ($mencao === '') {
-                    throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": motivo de isenção sem menção fiscal congelada.");
+                if (mb_strlen($mencao) < 6 || mb_strlen($mencao) > 60 || ! preg_match('/^(M[0-9]{2})+$/', $motivo)) {
+                    throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": TaxExemptionReason/TaxExemptionCode não respeitam os limites e padrões XSD.");
                 }
                 $l->appendChild($this->no($doc, 'TaxExemptionReason', $mencao));
                 $l->appendChild($this->no($doc, 'TaxExemptionCode', $motivo));
