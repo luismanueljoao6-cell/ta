@@ -151,7 +151,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
         ]);
 
         if ($estado === self::ESTADO_VALIDADO && ! $validador->referenciaAdotadaVerificada()) {
-            throw new \\RuntimeException(
+            throw new \RuntimeException(
                 'O SAF-T passou no XSD indicado, mas o esquema não corresponde à referência 1.01_01 adoptada; o ficheiro ficou apenas para diagnóstico em '.$caminho.'.'
             );
         }
@@ -163,7 +163,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
         }
 
         if (! $publicar) {
-            throw new \\RuntimeException(
+            throw new \RuntimeException(
                 "O SAF-T não foi publicado porque não foi validado pelo XSD oficial adoptado. Diagnóstico guardado em {$caminho}."
             );
         }
