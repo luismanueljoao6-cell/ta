@@ -512,7 +512,7 @@ class SafTExportService
         if ($sourceId === '' || strlen($sourceId) > 30 || ! in_array($sourceBilling, ['P', 'I', 'M'], true)) {
             throw new \RuntimeException("Documento {$m->numero_documento}: SourceID/SourceBilling sem origem válida congelada.");
         }
-        foreach (['autofaturacao', 'iva_caixa', 'faturacao_terceiros'] as $indicador) {
+        foreach (['autofaturacao', 'iva_caixa', 'faturacao_terceiros', 'retencao_iva_terceiros'] as $indicador) {
             if (! array_key_exists($indicador, $regimes) || ! in_array($regimes[$indicador], [0, 1, false, true, '0', '1'], true)) {
                 throw new \RuntimeException("Documento {$m->numero_documento}: regime especial {$indicador} não foi declarado explicitamente.");
             }
@@ -539,7 +539,8 @@ class SafTExportService
         $regimesEspeciais = $doc->createElement('SpecialRegimes');
         $regimesEspeciais->appendChild($this->no($doc, 'SelfBillingIndicator', (int) $regimes['autofaturacao']));
         $regimesEspeciais->appendChild($this->no($doc, 'CashVATSchemeIndicator', (int) $regimes['iva_caixa']));
-        $regimesEspeciais->appendChild($this->no($doc, 'ThirdPartiesBillingIndicator', (int) $regimes['faturacao_terceiros']));
+        $indicadorTerceiros = ((int) $regimes['faturacao_terceiros']) + (2 * (int) $regimes['retencao_iva_terceiros']);
+        $regimesEspeciais->appendChild($this->no($doc, 'ThirdPartiesBillingIndicator', $indicadorTerceiros));
         $no->appendChild($regimesEspeciais);
 
         $no->appendChild($this->no($doc, 'SourceID', $sourceId));
