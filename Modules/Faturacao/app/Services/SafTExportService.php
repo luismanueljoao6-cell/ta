@@ -585,7 +585,7 @@ class SafTExportService
             [$tipoImposto, $codigoImposto, $motivo] = $this->classificarImposto($m, $linhaFiscal, $configuracao);
             $taxa = number_format((float) $linhaSnapshot['taxa_iva'], 2, '.', '');
             $descricoesImposto = (array) ($configuracao['descricoes_taxa'] ?? []);
-            $descricaoImposto = trim((string) ($descricoesImposto[$codigoImposto] ?? $codigoImposto));
+            $descricaoImposto = trim((string) ($descricoesImposto[$codigoImposto] ?? ''));
             if ($descricaoImposto === '') {
                 throw new \RuntimeException("Documento {$m->numero_documento}: descrição da taxa {$codigoImposto} ausente no snapshot.");
             }
