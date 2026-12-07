@@ -10,6 +10,7 @@ use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Tests\TestCase;
 
@@ -42,9 +43,23 @@ class FaturacaoConcorrenciaTest extends TestCase
         $empresa = Empresa::create(['nome_comercial' => 'Atelier '.$nif, 'nif' => $nif]);
         app(TenantManager::class)->set($empresa->id);
         $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente '.$nif]);
+        $produto = Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => 'AT-SRV-'.uniqid(),
+            'nome' => 'Serviço de atelier',
+            'unidade' => 'UN',
+            'preco_unitario' => (string) $valor,
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'AT-SRV-'.uniqid(),
+        ]);
 
         return Pedido::create([
             'cliente_id' => $cliente->id,
+            'produto_faturacao_id' => $produto->id,
+            'servico_concluido_em' => now(),
             'tipo_servico' => 'confecao_medida',
             'descricao' => 'Vestido',
             'valor_orcamento' => $valor,
