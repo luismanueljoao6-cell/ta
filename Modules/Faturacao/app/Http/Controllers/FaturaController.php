@@ -103,6 +103,7 @@ class FaturaController extends Controller
                 'taxa_iva' => $linha['taxa_iva'] ?? ConfiguracaoFiscalEmpresa::taxaPadrao((int) auth()->user()->empresa_id),
                 'operation_type' => $linha['operation_type'] ?? config('faturacao.agt.operation_type_padrao', 'SG'),
                 'motivo_isencao' => $linha['motivo_isencao'] ?? '',
+                'tax_point_date' => $linha['tax_point_date'] ?? '',
             ])->values()->all(),
         ]);
     }
@@ -213,6 +214,7 @@ class FaturaController extends Controller
                 'taxa_iva' => (float) $linha->taxa_iva,
                 'motivo_isencao' => $linha->motivo_isencao ?? '',
                 'operation_type' => $linha->operation_type ?: config('faturacao.agt.operation_type_padrao', 'SG'),
+                'tax_point_date' => $linha->tax_point_date?->format('Y-m-d') ?? '',
             ])->values()->all(),
         ]);
     }
