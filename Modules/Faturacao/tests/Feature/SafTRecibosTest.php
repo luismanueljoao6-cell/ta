@@ -183,9 +183,10 @@ class SafTRecibosTest extends TestCase
         $recibo = $this->recibo($fatura, '100.00');
 
         $this->assertSame(
-            $recibo->data_emissao->format('Y-m-d'),
+            $recibo->data_pagamento->format('Y-m-d'),
             $recibo->snapshot_fiscal['documento']['data_pagamento'] ?? null,
         );
+        $this->assertSame($recibo->data_emissao->format('Y-m-d'), $recibo->data_pagamento->format('Y-m-d'));
 
         $configuracao = $recibo->snapshot_fiscal['configuracao_fiscal'] ?? [];
 
