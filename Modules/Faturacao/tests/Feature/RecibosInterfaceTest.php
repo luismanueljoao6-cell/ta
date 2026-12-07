@@ -113,6 +113,9 @@ class RecibosInterfaceTest extends TestCase
             ->assertSee($fatura->numero_documento)
             ->assertSee('value="1140.00"', false) // input number: ponto decimal, sem separador de milhares
             ->assertSee('data-confirmacao="Emitir este recibo?', false)
+            ->assertSee('Referência Multicaixa')
+            ->assertSee('Cartão de débito')
+            ->assertSee('Cartão de crédito')
             ->assertDontSee('onsubmit=');
     }
 
@@ -405,4 +408,32 @@ class RecibosInterfaceTest extends TestCase
             ->get(route('faturacao.clientes.conta-corrente', $clienteAlheio->id))
             ->assertNotFound();
     }
+    public function test_multicaixa_exige_mecanismo_especifico_no_formulario(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $volta = route('faturacao.recibos.criar', ['fatura' => $fatura->id]);
+
+        $this->actingAs($this->admin)->from($volta)
+            ->post(route('faturacao.recibos.guardar'), $this->pedido($fatura, '100.00', 'multicaixa'))
+            ->assertRedirect($volta)
+            ->assertSessionHasErrors(['saft_payment_mechanism']);
+
+        $this->assertSame(0, Recibo::withoutGlobalScopes()->count());
+    }
+
+    public function test_multicaixa_com_mecanismo_especifico_emite_e_congela_o_codigo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $dados = $this->pedido($fatura, '100.00', 'multicaixa');
+        $dados['saft_payment_mechanism'] = 'MB';
+
+        $this->actingAs($this->admin)->post(route('faturacao.recibos.guardar'), $dados)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $recibo = Recibo::withoutGlobalScopes()->firstOrFail();
+        $this->assertSame('MB', $recibo->saft_payment_mechanism);
+        $this->assertSame('MB', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
+    }
+
 }
