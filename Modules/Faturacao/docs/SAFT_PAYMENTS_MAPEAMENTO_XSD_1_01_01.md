@@ -2,7 +2,7 @@
 
 ## Objectivo
 
-Analisar a estrutura `SourceDocuments/Payments` do XSD SAF-T AO 1.01_01 e confrontá-la com o exportador e o snapshot fiscal de recibos actualmente existentes. Esta fase é documental: não altera XML, emissão, snapshots, modelos ou regras contabilísticas.
+Analisar a estrutura `SourceDocuments/Payments` do XSD SAF-T AO 1.01_01 e confrontá-la com o exportador e o snapshot fiscal de recibos actualmente existentes. A análise começou por ser documental, mas a implementação já alterou o serviço central de recibos, os snapshots, a persistência da data de pagamento e dos mecanismos SAF-T e a pré-validação. A serialização XML continua bloqueada.
 
 A referência técnica adoptada pelo projecto é `XSD/SAFTAO1.01_01.xsd`, publicação identificada como `1.01_01.0.008`. A identidade do esquema deve continuar a ser verificada pelo SHA-256 fixado em `SAFT_VALIDACAO.md`.
 
@@ -67,25 +67,25 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 
 | Área | Implementação observada | Lacuna face ao XSD |
 |---|---|---|
-| Cabeçalho Payments | Emite contagem, TotalDebit e TotalCredit | Totais são calculados apenas com recibos não anulados no crédito; sem regra contabilística documentada para débito/crédito e anulamentos |
-| PaymentRefNo | Emite `numero_documento` | Não demonstra padrão XSD, inclusão do tipo/código/série, nem unicidade global |
-| TransactionDate | Usa `data_emissao` | Confirmar se é a data efectiva da transacção/pagamento e não apenas a data de emissão |
+| Cabeçalho Payments | A secção inteira é interrompida quando existe qualquer recibo no período | A regra de débito/crédito e os totais de controlo ainda não estão implementados |
+| PaymentRefNo | Não é serializado; a exportação está bloqueada | Falta definir composição XSD e provar unicidade global |
+| TransactionDate | Não é serializado; `data_pagamento` passou a ser persistida e congelada no snapshot | Falta definir a semântica exacta de TransactionDate e distingui-la de PaymentDate |
 | PaymentType | Usa `tipoDocumentoFiscal()` | Confirmar enumeração RC/RG/AR e restrição do regime de caixa |
-| DocumentStatus | Emite `PaymentStatus` directamente no Payment | Falta o contentor `DocumentStatus`, `PaymentStatusDate`, `SourceID` e `SourcePayment` na posição exigida |
-| PaymentMethod | Emite mecanismo interno e montante | Falta `PaymentDate`; não há suporte demonstrado para múltiplos meios/parcelas e mapeamento de enumeração |
+| DocumentStatus | Não é serializado; `SourceID` e `SourcePayment=P` são congelados e verificados | Falta o fluxo central de anulação, data/hora de estado e motivo; o contentor XML ainda não existe |
+| PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
 | SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
 | CustomerID | Usa `cliente_id` | Deve referenciar CustomerID SAF-T histórico, não chave interna sem mapeamento |
-| Line | Só cria linha quando existe `fatura_id` | O XSD exige pelo menos uma linha e pelo menos um SourceDocumentID; adiantamentos sem factura não têm regra definida |
-| SourceDocumentID | Emite apenas OriginatingON | Falta InvoiceDate e a referência tem de ser validada por documento de origem |
-| Valores da linha | Emite CreditAmount com valor integral | Falta LineNumber; não decide débito/crédito, SettlementAmount, imposto e isenções |
-| DocumentTotals | Emite apenas GrossTotal | Faltam TaxPayable e NetTotal; Settlement/Currency precisam de regra quando aplicáveis |
-| Snapshot | Consulta campos correntes do recibo e da factura | O método não consome integralmente `snapshot_fiscal` do recibo; reconstrução histórica pode divergir do estado original |
+| Line | O serviço RG constrói alocações líquidas por linha da factura de origem | Falta guardar imposto/base/bruto e classificação fiscal por linha; adiantamentos sem documento de origem não têm regra definida |
+| SourceDocumentID | O snapshot de alocação conserva número e data da factura de origem | Falta serializar e validar as referências dentro de cada linha XML |
+| Valores da linha | Alocação actual guarda apenas base líquida em cêntimos | Falta LineNumber XML, sinal, imposto, isenções e reconciliação por linha |
+| DocumentTotals | Não é serializado | TaxPayable, NetTotal e GrossTotal têm de ser calculados a partir das linhas e reconciliados |
+| Snapshot | Guarda data de pagamento, proveniência, mecanismo, documento de origem e alocações; auditoria compara data, mecanismo e alocações com o registo | A versão 2 ainda não contém parcelas por meio nem decomposição fiscal completa por linha |
 
 ## Dados congelados e limitações do snapshot de recibo v1
 
 O snapshot próprio do recibo foi introduzido em FATURAÇÃO-07 e contém dados do emitente, adquirente, documento, valor, moeda, meio de pagamento e factura de origem quando aplicável.
 
-A versão actual do snapshot conserva proveniência, identificadores e os dados abaixo, mas ainda não demonstra a captura completa de:
+A versão 2 do snapshot conserva proveniência, identificadores e os dados abaixo, mas ainda não demonstra a captura completa de:
 - PaymentRefNo SAF-T final e versão da regra de composição;
 - data/hora e motivo da alteração de estado;
 - SourceID e SourcePayment (`P` para recibos produzidos pelo motor central);
@@ -93,7 +93,7 @@ A versão actual do snapshot conserva proveniência, identificadores e os dados 
 - lista de parcelas por meio, com montante e data individual;
 - CustomerID histórico SAF-T;
 - número e data de cada documento de origem por linha;
-- valores de linha separados em base tributável, imposto e total;
+- valores de linha separados em base tributável, imposto e total (a alocação actual guarda apenas a base líquida);
 - decomposição por taxa/imposto e isenções;
 - retenções, descontos/Settlement e moeda com câmbio, quando aplicáveis.
 
@@ -103,7 +103,7 @@ A implementação futura deve introduzir uma nova versão de snapshot sem reinte
 
 1. Definir os tipos de recibo e a correspondência legal para RC, RG e AR, incluindo a restrição de regime de caixa.
 2. Definir composição e unicidade de PaymentRefNo, incluindo código interno do tipo, série e sequência.
-3. Definir a fonte de PaymentStatusDate e Reason para recibos anulados e históricos.
+3. Implementar a operação central de anulação, persistir data/hora e motivo, e definir a fonte de PaymentStatusDate para recibos históricos.
 4. Definir SourceID e SourcePayment com base no processo real de criação/importação/recuperação.
 5. Definir o mapeamento de cada meio interno para PaymentMechanism e preservar pagamentos repartidos.
 6. Definir a data efectiva de cada parcela de pagamento.
@@ -130,4 +130,4 @@ A implementação futura deve introduzir uma nova versão de snapshot sem reinte
 
 ## Limites e critério de saída
 
-A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; a pré-validação verifica os mecanismos e o exportador continua a bloquear toda a secção Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
+A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; a auditoria de snapshots compara também data, mecanismo e alocações fiscais com os campos persistidos, e a pré-validação verifica proveniência e mecanismos. O exportador continua a bloquear toda a secção Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
