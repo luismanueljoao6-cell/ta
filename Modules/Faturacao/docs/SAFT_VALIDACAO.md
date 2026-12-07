@@ -154,6 +154,7 @@ A implementação foi avançada na branch de trabalho, sem execução de testes/
 - Configuração: AccountID e NIF de consumidor final usam os valores expressamente documentados no XSD; classificação de produto, moradas, indicadores e origem são capturados no momento da emissão.
 - Bloqueios: FA, regimes especiais activos, linhas sem produto, snapshots incompletos e períodos com recibos não geram ficheiros publicáveis.
 - A emissão de FT/FA/NC/ND agora valida que cada linha tem `TaxPointDate` persistida e tipada; não usa a data de emissão como substituto. Em NC, a data é reconstruída da linha original.
+- A correcção automática de documentos rejeitados pela AGT preserva `TaxPointDate`, tipo de operação, preço base e produto fiscal. Se o produto original foi removido, perdeu a classificação SAF-T ou a linha não tem produto/data históricos, a correcção automática é bloqueada em vez de criar um novo documento incompleto.
 - Ainda não existe prova de conformidade até a suite ser executada e o XML integral passar pelo XSD adoptado. A aceitação/homologação AGT continua por provar.
 
 ### Integrações de módulos operacionais
