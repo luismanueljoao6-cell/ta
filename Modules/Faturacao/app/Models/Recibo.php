@@ -34,6 +34,7 @@ class Recibo extends Model implements DocumentoFiscalInterface
         'valor',
         'moeda',
         'meio_pagamento',
+        'saft_payment_mechanism',
         'alocacoes_fiscais',
         'snapshot_fiscal',
         'hash',
