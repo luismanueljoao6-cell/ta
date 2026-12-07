@@ -228,7 +228,7 @@ class ReciboService
     }
 
     /**
-     * Congela a repartição do valor líquido recebido pelas linhas da factura.
+     * Congela a repartição do valor bruto recebido pelas linhas da factura.
      *
      * A base tributável e o IVA são distribuídos separadamente pelos saldos
      * remanescentes de cada linha; os cêntimos residuais são distribuídos por
