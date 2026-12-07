@@ -137,7 +137,7 @@ Regimes de IVA, diferenciação por região, retenções na fonte e tabelas fisc
 
 ### Identificadores históricos — FATURAÇÃO-17
 
-As novas emissões congelam no snapshot um CustomerID determinístico (30 caracteres) e, para cada linha associada a produto persistido, um ProductCode determinístico (60 caracteres). O algoritmo actual é identificado como sha256-v1 e incorpora a empresa e os atributos fiscais/operacionais já congelados no próprio snapshot. Os recibos também congelam o CustomerID.
+As novas emissões congelam no snapshot um CustomerID determinístico (30 caracteres) com identidade completa do adquirente e, para cada linha associada a produto persistido, um ProductCode determinístico (60 caracteres) com classificação e ProductNumberCode. O algoritmo actual é identificado como sha256-v2 e incorpora a empresa e os atributos fiscais/operacionais já congelados no próprio snapshot. Os recibos também congelam o CustomerID.
 
 A auditoria de snapshots exige a versão do algoritmo e valida o formato dos identificadores. Snapshots antigos sem estes campos passam a ser classificados como inconsistentes e a pré-validação SAF-T bloqueia a exportação do período; não são enriquecidos retroactivamente. Linhas sem produto mantêm ProductCode nulo e não recebem produto fictício.
 
