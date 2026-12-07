@@ -73,6 +73,11 @@ class FaturacaoGatewayService implements FaturacaoGateway
         return $this->abatimentos->abater($empresaId, $faturaAdiantamentoId, $faturaFinalId, $valor, $chave);
     }
 
+    public function disponivelAdiantamentoCentimos(Fatura $adiantamento): int
+    {
+        return $this->abatimentos->disponivelCentimos($adiantamento);
+    }
+
     public function saldoEmCentimos(Fatura $fatura): int
     {
         return $this->recibos->saldoEmCentimos($fatura);
