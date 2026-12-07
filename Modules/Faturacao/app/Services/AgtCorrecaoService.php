@@ -65,22 +65,41 @@ class AgtCorrecaoService
             $empresa = Empresa::query()->findOrFail($empresaId);
             $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->findOrFail($original->cliente_id);
 
-            // Um produto entretanto apagado não impede a correção: a linha segue sem ligação ao produto.
+            $idsProduto = $original->linhas->pluck('produto_id');
+            if ($idsProduto->contains(null)) {
+                throw new DomainException('A correção automática foi bloqueada: a factura original contém linhas sem produto fiscal associado. Revê e mapeia os produtos antes de emitir uma nova factura.');
+            }
+
             $produtosAtivos = Produto::withoutGlobalScopes()
                 ->where('empresa_id', $empresaId)
                 ->whereNull('deleted_at')
-                ->whereIn('id', $original->linhas->pluck('produto_id')->filter()->all())
-                ->pluck('id')
-                ->all();
+                ->whereIn('id', $idsProduto->all())
+                ->get()
+                ->keyBy('id');
 
-            $linhas = $original->linhas->map(fn ($linha) => [
-                'produto_id' => in_array($linha->produto_id, $produtosAtivos, true) ? $linha->produto_id : null,
-                'descricao' => $linha->descricao,
-                'quantidade' => $linha->quantidade,
-                'preco_unitario' => $linha->preco_unitario,
-                'taxa_iva' => $linha->taxa_iva,
-                'motivo_isencao' => $linha->motivo_isencao,
-            ])->all();
+            $linhas = $original->linhas->map(function ($linha) use ($produtosAtivos): array {
+                $produto = $produtosAtivos->get($linha->produto_id);
+                if (! $produto
+                    || ! in_array($produto->saft_product_type, ['P', 'S', 'O', 'E', 'I'], true)
+                    || trim((string) $produto->saft_product_number_code) === '') {
+                    throw new DomainException("A correção automática foi bloqueada: o produto fiscal da linha {$linha->id} foi removido ou não tem ProductType/ProductNumberCode completos.");
+                }
+                if (! $linha->tax_point_date) {
+                    throw new DomainException("A correção automática foi bloqueada: a linha {$linha->id} não tem TaxPointDate histórica persistida.");
+                }
+
+                return [
+                    'produto_id' => $produto->id,
+                    'descricao' => $linha->descricao,
+                    'quantidade' => $linha->quantidade,
+                    'preco_unitario' => $linha->preco_unitario,
+                    'preco_unitario_base' => $linha->preco_unitario_base ?? $linha->preco_unitario,
+                    'taxa_iva' => $linha->taxa_iva,
+                    'operation_type' => $linha->operation_type,
+                    'tax_point_date' => $linha->tax_point_date->format('Y-m-d'),
+                    'motivo_isencao' => $linha->motivo_isencao,
+                ];
+            })->all();
 
             $rascunho = $this->faturas->criarRascunho($empresa, $cliente, $linhas, $original->observacoes);
             $rascunho->update(['rejeitado_documento_no' => $atual->documento_no]);
