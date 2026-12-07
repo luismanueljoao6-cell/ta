@@ -14,6 +14,7 @@ use Modules\Core\Traits\BelongsToTenant;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
 
@@ -36,6 +37,7 @@ class ProjetoMusical extends Model
         'tom_base',
         'estado',
         'tipo_cobranca',
+        'produto_faturacao_id',
         'valor_pacote',
         'percentual_sinal',
         'observacoes',
@@ -133,6 +135,11 @@ class ProjetoMusical extends Model
      * mantém-se legível. Quem ENVIA mensagens ignora clientes apagados (ver
      * NotificacaoEstudioService::enviar()).
      */
+    public function produtoFaturacao(): BelongsTo
+    {
+        return $this->belongsTo(Produto::class, 'produto_faturacao_id');
+    }
+
     public function cliente(): BelongsTo
     {
         return $this->belongsTo(Cliente::class)->withTrashed();
