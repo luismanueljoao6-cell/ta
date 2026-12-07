@@ -84,6 +84,7 @@ class NotaController extends Controller
             'preco_unitario' => $linha['preco_unitario'] ?? 0,
             'taxa_iva' => $linha['taxa_iva'] ?? 0,
             'motivo_isencao' => $linha['motivo_isencao'] ?? '',
+            'tax_point_date' => $linha['tax_point_date'] ?? '',
         ])->values()->all();
 
         // Nota de crédito: parte das linhas da fatura (reduz as quantidades para creditar só uma parte).
@@ -100,6 +101,7 @@ class NotaController extends Controller
                 'preco_unitario' => (string) $linha->preco_unitario,
                 'taxa_iva' => (string) $linha->taxa_iva,
                 'motivo_isencao' => $linha->motivo_isencao ?? '',
+                'tax_point_date' => $linha->tax_point_date?->format('Y-m-d') ?? '',
             ])->values()->all()
             : [];
 
