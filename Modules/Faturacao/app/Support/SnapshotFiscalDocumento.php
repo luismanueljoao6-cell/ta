@@ -84,6 +84,7 @@ final class SnapshotFiscalDocumento
                 'nome_legal' => $empresa->nome_legal,
                 'nif' => $empresa->nif,
                 'numero_registo_comercial' => $empresa->numero_registo_comercial,
+                'tax_entity' => $faturacao['saft_tax_entity'],
                 'regime_fiscal_empresa' => $empresa->regime_fiscal,
                 'morada' => $empresa->morada,
                 'municipio' => $empresa->municipio,
