@@ -140,9 +140,10 @@ grace period, consegues consultar faturas antigas mas não criar novas
 - **Recibos e notas de crédito/débito não têm UI própria** — os models e
   services existem e estão testados (`NotaCreditoDebitoService`), falta o
   controller/views equivalentes aos de Fatura.
-- **Validação do SAF-T contra o XSD oficial** — o `SafTExportService` gera uma estrutura
-  provisória; o `GerarSafTJob` valida-a com o XSD oficial (`FATURACAO_SAFT_XSD_PATH`) e só
-  publica o que passou.
+- **Conformidade integral do SAF-T** — o XSD 1.01_01 de referência já está incluído
+  e fixado por SHA-256; o `SafTExportService` ainda gera uma estrutura provisória e não
+  passa todos os elementos/limites do esquema. O job mantém os ficheiros não conformes
+  apenas para diagnóstico, sem os publicar.
 - **Faturas de outros módulos** (ex.: a subscrição SaaS da própria
   plataforma) não passam por aqui — este módulo fatura AS EMPRESAS
   clientes da plataforma aos SEUS PRÓPRIOS clientes, não a relação entre
