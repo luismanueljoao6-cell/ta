@@ -24,7 +24,7 @@ use Throwable;
  * "Job terminou" não é "ficheiro fiscalmente válido". Cada geração fica com um
  * estado (ficheiro .json em `meta/`):
  *   - validado_xsd              conforme ao XSD oficial → publicado
- *   - gerado_sem_validacao      XSD oficial ausente → publicado só fora de produção
+ *   - gerado_sem_validacao      XSD oficial ausente → diagnóstico em rejeitados/; nunca publicado
  *   - rejeitado_xsd             não conforme ao XSD → NÃO publicado (pasta rejeitados/)
  *   - rejeitado_regras_fiscais  falhou a pré-validação (lacunas, hash, totais, códigos
  *                               fiscais) → nem sequer é gerado; fica só o diagnóstico
@@ -98,8 +98,9 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
             $estado = self::ESTADO_SEM_VALIDACAO;
         }
 
-        $publicar = $estado === self::ESTADO_VALIDADO
-            || ($estado === self::ESTADO_SEM_VALIDACAO && ! app()->isProduction());
+        // Um SAF-T sem validação XSD nunca é um artefacto publicável, nem em desenvolvimento.
+        // A pasta principal é reservada a ficheiros efectivamente validados pelo esquema adoptado.
+        $publicar = $estado === self::ESTADO_VALIDADO;
 
         $disco = Storage::disk('local');
         $dir = "faturacao/saft/{$this->empresa->id}";
