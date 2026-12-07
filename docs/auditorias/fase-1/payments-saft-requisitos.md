@@ -45,13 +45,14 @@ Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpr
 - O recibo passou a persistir `data_pagamento` numa coluna própria, preenchida no mesmo instante usado para a emissão/assinatura; o snapshot lê esse campo e não infere a data a partir de `data_emissao`.
 - Recibos históricos sem `data_pagamento`, ou cujo snapshot diverge do valor persistido, são assinalados pela pré-validação. Não se faz backfill automático porque não há prova de que a data de emissão tenha sido sempre a data efectiva do pagamento.
 - O snapshot passou a conservar também `SourcePayment=P` e os códigos de meios de pagamento SAF-T.
-- O mapeamento `multicaixa` fica deliberadamente ausente até o produto recolher se foi referência, cartão de débito ou cartão de crédito.
+- O mapeamento genérico `multicaixa` continua deliberadamente ausente. O formulário central de recibos passou a recolher separadamente referência (`MB`), cartão de débito (`CD`) ou cartão de crédito (`CC`); o código escolhido é persistido no recibo e congelado no snapshot. Recibos antigos e emissões por integrações que não forneçam esse detalhe continuam sem mecanismo SAF-T e não podem ser inferidos.
 - As alocações por linha actualmente são construídas apenas no fluxo RG com AGT activa e têm restrições para várias taxas, rectificativos e abatimentos.
 - O exportador SAF-T ainda bloqueia globalmente a secção Payments. A próxima implementação deve substituir esse bloqueio por validação específica por recibo, alargando a serialização apenas aos casos cuja informação histórica esteja completa e reconciliada.
 
 ## Critérios para concluir a implementação
 
 1. Capturar alocações fiscais por linha para os tipos de recibo suportados, no momento da emissão.
+2. Propagar a recolha do mecanismo específico (`MB`/`CD`/`CC`) a todos os módulos que emitem recibos, sem converter o rótulo genérico `multicaixa`.
 2. Capturar a data efectiva de pagamento e os dados de anulação, sem inferências posteriores.
 3. Modelar a origem fiscal dos recibos de adiantamento e a regularização por nota de crédito.
 4. Implementar linhas e impostos no XML conforme a sequência do XSD, com totais reconciliados.
