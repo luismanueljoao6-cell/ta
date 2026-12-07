@@ -27,7 +27,7 @@ class GuardarNotaRequest extends FormRequest
             // Sem fatura de origem (só nota de débito) o cliente tem de ser indicado.
             'cliente_id' => ['required_without:fatura_id', 'nullable', 'integer', Rule::exists('clientes', 'id')->where('empresa_id', $empresaId)],
             // A AGT recebe no máximo 60 caracteres do motivo: não se aceita mais, para não truncar em silêncio.
-            'motivo' => ['required', 'string', 'min:3', 'max:60'],
+            'motivo' => ['required', 'string', 'min:3', 'max:50'],
 
             'linhas' => ['required', 'array', 'min:1', 'max:100'],
             'linhas.*.produto_id' => [$credito ? 'nullable' : 'required', 'integer', Rule::exists('produtos', 'id')->where('empresa_id', $empresaId)],
