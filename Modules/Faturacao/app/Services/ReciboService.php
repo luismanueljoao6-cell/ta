@@ -10,8 +10,8 @@ use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\GuardaEmissao;
-use Modules\Faturacao\Support\SnapshotFiscalDocumento;
 use Modules\Faturacao\Support\SafTPaymentMechanism;
+use Modules\Faturacao\Support\SnapshotFiscalDocumento;
 use Throwable;
 
 /**
