@@ -321,10 +321,13 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
 - Nota de débito não liquida IVA (`FATURACAO_ND_LIQUIDA_IVA=false`, por omissão);
   o pedido à AGT segue sem bloco `taxes` — confirmar em homologação.
 - Limite de crédito também por taxa de IVA, além do total bruto.
-- SAF-T: `ProductID`/`ProductVersion` configuráveis; validação contra o XSD oficial
-  (`FATURACAO_SAFT_XSD_PATH`); só o XSD 1.01_01 adoptado permite publicação e download.
-  Sem XSD ou com esquema diferente, o XML fica em `rejeitados/` apenas para diagnóstico;
-  versões anteriormente validadas do mesmo período ficam em `historico/`.
+- SAF-T: `ProductID`/`ProductVersion` configuráveis; o XSD 1.01_01 de referência
+  está incluído em `resources/xsd/` e é fixado por SHA-256. `FATURACAO_SAFT_XSD_PATH`
+  serve apenas para apontar para uma cópia externa com a mesma identidade verificada.
+  Só um XML validado por esse esquema pode ser publicado ou descarregado; ficheiros sem
+  validação ficam em `rejeitados/` apenas para diagnóstico e versões anteriormente
+  validadas do mesmo período ficam em `historico/`. O exportador continua provisório:
+  a presença do XSD não corrige os campos/estruturas ainda em falta nem substitui certificação.
 
 **Em aberto (não resolvido):**
 - SAF-T (AO) completo: `TaxTable`, `DocumentTotals`, recibos e o limite do campo
