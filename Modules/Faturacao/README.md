@@ -170,7 +170,7 @@ grace period, consegues consultar faturas antigas mas não criar novas
    FATURACAO_CHAVES_DIR=storage/app/faturacao/chaves
    FATURACAO_CHAVE_VERSAO=1
    FATURACAO_TAXA_IVA_GERAL=14.0
-   FATURACAO_SAFT_NUMERO_CERTIFICADO=0
+   FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER=0
    ```
 
 4. **Migrar**
