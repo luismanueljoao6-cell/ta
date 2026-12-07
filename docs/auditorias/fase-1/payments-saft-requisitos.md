@@ -46,6 +46,7 @@ Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpr
 - Recibos históricos sem `data_pagamento`, ou cujo snapshot diverge do valor persistido, são assinalados pela pré-validação. Não se faz backfill automático porque não há prova de que a data de emissão tenha sido sempre a data efectiva do pagamento.
 - O snapshot passou a conservar também `SourcePayment=P` e os códigos de meios de pagamento SAF-T.
 - O mapeamento genérico `multicaixa` continua deliberadamente ausente. O formulário central de recibos passou a recolher separadamente referência (`MB`), cartão de débito (`CD`) ou cartão de crédito (`CC`); o código escolhido é persistido no recibo e congelado no snapshot. Recibos antigos e emissões por integrações que não forneçam esse detalhe continuam sem mecanismo SAF-T e não podem ser inferidos.
+- A pré-validação compara o mecanismo persistido com o snapshot, exige `MB`/`CD`/`CC` para Multicaixa e confirma que os restantes meios têm um código XSD permitido congelado na configuração histórica. Divergências ou ausência do detalhe bloqueiam o período.
 - As alocações por linha actualmente são construídas apenas no fluxo RG com AGT activa e têm restrições para várias taxas, rectificativos e abatimentos.
 - O exportador SAF-T ainda bloqueia globalmente a secção Payments. A próxima implementação deve substituir esse bloqueio por validação específica por recibo, alargando a serialização apenas aos casos cuja informação histórica esteja completa e reconciliada.
 
