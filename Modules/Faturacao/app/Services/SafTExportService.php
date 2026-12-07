@@ -281,7 +281,7 @@ class SafTExportService
     }
 
     /** @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados */
-    protected function documentosFonte(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim, array &$impostosUsados): DOMElement
+    protected function documentosFonte(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim, array &$impostosUsados, array &$dadosMestres): DOMElement
     {
         $fonte = $doc->createElement('SourceDocuments');
         $vendas = $doc->createElement('SalesInvoices');
@@ -306,6 +306,8 @@ class SafTExportService
             ->with('linhas')->orderBy('serie_id')->orderBy('numero_sequencial')->lazy(200);
 
         foreach ($faturas as $f) {
+            $snapshot = is_array($f->snapshot_fiscal) ? $f->snapshot_fiscal : [];
+            $this->acumularDadosMestres($snapshot, $dadosMestres);
             $vendas->appendChild($this->documento($doc, $f->tipoDocumentoFiscal(), $f, 'CreditAmount', $impostosUsados));
             $totalCredito += Dinheiro::centimos($f->valor_sem_iva);
             $entradas++;
@@ -317,6 +319,8 @@ class SafTExportService
             ->with('linhas')->orderBy('serie_id')->orderBy('numero_sequencial')->lazy(200);
 
         foreach ($notas as $n) {
+            $snapshot = is_array($n->snapshot_fiscal) ? $n->snapshot_fiscal : [];
+            $this->acumularDadosMestres($snapshot, $dadosMestres);
             $ehCredito = $n->tipo === 'credito';
             $vendas->appendChild($this->documento($doc, $n->tipoDocumentoFiscal(), $n, $ehCredito ? 'DebitAmount' : 'CreditAmount', $impostosUsados));
             $ehCredito
