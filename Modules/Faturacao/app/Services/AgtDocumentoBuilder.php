@@ -204,7 +204,12 @@ class AgtDocumentoBuilder
         $fatura = $documento->fatura_id ? $this->fatura($documento->empresa_id, $documento->fatura_id) : null;
 
         if (! $fatura) {
-            throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} não refere uma factura; recibos de adiantamento ainda não são suportados.");
+            throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} não refere uma factura; recibos de adiantamento têm de referenciar a respectiva factura FA.");
+        }
+
+        $regimesOrigem = $fatura->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
+        if ($tipo === 'RC' && (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true)) {
+            throw AgtException::configuracaoInvalida('o recibo RC não referencia uma factura emitida no regime de IVA de caixa; a submissão foi bloqueada.');
         }
 
         $alocacoes = $documento->alocacoes_fiscais;
