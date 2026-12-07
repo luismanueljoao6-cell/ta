@@ -255,7 +255,7 @@ Com `FATURACAO_AGT_ATIVO=true` o módulo deixa de numerar localmente: só emite 
 2. Cada empresa adere à faturação eletrónica no Portal do Contribuinte e a sua chave
    privada vai para `storage/app/faturacao/chaves/{NIF}.pem`.
 3. Pede a série: `php artisan faturacao:agt-solicitar-serie <empresa> FT`
-   (repete para NC, ND, RC e RG; RC usa `paymentReceipt` no regime de IVA de caixa e exige homologação própria da alocação por linha).
+   (repete para NC, ND e RG; RC permanece bloqueado enquanto a forma do payload divergir entre o Anexo I do Decreto 683/25 e o schema vivo 2.0 da AGT).
 
 A implementação local de envio, consulta de estado e QR Code existe; a aceitação real continua dependente de homologação AGT.
 
@@ -439,12 +439,13 @@ pagamento parcial, arredondamentos e múltiplas linhas terem sido confirmados
 no ambiente HML da AGT. Só depois dessa confirmação operacional deve ser
 definida como true.
 
-Mesmo com as flags activas, continuam bloqueados RC/RG com notas de crédito/débito,
+Mesmo com a flag activa, continuam bloqueados RG com notas de crédito/débito,
 abatimentos ou recibos anteriores sem snapshot completo. A alocação automática por
 linha só aceita facturas com uma classe fiscal uniforme; taxas, isenções ou classes
-mistas continuam bloqueadas até existir repartição fiscal por classe. RC usa
-`paymentReceipt` (não `lines`), exige factura de origem com `iva_caixa=true` no
-snapshot histórico e permanece desligado até homologação HML própria.
+mistas continuam bloqueadas até existir repartição fiscal por classe. RC permanece
+bloqueado com AGT activa: o Anexo I do Decreto 683/25 descreve `paymentReceipt`, mas
+o schema vivo 2.0 da AGT indica `lines` para RC. Não converter RC em RG nem activar
+um payload presumido antes de esclarecimento oficial ou homologação reproduzível.
 
 Esta flag não representa certificação do software pela AGT.
 
