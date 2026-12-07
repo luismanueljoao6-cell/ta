@@ -6,16 +6,9 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
-use Modules\Core\Console\ProvisionarServicosCommand;
 use Modules\Core\Http\Middleware\CabecalhosDeSeguranca;
 use Modules\Core\Http\Middleware\IdentificarTenant;
 use Modules\Core\Support\ProxiesConfiaveis;
-use Modules\Faturacao\Console\CorrigirDocumentoAgtCommand;
-use Modules\Faturacao\Console\ReenviarAgtCommand;
-use Modules\Faturacao\Console\SincronizarAgtCommand;
-use Modules\Faturacao\Console\SolicitarSerieAgtCommand;
-use Modules\Faturacao\Console\VerificarCadeiaFiscalCommand;
-use Modules\Faturacao\Console\VerificarChavesCommand;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
@@ -26,15 +19,6 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withCommands([
-        ProvisionarServicosCommand::class,
-        VerificarCadeiaFiscalCommand::class,
-        SolicitarSerieAgtCommand::class,
-        SincronizarAgtCommand::class,
-        CorrigirDocumentoAgtCommand::class,
-        ReenviarAgtCommand::class,
-        VerificarChavesCommand::class,
-    ])
     ->withMiddleware(function (Middleware $middleware): void {
         // Proxies de confiança: NUNCA '*' por omissão. Em produção define
         // TRUSTED_PROXIES com os IPs do teu proxy/load balancer (separados

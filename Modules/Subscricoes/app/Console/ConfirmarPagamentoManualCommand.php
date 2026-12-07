@@ -4,6 +4,7 @@ namespace Modules\Subscricoes\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Modules\Core\Contracts\AuditLoggerInterface;
 use Modules\Core\Models\User;
 use Modules\Core\Services\TenantManager;
 use Modules\Subscricoes\Models\Pagamento;
@@ -38,7 +39,7 @@ class ConfirmarPagamentoManualCommand extends Command
 
     protected $description = 'Confirma manualmente um pagamento, com autorização, comprovativo e auditoria';
 
-    public function handle(TenantManager $tenantManager, PagamentoService $pagamentos): int
+    public function handle(TenantManager $tenantManager, PagamentoService $pagamentos, AuditLoggerInterface $auditoria): int
     {
         $email = trim((string) $this->option('operador'));
         $valor = trim((string) $this->option('valor'));
@@ -83,7 +84,6 @@ class ConfirmarPagamentoManualCommand extends Command
 
         $dados = [
             'operador_id' => $operador->id,
-            'operador_email' => $operador->email,
             'estado_anterior' => $pagamento->estado,
             'valor_devido' => (string) $pagamento->valor,
             'valor_recebido' => $valor,
@@ -94,11 +94,7 @@ class ConfirmarPagamentoManualCommand extends Command
         try {
             $resultado = $pagamentos->confirmar($pagamento, [], $operador, $valor);
         } catch (Throwable $e) {
-            activity('pagamentos')
-                ->performedOn($pagamento)
-                ->causedBy($operador)
-                ->withProperties($dados + ['erro_tipo' => get_class($e)])
-                ->log('confirmacao_manual_recusada');
+            $auditoria->record('confirmacao_manual_recusada', $dados + ['erro_tipo' => get_class($e)], $pagamento, $operador, 'pagamentos');
 
             $this->error('Confirmação recusada. Consulta a auditoria para identificar o motivo.');
 
@@ -113,11 +109,7 @@ class ConfirmarPagamentoManualCommand extends Command
             return self::FAILURE;
         }
 
-        activity('pagamentos')
-            ->performedOn($pagamento)
-            ->causedBy($operador)
-            ->withProperties($dados)
-            ->log('confirmacao_manual');
+        $auditoria->record('confirmacao_manual', $dados, $pagamento, $operador, 'pagamentos');
 
         $this->resolverEventosDaReferencia($tenantManager, $pagamento);
 

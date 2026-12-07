@@ -24,6 +24,7 @@ use Modules\Core\Console\Commands\ResolveUnknownNotification;
 use Modules\Core\Console\Commands\RestaurarEmpresaCommand;
 use Modules\Core\Console\Commands\SincronizarPermissoesCommand;
 use Modules\Core\Console\Commands\VerificarPermissoesCommand;
+use Modules\Core\Console\ProvisionarServicosCommand;
 use Modules\Core\Contracts\AuditLoggerInterface;
 use Modules\Core\Contracts\AuthorizationInterface;
 use Modules\Core\Contracts\CatalogoCapacidadesInterface;
@@ -159,6 +160,7 @@ class CoreServiceProvider extends ServiceProvider
             AutorizacaoMatrizCommand::class,
             SincronizarPermissoesCommand::class,
             VerificarPermissoesCommand::class,
+            ProvisionarServicosCommand::class,
         ]);
         $this->registerMiddlewareAliases();
         $this->registerMenuItems();

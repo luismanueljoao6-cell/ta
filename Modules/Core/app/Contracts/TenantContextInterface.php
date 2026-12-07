@@ -22,4 +22,13 @@ interface TenantContextInterface
      * @throws TenantNaoEncontradoException
      */
     public function requireTenant(): int;
+
+    /** Executa temporariamente no contexto da empresa indicada e repõe o contexto anterior. */
+    public function comEmpresa(int $empresaId, callable $callback): mixed;
+
+    /** Executa temporariamente sem tenant, em bypass explícito, e repõe o contexto anterior. */
+    public function semTenant(callable $callback): mixed;
+
+    /** Indica se os scopes de tenant estão em bypass. */
+    public function emBypass(): bool;
 }

@@ -22,6 +22,7 @@ use Modules\Core\Services\TenantContext;
 use Modules\Core\Services\TenantManager;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\Core\Support\Servico;
+use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -155,5 +156,54 @@ class ContratosPublicosTest extends TestCase
 
         $this->app->make(TenantManager::class)->set(7);
         $this->assertFalse($acesso->servicoAtivo(Servico::Faturacao, 8));
+    }
+
+    public function test_contrato_de_tenant_cobre_empresa_e_sem_tenant_e_repoe_o_contexto(): void
+    {
+        $contexto = $this->app->make(TenantContextInterface::class);
+        $this->assertNull($contexto->id());
+        $this->assertFalse($contexto->emBypass());
+
+        $resultado = $contexto->comEmpresa(7, function () use ($contexto): string {
+            $this->assertSame(7, $contexto->id());
+            $this->assertFalse($contexto->emBypass());
+            $this->assertSame(7, $this->app->make(TenantManager::class)->id());
+
+            $contexto->semTenant(function () use ($contexto): void {
+                $this->assertNull($contexto->id());
+                $this->assertTrue($contexto->emBypass());
+            });
+
+            $this->assertSame(7, $contexto->id());
+            $this->assertFalse($contexto->emBypass());
+
+            return 'feito';
+        });
+
+        $this->assertSame('feito', $resultado);
+        $this->assertNull($contexto->id());
+        $this->assertFalse($contexto->emBypass());
+    }
+
+    public function test_contrato_de_tenant_repoe_o_contexto_quando_o_callback_falha(): void
+    {
+        $contexto = $this->app->make(TenantContextInterface::class);
+
+        try {
+            $contexto->comEmpresa(7, fn () => throw new RuntimeException('falha no callback'));
+            $this->fail('A exceção devia propagar-se.');
+        } catch (RuntimeException) {
+            // esperado
+        }
+
+        try {
+            $contexto->semTenant(fn () => throw new RuntimeException('falha no callback'));
+            $this->fail('A exceção devia propagar-se.');
+        } catch (RuntimeException) {
+            // esperado
+        }
+
+        $this->assertNull($contexto->id());
+        $this->assertFalse($contexto->emBypass());
     }
 }

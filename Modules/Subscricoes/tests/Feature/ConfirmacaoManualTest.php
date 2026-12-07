@@ -226,4 +226,50 @@ class ConfirmacaoManualTest extends TestCase
 
         $this->assertSame(0, Pagamento::withoutGlobalScopes()->where('empresa_id', $empresa->id)->count());
     }
+
+    /** @return array<string, mixed> */
+    protected function propriedadesDoUltimoEvento(string $descricao): array
+    {
+        $linha = DB::table('activity_log')->where('description', $descricao)->latest('id')->first();
+        $this->assertNotNull($linha, 'Não há evento de auditoria '.$descricao);
+
+        return json_decode((string) $linha->properties, true) ?? [];
+    }
+
+    public function test_auditoria_da_confirmacao_nao_guarda_o_email_do_operador(): void
+    {
+        $pagamento = $this->pagamentoPendente('820000031');
+        $operador = User::factory()->superAdmin()->create();
+
+        $this->artisan('subscricoes:confirmar-manual', $this->opcoes($pagamento, $operador))
+            ->assertExitCode(0);
+
+        $linha = DB::table('activity_log')->where('description', 'confirmacao_manual')->first();
+        $this->assertNotNull($linha);
+        $propriedades = $this->propriedadesDoUltimoEvento('confirmacao_manual');
+
+        $this->assertSame($operador->id, (int) $linha->causer_id);
+        $this->assertSame($operador->id, $propriedades['operador_id']);
+        $this->assertSame('BAI-2026-10-17-00123', $propriedades['comprovativo']);
+        $this->assertArrayNotHasKey('operador_email', $propriedades);
+        $this->assertStringNotContainsString($operador->email, (string) $linha->properties);
+    }
+
+    public function test_auditoria_da_recusa_nao_guarda_o_email_do_operador(): void
+    {
+        $pagamento = $this->pagamentoPendente('820000032');
+        $operador = User::factory()->superAdmin()->create();
+
+        $this->artisan('subscricoes:confirmar-manual', $this->opcoes($pagamento, $operador, [
+            '--valor' => '9899.00',
+        ]))->assertExitCode(1);
+
+        $linha = DB::table('activity_log')->where('description', 'confirmacao_manual_recusada')->first();
+        $this->assertNotNull($linha);
+        $propriedades = $this->propriedadesDoUltimoEvento('confirmacao_manual_recusada');
+
+        $this->assertArrayHasKey('erro_tipo', $propriedades);
+        $this->assertArrayNotHasKey('operador_email', $propriedades);
+        $this->assertStringNotContainsString($operador->email, (string) $linha->properties);
+    }
 }
