@@ -38,7 +38,7 @@ class RegrasDeNegocioTest extends TestCase
 
     protected function linha(string $preco = '1000'): array
     {
-        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => 14]];
+        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
     }
 
     protected function faturaEmitida(Empresa $e, Cliente $c, string $preco = '1000'): Fatura
