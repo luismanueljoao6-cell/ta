@@ -28,7 +28,7 @@ homologação fiscal** e não devem ser apresentados como tal.
 | H3 | Adiantamentos (FA) e abatimentos | Definir como o abatimento aparece na FT, na comunicação AGT e no SAF-T | `AbatimentoAdiantamentoService` (teste `…aguarda_a_especificacao_da_agt`) |
 | H4 | Motivos de isenção | Confirmar a tabela contra o anexo oficial | `faturacao.motivos_isencao`, `FATURACAO_MOTIVOS_ISENCAO_CONFIRMADOS` |
 | H5 | Códigos de taxa SAF-T | Confirmar os códigos por taxa | `faturacao.agt.codigos_taxa` |
-| H6 | Certificação do software | Obter e configurar o número de certificado | `faturacao.saft_numero_certificado` |
+| H6 | Certificação do software | Obter e configurar o número de validação do software (`SoftwareValidationNumber`) | `faturacao.saft_software_validation_number` |
 | H7 | Comunicação com a AGT | Ensaio completo no ambiente de **homologação** da AGT (séries, submissão, correção de rejeitados) | `faturacao.agt.*`, `AgtSubmissaoService`, `AgtSerieService` |
 | H8 | Base de dados real | Correr a suite e as migrations (instalação limpa, upgrade, rollback) em **MySQL** com dados de teste | CI MySQL; `adiantamento_abatimentos` (triggers) |
 | H9 | Integridade entre empresas na BD | Hoje garantida pelo serviço; avaliar chave composta (empresa, fatura) nas FKs dos abatimentos | `adiantamento_abatimentos` |
