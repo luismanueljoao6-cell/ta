@@ -185,6 +185,8 @@ class AgtDocumentoBuilder
      */
     protected function recibo(Recibo $documento, array $totais): array
     {
+        $tipo = $documento->tipoDocumentoFiscal();
+
         if (! config('faturacao.agt.rg_alocacao_homologada')) {
             throw AgtException::configuracaoInvalida('a alocação fiscal de recibos RG ainda não foi homologada em HML; a submissão foi bloqueada.');
         }
