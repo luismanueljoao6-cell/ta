@@ -324,7 +324,7 @@ class ReciboService
             : [];
 
         if ($configuracaoFiscalOrigem === []) {
-            throw new \\DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão RG bloqueada.');
+            throw new \DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão RG bloqueada.');
         }
 
         // Recibos anteriores têm de possuir decomposição completa por linha.
