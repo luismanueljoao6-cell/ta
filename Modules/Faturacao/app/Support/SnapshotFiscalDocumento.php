@@ -110,6 +110,9 @@ final class SnapshotFiscalDocumento
                 ],
                 'source_id' => trim((string) config('faturacao.saft_source_id', '')) ?: null,
                 'source_billing' => 'P',
+                // Valores congelados para serialização futura de Payments.
+                'source_payment' => 'P',
+                'saft_meios_pagamento' => (array) config('faturacao.saft_meios_pagamento', []),
             ],
             'documento' => [
                 'tipo' => $recibo->tipoDocumentoFiscal(),
