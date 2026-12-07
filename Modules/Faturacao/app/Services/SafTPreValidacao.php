@@ -356,7 +356,7 @@ class SafTPreValidacao
 
                 try {
                     if ($configuracaoFiscalOrigem === []) {
-                        throw new \\RuntimeException('Configuração fiscal histórica ausente.');
+                        throw new \RuntimeException('Configuração fiscal histórica ausente.');
                     }
 
                     $classificacao = app(SafTExportService::class)->classificarImposto(
@@ -364,7 +364,7 @@ class SafTPreValidacao
                         $linhaOrigem,
                         $configuracaoFiscalOrigem,
                     );
-                } catch (\\Throwable $excecao) {
+                } catch (\Throwable $excecao) {
                     $erros[] = "{$referencia}: não foi possível reconstruir a classificação fiscal da linha {$lineNo} da factura de origem: ".$excecao->getMessage();
                 }
 
