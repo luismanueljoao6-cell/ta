@@ -132,6 +132,12 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $this->assertSame('Observação original', $rascunho->observacoes);
         $this->assertSame($original->valor_total, $rascunho->valor_total);
         $this->assertSame(
+            $original->linhas->firstOrFail()->tax_point_date->toDateString(),
+            $rascunho->linhas->firstOrFail()->tax_point_date->toDateString(),
+        );
+        $this->assertSame($original->linhas->firstOrFail()->produto_id, $rascunho->linhas->firstOrFail()->produto_id);
+        $this->assertSame('SG', $rascunho->linhas->firstOrFail()->operation_type);
+        $this->assertSame(
             $original->linhas->map->only(['descricao', 'quantidade', 'preco_unitario', 'taxa_iva'])->all(),
             $rascunho->linhas->map->only(['descricao', 'quantidade', 'preco_unitario', 'taxa_iva'])->all(),
         );
