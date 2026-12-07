@@ -146,6 +146,20 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $this->assertSame('emitida', $original->fresh()->estado);
     }
 
+    public function test_bloqueia_correcao_automatica_quando_o_produto_original_foi_removido(): void
+    {
+        $original = $this->emitirFatura();
+        $this->submissaoRejeitada($original);
+        Produto::withoutGlobalScopes()->findOrFail($original->linhas->firstOrFail()->produto_id)->delete();
+
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('produto fiscal');
+
+        app(AgtCorrecaoService::class)->criarRascunhoDeCorrecao(
+            AgtSubmissao::query()->where('documento_id', $original->id)->firstOrFail(),
+        );
+    }
+
     public function test_e_idempotente(): void
     {
         $original = $this->emitirFatura();
