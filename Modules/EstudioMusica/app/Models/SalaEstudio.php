@@ -3,11 +3,11 @@
 namespace Modules\EstudioMusica\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Modules\Faturacao\Models\Produto;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Core\Traits\BelongsToTenant;
+use Modules\Faturacao\Models\Produto;
 
 class SalaEstudio extends Model
 {
