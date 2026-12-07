@@ -23,6 +23,13 @@ class GuardarClienteRequest extends FormRequest
             // README do módulo Core sobre a mesma cautela.
             'nif' => ['nullable', 'string', 'max:20', Rule::unique('clientes', 'nif')->where('empresa_id', $empresaId)],
             'morada' => ['nullable', 'string', 'max:255'],
+            'saft_account_id' => ['nullable', 'string', 'max:50'],
+            'morada_detalhe' => ['nullable', 'string', 'max:250'],
+            'morada_cidade' => ['nullable', 'string', 'max:50'],
+            'morada_codigo_postal' => ['nullable', 'string', 'max:20'],
+            'morada_provincia' => ['nullable', 'string', 'max:50'],
+            'pais' => ['nullable', 'string', 'size:2', 'regex:/^[A-Za-z]{2}$/'],
+            'saft_self_billing_indicator' => ['sometimes', 'boolean'],
             'email' => ['nullable', 'email', 'max:255'],
             'telefone' => ['nullable', 'string', 'max:30'],
         ];
