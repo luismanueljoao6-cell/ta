@@ -46,7 +46,7 @@ class CadeiaFiscalTest extends TestCase
 
     protected function linhaExemplo(): array
     {
-        return [['descricao' => 'Serviço de exemplo', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        return [['descricao' => 'Serviço de exemplo', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
     }
 
     public function test_numeracao_e_sequencial_sem_lacunas_dentro_da_mesma_serie(): void
