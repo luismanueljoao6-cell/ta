@@ -180,7 +180,8 @@ class SafTPreValidacao
             $documentoRecibo = is_array($snapshotRecibo['documento'] ?? null) ? $snapshotRecibo['documento'] : [];
             $configuracaoRecibo = is_array($snapshotRecibo['configuracao_fiscal'] ?? null) ? $snapshotRecibo['configuracao_fiscal'] : [];
             $sourcePayment = $configuracaoRecibo['source_payment'] ?? null;
-            $sourceIdPagamento = trim((string) ($configuracaoRecibo['source_id'] ?? ''));
+            $sourceIdOriginal = $configuracaoRecibo['source_id'] ?? null;
+            $sourceIdPagamento = is_string($sourceIdOriginal) ? trim($sourceIdOriginal) : '';
 
             if ($sourcePayment !== 'P') {
                 $erros[] = "{$ref}: SourcePayment do recibo ausente ou incompatível com documento produzido pelo sistema (P).";
@@ -190,7 +191,8 @@ class SafTPreValidacao
                 $erros[] = "{$ref}: SourceID do recibo ausente ou excede 30 caracteres no snapshot fiscal.";
             }
 
-            $meioPagamento = (string) ($documentoRecibo['meio_pagamento'] ?? '');
+            $meioPagamentoOriginal = $documentoRecibo['meio_pagamento'] ?? null;
+            $meioPagamento = is_string($meioPagamentoOriginal) ? $meioPagamentoOriginal : '';
             $mecanismoPersistido = $documentoRecibo['saft_payment_mechanism'] ?? null;
             $mecanismoActual = $recibo->saft_payment_mechanism;
             if ($mecanismoPersistido !== $mecanismoActual) {
