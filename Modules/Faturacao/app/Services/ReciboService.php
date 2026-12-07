@@ -337,11 +337,10 @@ class ReciboService
             throw new \DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão de recibo bloqueada.');
         }
 
-        // A alocação proporcional actual só é exacta para uma classe fiscal.
-        // Misturar taxas, isenções ou não sujeição pode atribuir IVA de uma linha
-        // a outra; bloquear até existir repartição por classe.
+        // A classificação permanece associada à linha original. A base líquida e o IVA
+        // são distribuídos separadamente pelos saldos de cada linha; taxas e isenções
+        // diferentes não são fundidas nem recebem imposto umas das outras.
         $classificacoesPorLinha = [];
-        $classesFiscais = [];
 
         $linhasSnapshot = collect((array) ($snapshotFatura['linhas'] ?? []))->keyBy('linha_id');
 
