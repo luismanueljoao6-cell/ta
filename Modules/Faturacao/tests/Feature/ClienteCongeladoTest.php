@@ -182,11 +182,28 @@ class ClienteCongeladoTest extends TestCase
 
     public function test_emissao_congela_product_code_e_nota_de_credito_reutiliza_snapshot(): void
     {
-        $empresa = Empresa::create(['nome_comercial' => 'Loja 330000008', 'nif' => '330000008']);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Loja 330000008',
+            'nif' => '330000008',
+            'numero_registo_comercial' => 'RC-330000008',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
             'nome' => 'Cliente de produto',
             'nif' => '987654321',
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 1',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
         ]);
         $produto = Produto::create([
             'empresa_id' => $empresa->id,
@@ -217,7 +234,7 @@ class ClienteCongeladoTest extends TestCase
         $productCode = $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['product_code'];
 
         $this->assertSame(60, strlen($productCode));
-        $this->assertSame('sha256-v1', $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['algoritmo']);
+        $this->assertSame('sha256-v2', $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['algoritmo']);
         $this->assertCount(1, $snapshotOriginal['linhas']);
 
         Produto::withoutGlobalScopes()->whereKey($produto->id)->update([
