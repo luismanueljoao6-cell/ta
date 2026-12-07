@@ -454,7 +454,7 @@ class SafTRecibosTest extends TestCase
 
         $this->assertNotEmpty(array_filter(
             $erros,
-            fn ($erro) => str_contains($erro, 'soma de base, IVA e bruto das alocações'),
+            fn ($erro) => str_contains($erro, 'base, IVA e bruto das alocações do recibo'),
         ));
     }
 
