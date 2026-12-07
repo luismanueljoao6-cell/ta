@@ -486,4 +486,34 @@ class SafTRecibosTest extends TestCase
             + array_sum(array_column($primeiro->alocacoes_fiscais, 'valor_total_centimos')));
     }
 
+    public function test_pre_validacao_bloqueia_alocacoes_que_nao_reconciliam_com_o_recibo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+        $this->removerProtecoes();
+
+        $alocacoes = [[
+            'lineNo' => 1,
+            'sourceDocumentNo' => (string) $fatura->numero_documento,
+            'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+            'valor_sem_iva_centimos' => 8771,
+            'valor_iva_centimos' => 1228,
+            'valor_total_centimos' => 9999,
+        ]];
+        $snapshot = $recibo->snapshot_fiscal;
+        $snapshot['documento']['alocacoes_fiscais'] = $alocacoes;
+
+        DB::table('recibos')->where('id', $recibo->id)->update([
+            'alocacoes_fiscais' => json_encode($alocacoes, JSON_THROW_ON_ERROR),
+            'snapshot_fiscal' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+        ]);
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'soma de base, IVA e bruto das alocações'),
+        ));
+    }
+
 }
