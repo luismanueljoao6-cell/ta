@@ -177,6 +177,22 @@ class SafTRecibosTest extends TestCase
 
         $this->assertNotEmpty(array_filter($erros, fn ($e) => str_contains($e, 'excede o total da fatura')));
     }
+    public function test_pre_validacao_deteta_data_de_pagamento_ausente_ou_divergente(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+
+        $this->removerProtecoes();
+        DB::table('recibos')->where('id', $recibo->id)->update(['data_pagamento' => null]);
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'data efectiva de pagamento ausente ou divergente'),
+        ));
+    }
+
     public function test_snapshot_do_recibo_conserva_data_do_pagamento(): void
     {
         $fatura = $this->faturaEmitida();
