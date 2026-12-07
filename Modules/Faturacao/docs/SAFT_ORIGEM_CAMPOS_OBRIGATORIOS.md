@@ -120,3 +120,13 @@ Facturas/notas usam snapshot v4 e recibos snapshot v2. O auditor integrado na pr
 ### Versão dos identificadores
 
 O algoritmo activo passou a `sha256-v2`. CustomerID inclui morada estruturada, conta SAF-T, contactos e indicador de autofaturação; ProductCode inclui ProductType e ProductNumberCode. Facturas/notas usam snapshot v4 e recibos v2. Os snapshots anteriores não são reescritos.
+
+### Origens nos módulos Atelier e Estúdio
+
+| Documento | Produto mestre | TaxPointDate | Bloqueio |
+|---|---|---|---|
+| Factura de pedido Atelier | `atelier_pedidos.produto_faturacao_id` (S) e `atelier_pedido_materiais.produto_faturacao_id` (P) | `atelier_pedidos.servico_concluido_em` | Não factura antes de Pronto para Retirada; cada material tem de estar mapeado |
+| Factura de sessão Estúdio | `salas_estudio.produto_faturacao_id` (S) | `sessoes_estudio.fim_real` | Exige check-out real e produto fiscal activo |
+| Factura de pacote Estúdio | `projetos_musicais.produto_faturacao_id` (S) | `projetos_musicais.concluido_em` | Exige projecto concluído; sinal/FA permanece bloqueado |
+
+A fachada `FaturacaoGateway::obterProdutoFiscal` valida empresa, estado activo, tipo, ProductNumberCode e taxa IVA permitida. Produtos isentos não podem ser usados nestas integrações sem fundamento fiscal explícito por linha.
