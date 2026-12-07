@@ -367,6 +367,7 @@ class SafTPreValidacao
                     || ! is_int($bruto) || $bruto !== $liquido + $imposto
                 ) {
                     $erros[] = "{$referencia}: recibo {$recibo->numero_documento} contém alocação incompleta, duplicada ou incoerente com a factura.";
+
                     continue;
                 }
 
@@ -406,6 +407,7 @@ class SafTPreValidacao
                     || ($classificacao[2] !== null && (mb_strlen($mencaoIsencaoEsperada) < 6 || mb_strlen($mencaoIsencaoEsperada) > 60))
                 ) {
                     $erros[] = "{$referencia}: a classificação fiscal congelada na linha {$lineNo} do recibo {$recibo->numero_documento} está ausente ou diverge da factura.";
+
                     continue;
                 }
 
@@ -415,6 +417,7 @@ class SafTPreValidacao
                     || $bruto > $brutosRestantes[$indice]
                 ) {
                     $erros[] = "{$referencia}: recibo {$recibo->numero_documento} excede o saldo fiscal da linha {$lineNo} da factura.";
+
                     continue;
                 }
 
