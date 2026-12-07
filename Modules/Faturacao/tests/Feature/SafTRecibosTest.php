@@ -213,4 +213,36 @@ class SafTRecibosTest extends TestCase
         $this->assertArrayNotHasKey('multicaixa', $configuracao['saft_meios_pagamento'] ?? []);
     }
 
+    public function test_snapshot_conserva_mecanismo_especifico_do_multicaixa(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = app(ReciboService::class)->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '100.00',
+            'multicaixa',
+            $fatura->id,
+            'CD',
+        );
+
+        $this->assertSame('CD', $recibo->saft_payment_mechanism);
+        $this->assertSame('CD', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
+    }
+
+    public function test_servico_recusa_mecanismo_multicaixa_incompativel(): void
+    {
+        $fatura = $this->faturaEmitida();
+
+        $this->expectException(\\InvalidArgumentException::class);
+
+        app(ReciboService::class)->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '100.00',
+            'transferencia',
+            $fatura->id,
+            'CD',
+        );
+    }
+
 }
