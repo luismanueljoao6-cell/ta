@@ -75,7 +75,7 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 | PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
 | SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
 | CustomerID | Usa `cliente_id` | Deve referenciar CustomerID SAF-T histórico, não chave interna sem mapeamento |
-| Line | O serviço RG congela base, IVA, total e classificação fiscal (TaxType, TaxCode, código de isenção e percentagem) por linha da factura de origem; reutiliza `SafTExportService::classificarImposto()` | Falta serializar os dados e definir adiantamentos sem documento de origem |
+| Line | O serviço RC/RG congela base, IVA, total e classificação fiscal (TaxType, TaxCode, código de isenção e percentagem) por linha da factura de origem; reutiliza `SafTExportService::classificarImposto()` | Falta serializar os dados e definir adiantamentos sem documento de origem |
 | SourceDocumentID | O snapshot de alocação conserva número e data da factura de origem | Falta serializar e validar as referências dentro de cada linha XML |
 | Valores da linha | A alocação congela `valor_sem_iva_centimos`, `valor_iva_centimos`, `valor_total_centimos` e os campos `tax_type`, `tax_code`, `tax_exemption_code`, `tax_percentage`; a pré-validação reconstrói a classificação a partir da factura e detecta divergências | Falta LineNumber XML, sinal, serialização das isenções e reconciliação no XML |
 | DocumentTotals | Não é serializado | TaxPayable, NetTotal e GrossTotal têm de ser calculados a partir das linhas e reconciliados |
@@ -130,7 +130,7 @@ A implementação futura deve introduzir uma nova versão de snapshot sem reinte
 
 ## Limites e critério de saída
 
-A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; o serviço RG distribui e congela base, IVA e bruto por linha para facturas cuja classificação fiscal é uniforme. Facturas com taxas, isenções ou classes fiscais diferentes continuam explicitamente bloqueadas no serviço, porque a distribuição proporcional ainda não prova uma repartição correcta por classe. Recibos parciais são limitados aos cenários cuja reconciliação por linha está demonstrada. A auditoria de snapshots compara as alocações com os dados persistidos e a pré-validação verifica PaymentRefNo, incluindo formato, tipo, sequência e unicidade no período. A classificação fiscal específica de Payments (em particular PaymentTaxCode) e a serialização XML continuam pendentes; o exportador mantém o bloqueio global de Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
+A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; o serviço RC/RG distribui e congela base, IVA e bruto por linha para facturas cuja classificação fiscal é uniforme. RC só é aplicável a facturas com o regime de IVA de caixa congelado no snapshot e permanece dependente da homologação específica da alocação RC. Facturas com taxas, isenções ou classes fiscais diferentes continuam explicitamente bloqueadas no serviço, porque a distribuição proporcional ainda não prova uma repartição correcta por classe. Recibos parciais são limitados aos cenários cuja reconciliação por linha está demonstrada. A auditoria de snapshots compara as alocações com os dados persistidos e a pré-validação verifica PaymentRefNo, incluindo formato, tipo, sequência e unicidade no período. A classificação fiscal específica de Payments (em particular PaymentTaxCode) e a serialização XML continuam pendentes; o exportador mantém o bloqueio global de Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
 
 ## Distinção crítica: PaymentTaxCode não é o TaxCode da factura
 
@@ -146,3 +146,7 @@ Fontes consultadas:
 - Documentação AGT `Registar Factura` (taxCode da API JSON): https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
 
 A API JSON e o XML SAF-T são contratos diferentes. Não converter `RED`/`INT` em código numérico, nem copiar `taxCode` da API para Payments XML, até confirmação da semântica aplicável.
+
+## Nota de enquadramento RC
+
+O XSD admite `RC` em `Payments/PaymentType`. No canal JSON da facturação electrónica, o Anexo I do Decreto Executivo n.º 683/25 prevê `paymentReceipt` para RC, RG e AR, sem `lines` nesses tipos. A documentação técnica do Portal do Parceiro da AGT restringe RC ao regime de IVA de caixa. A alocação fiscal RC/RG partilha a rotina central por linha, mas a habilitação de RC é independente e permanece desligada até homologação HML. Isto não significa que o serializador XML de `Payments` esteja concluído: a exportação SAF-T continua bloqueada.
