@@ -119,6 +119,7 @@ class FaturacaoConcorrenciaTest extends TestCase
 
         $this->servico()->gerarFaturaFinalRascunho($desatualizado);
     }
+
     public function test_mecanismo_multicaixa_e_conservado_no_pagamento_final(): void
     {
         $pedido = $this->novoPedido('500000106');
@@ -130,5 +131,4 @@ class FaturacaoConcorrenciaTest extends TestCase
         $this->assertSame('MB', $recibo->saft_payment_mechanism);
         $this->assertSame('MB', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
-
 }
