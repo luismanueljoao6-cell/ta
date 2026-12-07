@@ -49,7 +49,13 @@ class AuditarSnapshotsFiscaisTest extends TestCase
             ],
             'emitente' => [
                 'empresa_id' => $empresaId,
+                'nome_legal' => 'Empresa de Teste',
+                'nome_comercial' => 'Empresa de Teste',
+                'nif' => '500000001',
                 'numero_registo_comercial' => 'RC-'.$empresaId,
+                'morada' => 'Rua de Teste, 1',
+                'municipio' => 'Luanda',
+                'provincia' => 'Luanda',
                 'tax_entity' => '1',
             ],
             'adquirente' => $adquirente,
@@ -108,6 +114,28 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $snapshot = $this->snapshotCompleto();
 
         $this->assertSame([], app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11));
+    }
+
+    public function test_detecta_emitente_sem_nif_valido_no_snapshot_historico(): void
+    {
+        $snapshot = $this->snapshotCompleto();
+        $snapshot['emitente']['nif'] = '';
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
+
+        $this->assertContains('O snapshot do emitente não contém NIF válido para TaxRegistrationNumber.', $problemas);
+    }
+
+    public function test_detecta_adquirente_estrangeiro_sem_identificacao_fiscal(): void
+    {
+        $snapshot = $this->snapshotCompleto();
+        $snapshot['adquirente']['pais'] = 'PT';
+        $snapshot['adquirente']['nif'] = '';
+        $snapshot['identificadores_saft']['customer_id'] = IdentificadorHistoricoSafT::customerId(7, $snapshot['adquirente']);
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
+
+        $this->assertContains('O adquirente estrangeiro não tem identificação fiscal; não pode usar o NIF genérico reservado a compradores domésticos.', $problemas);
     }
 
     public function test_detecta_identidade_de_empresa_e_cliente_incoerente(): void
