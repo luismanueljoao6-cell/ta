@@ -52,6 +52,15 @@
                 <h2 class="font-semibold text-slate-900 sm:col-span-2 dark:text-zinc-100">Novo produto ou serviço</h2>
                 <input name="nome" value="{{ old('nome') }}" placeholder="Nome" required maxlength="255" class="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2 dark:border-zinc-700">
                 <input name="codigo" value="{{ old('codigo') }}" placeholder="Código interno" maxlength="50" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="saft_product_number_code" value="{{ old('saft_product_number_code') }}" placeholder="Código numérico SAF-T" maxlength="60" required class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <select name="saft_product_type" required class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                    <option value="">Tipo SAF-T</option>
+                    <option value="P" @selected(old('saft_product_type') === 'P')>P — Produto</option>
+                    <option value="S" @selected(old('saft_product_type') === 'S')>S — Serviço</option>
+                    <option value="O" @selected(old('saft_product_type') === 'O')>O — Outros</option>
+                    <option value="E" @selected(old('saft_product_type') === 'E')>E — Imposto especial de consumo</option>
+                    <option value="I" @selected(old('saft_product_type') === 'I')>I — Imposto / encargo parafiscal</option>
+                </select>
                 <input name="codigo_barras" value="{{ old('codigo_barras') }}" placeholder="Código de barras (GTIN)" inputmode="numeric" pattern="[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14}" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <select name="categoria_id" class="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2 dark:border-zinc-700">
                     <option value="">Sem categoria</option>
