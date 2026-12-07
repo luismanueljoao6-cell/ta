@@ -59,6 +59,8 @@ class ClienteController extends Controller
         Cliente::create([
             ...$request->validated(),
             'empresa_id' => $request->user()->empresa_id,
+            'pais' => strtoupper((string) ($request->validated('pais') ?: 'AO')),
+            'saft_self_billing_indicator' => (bool) ($request->validated('saft_self_billing_indicator') ?? false),
         ]);
 
         return back()->with('sucesso', 'Cliente adicionado.');
