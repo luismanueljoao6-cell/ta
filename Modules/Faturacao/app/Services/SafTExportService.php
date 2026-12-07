@@ -259,6 +259,90 @@ class SafTExportService
         return $tabelas;
     }
 
+    /**
+     * Reúne MasterFiles apenas a partir dos dados históricos congelados no documento.
+     * Uma colisão de identificador com conteúdo diferente bloqueia a exportação.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @param  array{clientes: array<string, array<string, mixed>>, produtos: array<string, array<string, mixed>>, emitente: ?array<string, mixed>}  $dadosMestres
+     */
+    protected function acumularDadosMestres(array $snapshot, array &$dadosMestres): void
+    {
+        $emitente = $snapshot['emitente'] ?? null;
+        $adquirente = $snapshot['adquirente'] ?? null;
+        $identificadores = $snapshot['identificadores_saft'] ?? [];
+        $customerId = $identificadores['customer_id'] ?? null;
+
+        if (! is_array($emitente) || ! is_array($adquirente)
+            || ! is_string($customerId) || ! preg_match('/^C[a-f0-9]{29}$/', $customerId)) {
+            throw new \RuntimeException('Snapshot fiscal sem emitente, adquirente ou CustomerID histórico válido; exportação interrompida.');
+        }
+
+        if ($dadosMestres['emitente'] === null) {
+            $dadosMestres['emitente'] = $emitente;
+        } elseif ($dadosMestres['emitente'] !== $emitente) {
+            throw new \RuntimeException('O período contém snapshots com dados diferentes do emitente; separar períodos ou regularizar a origem histórica antes de exportar.');
+        }
+
+        $pais = strtoupper(trim((string) ($adquirente['pais'] ?? '')));
+        $pais = $pais === 'ANGOLA' ? 'AO' : $pais;
+        $moradaDetalhe = trim((string) ($adquirente['morada_detalhe'] ?? ''));
+        $cidade = trim((string) ($adquirente['morada_cidade'] ?? ''));
+        $autofaturacao = $adquirente['saft_self_billing_indicator'] ?? null;
+
+        if ($moradaDetalhe === '' || $cidade === '' || ! preg_match('/^[A-Z]{2}$/', $pais)) {
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: morada SAF-T estruturada ou país ISO em falta.");
+        }
+        if (! in_array($autofaturacao, [0, 1, false, true, '0', '1'], true)) {
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: indicador de autofaturação sem valor explícito.");
+        }
+
+        $cliente = [
+            'account_id' => trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido',
+            'tax_id' => trim((string) ($adquirente['nif'] ?? '')) ?: '999999999',
+            'nome' => trim((string) ($adquirente['nome'] ?? '')),
+            'morada_detalhe' => $moradaDetalhe,
+            'cidade' => $cidade,
+            'codigo_postal' => trim((string) ($adquirente['morada_codigo_postal'] ?? '')),
+            'provincia' => trim((string) ($adquirente['morada_provincia'] ?? '')),
+            'pais' => $pais,
+            'telefone' => trim((string) ($adquirente['telefone'] ?? '')),
+            'email' => trim((string) ($adquirente['email'] ?? '')),
+            'autofaturacao' => (int) $autofaturacao,
+        ];
+
+        if ($cliente['nome'] === '') {
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: nome obrigatório em falta.");
+        }
+        if (isset($dadosMestres['clientes'][$customerId])
+            && $dadosMestres['clientes'][$customerId] !== $cliente) {
+            throw new \RuntimeException("Colisão do CustomerID histórico {$customerId}: os snapshots não representam o mesmo cliente.");
+        }
+        $dadosMestres['clientes'][$customerId] = $cliente;
+
+        foreach ((array) ($snapshot['linhas'] ?? []) as $linha) {
+            $produto = $linha['produto'] ?? null;
+            $productCode = is_array($produto) ? ($produto['identificadores_saft']['product_code'] ?? null) : null;
+            if (! is_array($produto) || ! is_string($productCode) || ! preg_match('/^P[a-f0-9]{59}$/', $productCode)) {
+                throw new \RuntimeException('Linha sem produto persistido ou sem ProductCode histórico; o XSD exige identificação de produto e não será criado um produto fictício.');
+            }
+
+            $tipo = strtoupper(trim((string) ($produto['saft_product_type'] ?? '')));
+            $numeroCodigo = trim((string) ($produto['saft_product_number_code'] ?? ''));
+            $descricao = trim((string) ($produto['descricao'] ?? ''));
+            if (! in_array($tipo, ['P', 'S', 'O', 'E', 'I'], true) || $numeroCodigo === '' || $descricao === '') {
+                throw new \RuntimeException("Snapshot do produto {$productCode}: ProductType, ProductDescription ou ProductNumberCode em falta.");
+            }
+
+            $produtoMestre = ['tipo' => $tipo, 'descricao' => $descricao, 'numero_codigo' => $numeroCodigo];
+            if (isset($dadosMestres['produtos'][$productCode])
+                && $dadosMestres['produtos'][$productCode] !== $produtoMestre) {
+                throw new \RuntimeException("Colisão do ProductCode histórico {$productCode}: os snapshots não representam o mesmo produto.");
+            }
+            $dadosMestres['produtos'][$productCode] = $produtoMestre;
+        }
+    }
+
     /** @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados  [tipo, código, taxa] por chave */
     protected function tabelaDeImpostos(DOMDocument $doc, array $impostosUsados): DOMElement
     {
