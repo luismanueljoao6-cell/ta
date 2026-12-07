@@ -75,7 +75,7 @@ final class SnapshotFiscalDocumento
         ];
 
         return [
-            'versao' => 1,
+            'versao' => 2,
             'identificadores_saft' => $identificadoresAdquirente,
             'capturado_em' => now()->toIso8601String(),
             'emitente' => [
@@ -258,7 +258,7 @@ final class SnapshotFiscalDocumento
         }
 
         return [
-            'versao' => 3,
+            'versao' => 4,
             'identificadores_saft' => [
                 'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
                 'customer_id' => $customerId,
