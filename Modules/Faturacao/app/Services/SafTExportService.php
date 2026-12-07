@@ -603,9 +603,13 @@ class SafTExportService
                 if (! $faturaOrigem || trim((string) $faturaOrigem->numero_documento) === '') {
                     throw new \RuntimeException("Nota {$m->numero_documento}: referência à factura original em falta.");
                 }
+                $motivoNota = trim((string) $m->motivo);
+                if ($motivoNota === '' || mb_strlen($motivoNota) > 50) {
+                    throw new \RuntimeException("Nota {$m->numero_documento}: Reason tem de ter entre 1 e 50 caracteres; não será truncado.");
+                }
                 $referencias = $doc->createElement('References');
                 $referencias->appendChild($this->no($doc, 'Reference', $faturaOrigem->numero_documento));
-                $referencias->appendChild($this->no($doc, 'Reason', mb_substr((string) $m->motivo, 0, 50)));
+                $referencias->appendChild($this->no($doc, 'Reason', $motivoNota));
                 $l->appendChild($referencias);
             }
 
