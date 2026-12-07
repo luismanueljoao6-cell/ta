@@ -256,15 +256,16 @@ Com `FATURACAO_AGT_ATIVO=true` o módulo deixa de numerar localmente: só emite 
 3. Pede a série: `php artisan faturacao:agt-solicitar-serie <empresa> FT`
    (repete para NC, ND e RG; RC continua bloqueado até ter linhas próprias. Repetir o pedido para uma série existente é uma extensão).
 
-Ainda **não** feito (Fase 2b): envio `registarFactura`, consulta de estado, QR Code.
+A implementação local de envio, consulta de estado e QR Code existe; a aceitação real continua dependente de homologação AGT.
 
 
 ## Envio à AGT (Fase 2b)
 
 Com `FATURACAO_AGT_ATIVO=true`, cada documento suportado emitido (FT, NC, ND, RG) fica registado em
-`agt_submissoes` na mesma transação da emissão. `php artisan faturacao:agt-sincronizar`
-(agendado de minuto a minuto) envia os pendentes à AGT em lotes de 30 (`registarFactura`)
-e consulta o estado dos enviados (`obterEstado`): `valido`, `invalido` (erros da AGT
+`agt_submissoes` na mesma transação da emissão. Depois do commit, um job por empresa tenta
+submeter imediatamente os pendentes (`registarFactura`) através do worker da fila. O comando
+`php artisan faturacao:agt-sincronizar` (agendado de minuto a minuto) funciona como recuperação
+e consulta os estados dos enviados (`obterEstado`): `valido`, `invalido` (erros da AGT
 guardados em `erros`), `rejeitado` ou `erro`. O que se envia é copiado do JWS guardado
 no documento, por isso é igual ao que foi assinado.
 
@@ -278,7 +279,7 @@ documentos em divisa, recibos sem fatura (recusados logo na emissão com a AGT a
 Submissões **sem `requestID`** que ficam paradas — em `erro` técnico ou a aguardar intervenção por
 `PAYLOAD_DIVERGENTE` (o corpo reconstruído já não coincide com o pedido original do UUID) — têm saída
 operacional: `php artisan faturacao:agt-reenviar` lista-as e `php artisan faturacao:agt-reenviar <id>` repõe a
-submissão em `pendente` para o próximo `faturacao:agt-sincronizar`. Em `PAYLOAD_DIVERGENTE` o pedido original
+submissão em `pendente` para o próximo job de envio ou para `faturacao:agt-sincronizar`. Em `PAYLOAD_DIVERGENTE` o pedido original
 pode já ter sido aceite pela AGT: o comando pede confirmação (`--confirmo-ausencia-na-agt` dispensa-a, e só deve ser usada depois de confirmar no portal da AGT que o documento não consta) e o reenvio segue com um
 UUID novo, por isso confirma antes no portal da AGT que o documento não está registado. Com `requestID` nunca
 se reenvia: consulta-se o estado original.
