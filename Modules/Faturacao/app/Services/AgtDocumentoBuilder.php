@@ -211,6 +211,8 @@ class AgtDocumentoBuilder
         $numeroLinhas = $linhasOrigem->count();
         $linhasVistas = [];
         $somaLiquida = 0;
+        $somaImposto = 0;
+        $somaBruta = 0;
         $sourceDocuments = [];
 
         foreach ($alocacoes as $alocacao) {
@@ -219,23 +221,34 @@ class AgtDocumentoBuilder
             }
 
             $lineNo = filter_var($alocacao['lineNo'] ?? null, FILTER_VALIDATE_INT);
-            $origem = (string) ($alocacao['sourceDocumentNo'] ?? '');
-            $data = (string) ($alocacao['sourceDocumentDate'] ?? '');
+            $origem = $alocacao['sourceDocumentNo'] ?? null;
+            $data = $alocacao['sourceDocumentDate'] ?? null;
             $valorLiquido = $alocacao['valor_sem_iva_centimos'] ?? null;
+            $valorImposto = $alocacao['valor_iva_centimos'] ?? null;
+            $valorBruto = $alocacao['valor_total_centimos'] ?? null;
 
-            if ($lineNo === false || $lineNo < 1 || $lineNo > $numeroLinhas
+            if (
+                $lineNo === false || $lineNo < 1 || $lineNo > $numeroLinhas
                 || isset($linhasVistas[$lineNo])
                 || $origem !== $numeroOrigem
                 || $data !== $dataOrigem
-                || ! is_int($valorLiquido)
-                || $valorLiquido < 0
+                || ! is_int($valorLiquido) || $valorLiquido < 0
+                || ! is_int($valorImposto) || $valorImposto < 0
+                || ! is_int($valorBruto) || $valorBruto !== $valorLiquido + $valorImposto
                 || $valorLiquido > Dinheiro::centimos($linhasOrigem[$lineNo - 1]->valor_sem_iva)
-                || $valorLiquido > PHP_INT_MAX - $somaLiquida) {
-                throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} contém referências ou montantes de linha inválidos.");
+                || $valorImposto > Dinheiro::centimos($linhasOrigem[$lineNo - 1]->valor_iva)
+                || $valorBruto > Dinheiro::centimos($linhasOrigem[$lineNo - 1]->valor_total)
+                || $valorLiquido > PHP_INT_MAX - $somaLiquida
+                || $valorImposto > PHP_INT_MAX - $somaImposto
+                || $valorBruto > PHP_INT_MAX - $somaBruta
+            ) {
+                throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} contém referências ou montantes fiscais de linha inválidos.");
             }
 
             $linhasVistas[$lineNo] = true;
             $somaLiquida += $valorLiquido;
+            $somaImposto += $valorImposto;
+            $somaBruta += $valorBruto;
             $sourceDocuments[] = [
                 'lineNo' => $lineNo,
                 'sourceDocumentID' => [
@@ -253,9 +266,16 @@ class AgtDocumentoBuilder
         usort($sourceDocuments, fn (array $a, array $b): int => $a['lineNo'] <=> $b['lineNo']);
 
         $liquidoAssinado = Dinheiro::centimos((string) $totais['netTotal']);
+        $impostoAssinado = Dinheiro::centimos((string) $totais['taxPayable']);
+        $brutoAssinado = Dinheiro::centimos((string) $totais['grossTotal']);
 
-        if ($somaLiquida !== $liquidoAssinado) {
-            throw AgtException::configuracaoInvalida("a soma das alocações do recibo RG {$documento->numero_documento} não coincide com o netTotal assinado.");
+        if (
+            $somaLiquida !== $liquidoAssinado
+            || $somaImposto !== $impostoAssinado
+            || $somaBruta !== $brutoAssinado
+            || $somaBruta !== Dinheiro::centimos($documento->valor)
+        ) {
+            throw AgtException::configuracaoInvalida("as alocações fiscais do recibo RG {$documento->numero_documento} não reconciliam base, IVA e bruto com o documento assinado.");
         }
 
         return ['sourceDocuments' => $sourceDocuments];
