@@ -34,10 +34,13 @@ final class GuardaEmissao
     }
 
     /**
-     * Art. 17.º n.º 5 do Regime Jurídico das Facturas (DP 71/25): em caso de falha de comunicação
-     * superior a 60 dias, o sistema bloqueia a emissão de novos documentos. Só conta o que a AGT
-     * ainda não recebeu/aceitou por falha nossa ou de rede (pendente, erro técnico, a aguardar
-     * intervenção): "inválido"/"rejeitado" são respostas da AGT, ou seja, a comunicação funcionou.
+     * Art. 17.º n.º 5 do Regime Jurídico das Facturas (DP 71/25): falha de comunicação
+     * superior a 60 dias bloqueia a emissão de novos documentos.
+     *
+     * Conta documentos ainda pendentes há mais de N dias e falhas de transporte
+     * explicitamente classificadas como REDE, usando updated_at (última tentativa).
+     * Erros locais, respostas de validação da AGT e divergências de payload que
+     * aguardam intervenção humana não provam falha de comunicação e não entram no prazo.
      */
     public static function garantirComunicacaoAgtEmDia(int $empresaId): void
     {
@@ -51,10 +54,20 @@ final class GuardaEmissao
             return;
         }
 
+        $limite = now()->subDays($dias);
+
         $emFalta = AgtSubmissao::query()
             ->where('empresa_id', $empresaId)
-            ->whereIn('estado', [AgtSubmissao::PENDENTE, AgtSubmissao::ERRO, AgtSubmissao::AGUARDA_INTERVENCAO])
-            ->where('created_at', '<', now()->subDays($dias))
+            ->where(function ($query) use ($limite) {
+                $query->where(function ($pendentes) use ($limite) {
+                    $pendentes->where('estado', AgtSubmissao::PENDENTE)
+                        ->where('updated_at', '<', $limite);
+                })->orWhere(function ($rede) use ($limite) {
+                    $rede->where('estado', AgtSubmissao::ERRO)
+                        ->where('erros->0->codigo', 'REDE')
+                        ->where('updated_at', '<', $limite);
+                });
+            })
             ->exists();
 
         if ($emFalta) {
