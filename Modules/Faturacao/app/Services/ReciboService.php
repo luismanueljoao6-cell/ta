@@ -387,7 +387,7 @@ class ReciboService
                     || ($alocacaoAnterior['tax_exemption_code'] ?? null) !== $codigoIsencaoAnterior
                     || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== (string) $linhas[$lineNo - 1]->taxa_iva
                 ) {
-                    throw new \\DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão RG bloqueada.');
+                    throw new \DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão RG bloqueada.');
                 }
 
                 $linhasAnteriores[$lineNo] = true;
