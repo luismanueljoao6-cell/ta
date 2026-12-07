@@ -94,6 +94,12 @@ return [
     */
     'saft_numero_certificado' => env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0'),
 
+    // Identificadores do produtor e da instalação, distintos do certificado do software.
+    // Permanecem vazios até serem atribuídos/confirmados pela AGT.
+    'saft_tax_entity' => env('FATURACAO_SAFT_TAX_ENTITY', ''),
+    'saft_product_company_tax_id' => env('FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID', ''),
+    'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', ''),
+
     /*
     | XSD SAF-T (AO) de referência, versionado no módulo e fixado por SHA-256.
     | Pode ser substituído por caminho externo apenas com revisão técnica; o
