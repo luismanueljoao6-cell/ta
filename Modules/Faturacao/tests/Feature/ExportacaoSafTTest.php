@@ -58,7 +58,7 @@ class ExportacaoSafTTest extends TestCase
             'numero_registo_comercial' => 'RC-4000000001',
             'morada' => 'Rua de Teste, 1',
             'municipio' => 'Luanda',
-            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1', 'saft_autofaturacao' => false, 'saft_iva_caixa' => false, 'saft_faturacao_terceiros' => false, 'saft_retencao_iva_terceiros' => false]],
         ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
@@ -68,6 +68,7 @@ class ExportacaoSafTTest extends TestCase
             'morada' => 'Luanda',
             'morada_detalhe' => 'Rua de Teste, 2',
             'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
             'saft_self_billing_indicator' => false,
         ]);
         $produto = Produto::create([
@@ -117,7 +118,7 @@ class ExportacaoSafTTest extends TestCase
             'numero_registo_comercial' => 'RC-4000000002',
             'morada' => 'Rua de Teste, 1',
             'municipio' => 'Luanda',
-            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1', 'saft_autofaturacao' => false, 'saft_iva_caixa' => false, 'saft_faturacao_terceiros' => false, 'saft_retencao_iva_terceiros' => false]],
         ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
@@ -180,7 +181,7 @@ class ExportacaoSafTTest extends TestCase
             'numero_registo_comercial' => 'RC-4000000003',
             'morada' => 'Rua de Teste, 1',
             'municipio' => 'Luanda',
-            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1', 'saft_autofaturacao' => false, 'saft_iva_caixa' => false, 'saft_faturacao_terceiros' => false, 'saft_retencao_iva_terceiros' => false]],
         ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
