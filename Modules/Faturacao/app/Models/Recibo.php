@@ -75,13 +75,13 @@ class Recibo extends Model implements DocumentoFiscalInterface
         // Até esse fluxo existir, não permitir criar nem transitar recibos para esse estado.
         static::creating(function (self $recibo): void {
             if ($recibo->estado === 'anulado') {
-                throw new \\DomainException('Não é permitido criar recibos anulados sem um processo fiscal autorizado.');
+                throw new \DomainException('Não é permitido criar recibos anulados sem um processo fiscal autorizado.');
             }
         });
 
         static::updating(function (self $recibo): void {
             if ($recibo->isDirty('estado') && $recibo->estado === 'anulado') {
-                throw new \\DomainException('Não é permitido anular recibos sem um processo fiscal autorizado.');
+                throw new \DomainException('Não é permitido anular recibos sem um processo fiscal autorizado.');
             }
         });
     }
