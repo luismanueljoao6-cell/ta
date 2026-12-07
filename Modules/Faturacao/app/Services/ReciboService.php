@@ -434,6 +434,7 @@ class ReciboService
                     ($alocacaoAnterior['tax_type'] ?? null) !== $classificacaoAnterior['tax_type']
                     || ($alocacaoAnterior['tax_code'] ?? null) !== $classificacaoAnterior['tax_code']
                     || ($alocacaoAnterior['tax_exemption_code'] ?? null) !== $classificacaoAnterior['tax_exemption_code']
+                    || ($alocacaoAnterior['tax_exemption_reason'] ?? null) !== $classificacaoAnterior['tax_exemption_reason']
                     || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== $classificacaoAnterior['tax_percentage']
                 ) {
                     throw new \DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão RG bloqueada.');
