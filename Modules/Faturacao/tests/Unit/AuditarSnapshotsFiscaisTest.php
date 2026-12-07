@@ -138,6 +138,27 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $this->assertContains('O adquirente estrangeiro não tem identificação fiscal; não pode usar o NIF genérico reservado a compradores domésticos.', $problemas);
     }
 
+    public function test_detecta_unidade_de_medida_vazia_no_produto_historico(): void
+    {
+        $snapshot = $this->snapshotCompleto();
+        $snapshot['linhas'][0]['produto']['unidade'] = '';
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
+
+        $this->assertStringContainsString('UnitOfMeasure válida', implode(' ', $problemas));
+    }
+
+    public function test_bloqueia_autofaturacao_nao_suportada_no_snapshot(): void
+    {
+        $snapshot = $this->snapshotCompleto();
+        $snapshot['adquirente']['saft_self_billing_indicator'] = true;
+        $snapshot['identificadores_saft']['customer_id'] = IdentificadorHistoricoSafT::customerId(7, $snapshot['adquirente']);
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
+
+        $this->assertContains('A autofaturação do adquirente ainda não está suportada no fluxo fiscal.', $problemas);
+    }
+
     public function test_detecta_identidade_de_empresa_e_cliente_incoerente(): void
     {
         $snapshot = $this->snapshotCompleto(8, 12);
