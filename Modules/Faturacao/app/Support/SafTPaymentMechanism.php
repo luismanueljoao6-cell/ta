@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\\Faturacao\\Support;
+namespace Modules\Faturacao\Support;
 
 /**
  * Enumeração oficial do PaymentMechanism no XSD SAF-T AO 1.01_01.
