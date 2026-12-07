@@ -359,4 +359,24 @@ class SafTRecibosTest extends TestCase
         $this->assertSame('NU', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
 
+    public function test_pre_validacao_detecta_source_payment_incompativel_no_snapshot(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+        $snapshot = $recibo->snapshot_fiscal;
+        $snapshot['configuracao_fiscal']['source_payment'] = 'I';
+
+        $this->removerProtecoes();
+        DB::table('recibos')->where('id', $recibo->id)->update([
+            'snapshot_fiscal' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+        ]);
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'SourcePayment do recibo ausente ou incompatível'),
+        ));
+    }
+
 }
