@@ -85,19 +85,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Número de certificação do software (SAF-T)
+    | Número de validação do software atribuído pela AGT
     |--------------------------------------------------------------------------
-    | Preenche isto com o número atribuído pela AGT quando o processo de
-    | certificação do software estiver concluído — ver aviso no README
-    | sobre este módulo, sozinho, não substituir essa certificação.
-    | '0' é o valor de desenvolvimento/antes-de-certificado.
+    | Este valor alimenta SoftwareValidationNumber na API AGT e no SAF-T AO.
+    | A variável FATURACAO_SAFT_NUMERO_CERTIFICADO fica como fallback legado.
+    | '0' significa que ainda não existe número atribuído; produção fica bloqueada.
     */
-    'saft_numero_certificado' => env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0'),
+    'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0')),
+    'saft_numero_certificado' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0')),
 
-    // Identificadores do produtor do software, distintos do certificado interno.
+    // Identificadores do produtor do software, distintos do número de validação.
     // Permanecem vazios até serem atribuídos/confirmados.
     'saft_product_company_tax_id' => env('FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID', ''),
-    'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', '0'),
     'saft_source_id' => env('FATURACAO_SAFT_SOURCE_ID', ''),
     'saft_product_id' => env('FATURACAO_SAFT_PRODUCT_ID', ''),
 
