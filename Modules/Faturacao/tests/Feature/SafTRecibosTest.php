@@ -285,6 +285,41 @@ class SafTRecibosTest extends TestCase
         $this->assertSame((string) $fatura->linhas->first()->taxa_iva, $alocacao['tax_percentage'] ?? null);
     }
 
+    public function test_alocacao_rg_congela_mencao_historica_da_isencao(): void
+    {
+        config(['faturacao.motivos_isencao_confirmados' => true]);
+
+        $produto = \Modules\Faturacao\Models\Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'ISENTO-'.uniqid(),
+            'nome' => 'Serviço isento',
+            'unidade' => 'UN',
+            'preco_unitario' => '100.00',
+            'taxa_iva' => '0',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'ISENTO-'.uniqid(),
+        ]);
+
+        $rascunho = app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Serviço isento',
+            'quantidade' => 1,
+            'preco_unitario' => '100.00',
+            'taxa_iva' => 0,
+            'motivo_isencao' => 'M10',
+            'tax_point_date' => now()->toDateString(),
+        ]]);
+        $fatura = app(FaturaService::class)->emitir($rascunho);
+        $recibo = $this->reciboRegularizacao($fatura, '100.00');
+        $alocacao = $recibo->alocacoes_fiscais[0] ?? [];
+        $mencaoOrigem = $fatura->snapshot_fiscal['linhas'][0]['motivo_isencao']['mencao'] ?? null;
+
+        $this->assertNotEmpty($mencaoOrigem);
+        $this->assertSame($mencaoOrigem, $alocacao['tax_exemption_reason'] ?? null);
+    }
+
     public function test_emissao_rg_bloqueia_factura_com_classes_fiscais_diferentes(): void
     {
         config(['faturacao.motivos_isencao_confirmados' => true]);
