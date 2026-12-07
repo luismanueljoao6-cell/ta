@@ -53,7 +53,7 @@ class NotaDebitoSemIvaTest extends TestCase
 
     protected function linha(string|int $preco, string|int $taxa): array
     {
-        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa]];
+        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa, 'tax_point_date' => now()->toDateString()]];
     }
 
     protected function faturaEmitida(Empresa $e, Cliente $c, string|int $preco = 1000): Fatura
@@ -72,7 +72,7 @@ class NotaDebitoSemIvaTest extends TestCase
             'descricao' => 'Serviço',
             'quantidade' => 1,
             'preco_unitario' => $valor,
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]];
     }
 
