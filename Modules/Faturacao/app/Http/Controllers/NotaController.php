@@ -111,7 +111,7 @@ class NotaController extends Controller
             'clientes' => $fatura ? collect() : Cliente::orderBy('nome')->get(['id', 'nome', 'nif']),
             'linhasIniciais' => $linhasAntigas !== [] ? $linhasAntigas : $linhasDaFatura,
             'taxaNaInterface' => $tipo === 'credito' || (bool) config('faturacao.nota_debito_liquida_iva', false),
-            'produtos' => \Modules\Faturacao\Models\Produto::ativos()->orderBy('nome')->get(),
+            'produtos' => \Modules\Faturacao\Models\Produto::ativos()->whereNotNull('saft_product_type')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'motivosIsencao' => collect(ConfiguracaoFiscalEmpresa::motivosDisponiveis((int) $request->user()->empresa_id))
                 ->map(fn (array $motivo, string $codigo) => "{$codigo} — {$motivo['mencao']}")
                 ->all(),
