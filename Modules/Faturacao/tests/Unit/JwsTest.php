@@ -40,7 +40,7 @@ class JwsTest extends TestCase
 
     public function test_comprador_estrangeiro_sem_nif_nao_usa_nif_generico_angolano(): void
     {
-        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('comprador estrangeiro');
 
         PayloadAssinaturaAgt::json(
