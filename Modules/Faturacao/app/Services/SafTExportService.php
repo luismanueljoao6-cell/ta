@@ -596,7 +596,7 @@ class SafTExportService
             $l->appendChild($this->no($doc, 'UnitPrice', Dinheiro::formatar(Dinheiro::centimos($linhaSnapshot['preco_unitario']))));
             $l->appendChild($this->no($doc, 'TaxPointDate', $taxPointDate));
 
-            if ($m instanceof NotaCreditoDebito && $m->tipo === 'credito') {
+            if ($m instanceof NotaCreditoDebito) {
                 $faturaOrigem = Fatura::withoutGlobalScopes()
                     ->where('empresa_id', $m->empresa_id)
                     ->find($m->fatura_id);
