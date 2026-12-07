@@ -151,19 +151,83 @@ class SafTExportService
 
         $clientes = Cliente::withoutGlobalScopes()->where('empresa_id', $empresa->id)->orderBy('id')->lazy(200);
         foreach ($clientes as $cliente) {
+            $nif = trim((string) $cliente->nif);
+            $conta = trim((string) $cliente->saft_account_id);
+            $detalheMorada = trim((string) $cliente->morada_detalhe);
+            $cidade = trim((string) $cliente->morada_cidade);
+            $pais = strtoupper(trim((string) $cliente->pais));
+            $pais = $pais === 'ANGOLA' ? 'AO' : $pais;
+            $autofaturacao = $cliente->saft_self_billing_indicator;
+
+            $obrigatorios = [
+                'NIF' => $nif,
+                'saft_account_id' => $conta,
+                'morada_detalhe' => $detalheMorada,
+                'morada_cidade' => $cidade,
+            ];
+            foreach ($obrigatorios as $campo => $valor) {
+                if ($valor === '') {
+                    throw new \\RuntimeException("Cliente {$cliente->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
+                }
+            }
+
+            if (! preg_match('/^[A-Z]{2}$/', $pais)) {
+                throw new \\RuntimeException("Cliente {$cliente->id}: país deve ser um código ISO 3166-1 alfa-2.");
+            }
+
+            if (! in_array($autofaturacao, [0, 1, false, true, '0', '1'], true)) {
+                throw new \\RuntimeException("Cliente {$cliente->id}: saft_self_billing_indicator deve ser explicitamente 0 ou 1.");
+            }
+
             $c = $doc->createElement('Customer');
             $c->appendChild($this->no($doc, 'CustomerID', $cliente->id));
-            $c->appendChild($this->no($doc, 'CustomerTaxID', $cliente->nif ?: '999999999'));
+            $c->appendChild($this->no($doc, 'AccountID', $conta));
+            $c->appendChild($this->no($doc, 'CustomerTaxID', $nif));
             $c->appendChild($this->no($doc, 'CompanyName', $cliente->nome));
-            $c->appendChild($this->no($doc, 'Address', $cliente->morada));
+
+            $morada = $doc->createElement('BillingAddress');
+            $morada->appendChild($this->no($doc, 'AddressDetail', $detalheMorada));
+            $morada->appendChild($this->no($doc, 'City', $cidade));
+            if (trim((string) $cliente->morada_codigo_postal) !== '') {
+                $morada->appendChild($this->no($doc, 'PostalCode', $cliente->morada_codigo_postal));
+            }
+            if (trim((string) $cliente->morada_provincia) !== '') {
+                $morada->appendChild($this->no($doc, 'Province', $cliente->morada_provincia));
+            }
+            $morada->appendChild($this->no($doc, 'Country', $pais));
+            $c->appendChild($morada);
+
+            if (trim((string) $cliente->telefone) !== '') {
+                $c->appendChild($this->no($doc, 'Telephone', $cliente->telefone));
+            }
+            if (trim((string) $cliente->email) !== '') {
+                $c->appendChild($this->no($doc, 'Email', $cliente->email));
+            }
+            $c->appendChild($this->no($doc, 'SelfBillingIndicator', (int) $autofaturacao));
             $tabelas->appendChild($c);
         }
 
         $produtos = Produto::withoutGlobalScopes()->where('empresa_id', $empresa->id)->orderBy('id')->lazy(200);
         foreach ($produtos as $produto) {
+            $tipoProduto = strtoupper(trim((string) $produto->saft_product_type));
+            $codigo = trim((string) $produto->codigo);
+            $numeroCodigo = trim((string) $produto->saft_product_number_code);
+            $descricao = trim((string) $produto->nome);
+
+            if (! in_array($tipoProduto, ['P', 'S', 'O', 'E', 'I'], true)) {
+                throw new \\RuntimeException("Produto {$produto->id}: saft_product_type deve ser P, S, O, E ou I.");
+            }
+            foreach (['codigo' => $codigo, 'nome' => $descricao, 'saft_product_number_code' => $numeroCodigo] as $campo => $valor) {
+                if ($valor === '') {
+                    throw new \\RuntimeException("Produto {$produto->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
+                }
+            }
+
             $p = $doc->createElement('Product');
-            $p->appendChild($this->no($doc, 'ProductCode', $produto->codigo ?: $produto->id));
-            $p->appendChild($this->no($doc, 'ProductDescription', $produto->nome));
+            $p->appendChild($this->no($doc, 'ProductType', $tipoProduto));
+            $p->appendChild($this->no($doc, 'ProductCode', $codigo));
+            $p->appendChild($this->no($doc, 'ProductDescription', $descricao));
+            $p->appendChild($this->no($doc, 'ProductNumberCode', $numeroCodigo));
             $tabelas->appendChild($p);
         }
 
