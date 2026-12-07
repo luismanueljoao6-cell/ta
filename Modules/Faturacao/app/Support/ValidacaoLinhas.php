@@ -107,7 +107,7 @@ final class ValidacaoLinhas
     public static function validarDatasFactoTributario(iterable $linhas, string $documento): void
     {
         foreach ($linhas as $indice => $linha) {
-            if (! ($linha->tax_point_date ?? null) instanceof \\DateTimeInterface) {
+            if (! ($linha->tax_point_date ?? null) instanceof \DateTimeInterface) {
                 throw new \DomainException("{$documento}, linha ".($indice + 1).": a data do facto tributário (TaxPointDate) é obrigatória antes da emissão.");
             }
         }
