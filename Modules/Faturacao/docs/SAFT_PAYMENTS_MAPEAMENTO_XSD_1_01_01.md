@@ -93,8 +93,8 @@ A versão 2 do snapshot conserva proveniência, identificadores e os dados abaix
 - lista de parcelas por meio, com montante e data individual;
 - CustomerID histórico SAF-T;
 - número e data de cada documento de origem por linha;
-- valores de linha separados em base tributável, imposto e total (a alocação actual guarda apenas a base líquida);
-- decomposição por taxa/imposto e isenções;
+- classificação SAF-T do imposto por linha e representação de taxa/isenção compatível com `PaymentTaxCode` (a alocação actual já congela base tributável, IVA e total em cêntimos, mas ainda não congela essa classificação específica de Payments);
+- decomposição por taxa/imposto e isenções no formato próprio de Payments;
 - retenções, descontos/Settlement e moeda com câmbio, quando aplicáveis.
 
 A implementação futura deve introduzir uma nova versão de snapshot sem reinterpretar silenciosamente recibos antigos. Os recibos legados sem evidência histórica suficiente devem ser classificados como incompletos e bloqueados ou tratados por procedimento de recuperação aprovado.
