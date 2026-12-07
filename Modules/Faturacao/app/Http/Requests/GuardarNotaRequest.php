@@ -35,6 +35,7 @@ class GuardarNotaRequest extends FormRequest
             'linhas.*.tipo_ajuste' => [$credito ? 'required' : 'nullable', Rule::in(['quantidade', 'valor'])],
             'linhas.*.valor_ajuste' => ['required_if:linhas.*.tipo_ajuste,valor', 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
             'linhas.*.descricao' => ['required', 'string', 'max:255'],
+            'linhas.*.tax_point_date' => [$credito ? 'nullable' : 'required', 'date', 'before_or_equal:today'],
             'linhas.*.quantidade' => ['required', 'numeric', 'decimal:0,3', 'min:0.001', 'max:10000'],
             'linhas.*.preco_unitario' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'],
             'linhas.*.taxa_iva' => [$taxaObrigatoria ? 'required' : 'nullable', 'numeric', 'between:0,100'],
