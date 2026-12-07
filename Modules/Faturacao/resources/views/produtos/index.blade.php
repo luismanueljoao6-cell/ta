@@ -51,7 +51,7 @@
                 @csrf
                 <h2 class="font-semibold text-slate-900 sm:col-span-2 dark:text-zinc-100">Novo produto ou serviço</h2>
                 <input name="nome" value="{{ old('nome') }}" placeholder="Nome" required maxlength="255" class="rounded-md border border-slate-300 px-3 py-2 text-sm sm:col-span-2 dark:border-zinc-700">
-                <input name="codigo" value="{{ old('codigo') }}" placeholder="Código interno" maxlength="50" class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="codigo" value="{{ old('codigo') }}" placeholder="Código interno" maxlength="50" required class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <input name="saft_product_number_code" value="{{ old('saft_product_number_code') }}" placeholder="Código numérico SAF-T" maxlength="60" required class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <select name="saft_product_type" required class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                     <option value="">Tipo SAF-T</option>
@@ -107,6 +107,28 @@
                             <td class="px-4 py-3 text-slate-500 dark:text-zinc-400">{{ $produto->controla_stock ? number_format((float) ($produto->stockSaldo?->quantidade ?? 0), 3, ',', '.') : '—' }}</td>
                             <td class="whitespace-nowrap px-4 py-3 text-right">{{ number_format((float) $produto->preco_unitario, 2, ',', '.') }} Kz</td>
                         </tr>
+                        @can('faturacao.catalogo.gerir')
+                            <tr>
+                                <td colspan="5" class="px-4 py-2">
+                                    <details>
+                                        <summary class="cursor-pointer text-xs font-medium text-indigo-600">Completar classificação SAF-T</summary>
+                                        <form method="POST" action="{{ route('faturacao.produtos.saft.update', $produto->id) }}" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                            @csrf
+                                            @method('PUT')
+                                            <select name="saft_product_type" required class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                                <option value="P" @selected($produto->saft_product_type === 'P')>P — Produto</option>
+                                                <option value="S" @selected($produto->saft_product_type === 'S')>S — Serviço</option>
+                                                <option value="O" @selected($produto->saft_product_type === 'O')>O — Outros</option>
+                                                <option value="E" @selected($produto->saft_product_type === 'E')>E — IEC</option>
+                                                <option value="I" @selected($produto->saft_product_type === 'I')>I — Outros impostos/encargos</option>
+                                            </select>
+                                            <input name="saft_product_number_code" value="{{ $produto->saft_product_number_code }}" placeholder="ProductNumberCode SAF-T" maxlength="60" required class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                            <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Guardar classificação</button>
+                                        </form>
+                                    </details>
+                                </td>
+                            </tr>
+                        @endcan
                     @empty
                         <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500 dark:text-zinc-400">Ainda não tens produtos ou serviços.</td></tr>
                     @endforelse
