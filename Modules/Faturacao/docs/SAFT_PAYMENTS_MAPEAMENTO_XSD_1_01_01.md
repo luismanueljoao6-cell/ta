@@ -54,7 +54,7 @@ A sequência é vinculativa: a presença dos elementos com nomes correctos fora 
 - `PaymentRefNo` é único em todos os pagamentos do ficheiro, tem máximo de 60 caracteres e padrão `[^ ]+ [^/^ ]+/[0-9]+`. A documentação do XSD descreve a composição com o tipo de documento, espaço, código interno/tipo e série, barra e número sequencial. O número actual do recibo isolado não demonstra cumprir esta regra.
 - `PaymentType`: RC (recibo emitido), RG (outros recibos emitidos), AR (aviso de cobrança/recibo). O XSD associa RC ao regime de caixa; não classificar todos os recibos como RC sem confirmar enquadramento e tipo documental.
 - `PaymentStatus`: N ou A. O estado interno tem de ser traduzido com regra explícita e a data de estado deve ter origem histórica.
-- `PaymentMechanism`: CC, CD, CH, CI, CO, CS, DE, MB, NU, OU, PR ou TB. Os valores internos da aplicação não podem ser enviados directamente sem tabela de correspondência validada.
+- `PaymentMechanism`: CC, CD, CH, CI, CO, CS, DE, MB, NU, OU, PR ou TB (enumeração confirmada no XSD integrado). A aplicação mapeia explicitamente dinheiro→NU, transferência→TB e outro→OU; Multicaixa exige distinção MB/CD/CC. Os restantes códigos não são atribuídos automaticamente.
 - `PaymentMethod` pode repetir-se. Cada ocorrência exige montante e data; um recibo com pagamentos repartidos por meios exige preservar cada parcela, não apenas o meio principal.
 - Cada pagamento referencia um `CustomerID` existente no MasterFiles, sujeito à restrição de chave estrangeira do XSD.
 - Cada linha exige pelo menos um documento de origem. O XSD exige número e data da factura de origem; a relação opcional actual com uma factura não cobre automaticamente adiantamentos ou recibos sem factura.
@@ -85,11 +85,11 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 
 O snapshot próprio do recibo foi introduzido em FATURAÇÃO-07 e contém dados do emitente, adquirente, documento, valor, moeda, meio de pagamento e factura de origem quando aplicável.
 
-A versão actual não demonstra, por si só, a captura completa de:
+A versão actual do snapshot conserva proveniência, identificadores e os dados abaixo, mas ainda não demonstra a captura completa de:
 - PaymentRefNo SAF-T final e versão da regra de composição;
 - data/hora e motivo da alteração de estado;
-- SourceID e SourcePayment;
-- código SAF-T normalizado do mecanismo de pagamento;
+- SourceID e SourcePayment (`P` para recibos produzidos pelo motor central);
+- código SAF-T do mecanismo para dinheiro (`NU`), transferência (`TB`) e outros (`OU`), ou a escolha específica Multicaixa (`MB`/`CD`/`CC`);
 - lista de parcelas por meio, com montante e data individual;
 - CustomerID histórico SAF-T;
 - número e data de cada documento de origem por linha;
@@ -99,7 +99,7 @@ A versão actual não demonstra, por si só, a captura completa de:
 
 A implementação futura deve introduzir uma nova versão de snapshot sem reinterpretar silenciosamente recibos antigos. Os recibos legados sem evidência histórica suficiente devem ser classificados como incompletos e bloqueados ou tratados por procedimento de recuperação aprovado.
 
-## Decisões obrigatórias antes de implementar
+## Decisões e trabalho ainda necessários para concluir a implementação
 
 1. Definir os tipos de recibo e a correspondência legal para RC, RG e AR, incluindo a restrição de regime de caixa.
 2. Definir composição e unicidade de PaymentRefNo, incluindo código interno do tipo, série e sequência.
@@ -130,6 +130,4 @@ A implementação futura deve introduzir uma nova versão de snapshot sem reinte
 
 ## Limites e critério de saída
 
-Esta fase é exclusivamente documental. Não altera o XML, o exportador, os snapshots, a emissão fiscal ou as regras contabilísticas. Não declara conformidade SAF-T, homologação ou aceitação AGT.
-
-A implementação de Payments só pode começar depois das decisões acima terem origem aprovada, regra explícita, comportamento legado definido e testes de aceitação escritos.
+A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; a pré-validação verifica os mecanismos e o exportador continua a bloquear toda a secção Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
