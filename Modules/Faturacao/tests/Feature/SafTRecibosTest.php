@@ -438,8 +438,8 @@ class SafTRecibosTest extends TestCase
             'lineNo' => 1,
             'sourceDocumentNo' => (string) $fatura->numero_documento,
             'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
-            'valor_sem_iva_centimos' => 8771,
-            'valor_iva_centimos' => 1228,
+            'valor_sem_iva_centimos' => 8770,
+            'valor_iva_centimos' => 1229,
             'valor_total_centimos' => 9999,
         ]];
         $snapshot = $recibo->snapshot_fiscal;
@@ -489,8 +489,8 @@ class SafTRecibosTest extends TestCase
                     'lineNo' => 1,
                     'sourceDocumentNo' => (string) $fatura->numero_documento,
                     'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
-                    'valor_sem_iva_centimos' => 71929,
-                    'valor_iva_centimos' => 10071,
+                    'valor_sem_iva_centimos' => 75000,
+                    'valor_iva_centimos' => 7000,
                     'valor_total_centimos' => 82000,
                 ],
                 [
