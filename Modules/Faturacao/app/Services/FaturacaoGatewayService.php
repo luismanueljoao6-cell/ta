@@ -6,8 +6,8 @@ use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
-use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Recibo;
 
 /**
  * Fachada estável para os módulos consumidores da Faturação.
