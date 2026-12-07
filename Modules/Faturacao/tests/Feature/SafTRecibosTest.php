@@ -10,6 +10,7 @@ use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Services\SafTExportService;
@@ -116,6 +117,43 @@ class SafTRecibosTest extends TestCase
     protected function recibo(Fatura $fatura, string $valor): Recibo
     {
         return app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, $valor, 'transferencia', $fatura->id);
+    }
+
+    /**
+     * Emite um RG com uma série AGT local autorizada, sem depender de chamadas HTTP.
+     */
+    protected function reciboRegularizacao(Fatura $fatura, string $valor): Recibo
+    {
+        $estabelecimento = 'SEDE';
+        $codigoSerie = 'TESTE-RG-'.uniqid();
+
+        config([
+            'faturacao.agt.ativo' => true,
+            'faturacao.agt.estabelecimento_padrao' => $estabelecimento,
+            'faturacao.agt.rg_alocacao_homologada' => true,
+        ]);
+
+        Serie::create([
+            'empresa_id' => $this->empresa->id,
+            'tipo_documento' => 'RG',
+            'ano' => now()->year,
+            'prefixo' => $codigoSerie,
+            'ultimo_numero' => 0,
+            'agt_codigo' => $codigoSerie,
+            'estabelecimento' => $estabelecimento,
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 9999,
+            'ultimo_numero_autorizado' => 9999,
+            'agt_criada_em' => now(),
+        ]);
+
+        return app(ReciboService::class)->emitirRegularizacao(
+            $this->empresa->id,
+            $this->cliente->id,
+            $valor,
+            'transferencia',
+            $fatura->id,
+        );
     }
 
     /** Simula dados corrompidos: tira os triggers de imutabilidade de `recibos` (só SQLite em memória, descartada no fim do teste). */
@@ -238,7 +276,7 @@ class SafTRecibosTest extends TestCase
     public function test_alocacao_rg_congela_classificacao_fiscal_da_linha_de_origem(): void
     {
         $fatura = $this->faturaEmitida();
-        $recibo = $this->recibo($fatura, '100.00');
+        $recibo = $this->reciboRegularizacao($fatura, '100.00');
         $alocacao = $recibo->alocacoes_fiscais[0] ?? [];
 
         $this->assertSame('IVA', $alocacao['tax_type'] ?? null);
@@ -274,13 +312,13 @@ class SafTRecibosTest extends TestCase
         $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('classes fiscais diferentes');
 
-        $this->recibo($fatura, '100.00');
+        $this->reciboRegularizacao($fatura, '100.00');
     }
 
     public function test_pre_validacao_detecta_classificacao_fiscal_alterada_na_alocacao_rg(): void
     {
         $fatura = $this->faturaEmitida();
-        $recibo = $this->recibo($fatura, '100.00');
+        $recibo = $this->reciboRegularizacao($fatura, '100.00');
         $alocacoes = $recibo->alocacoes_fiscais;
         $alocacoes[0]['tax_code'] = 'ISE';
 
