@@ -154,6 +154,19 @@ class CadeiaFiscalTest extends TestCase
         $recibo->delete();
     }
 
+    public function test_recibo_rascunho_nao_pode_transitar_para_anulado_sem_processo_autorizado(): void
+    {
+        $recibo = Recibo::newFromBuilder([
+            'id' => 1000,
+            'estado' => 'rascunho',
+            'valor' => '100.00',
+        ]);
+
+        $this->expectException(\\DomainException::class);
+
+        $recibo->update(['estado' => 'anulado']);
+    }
+
     public function test_triggers_da_base_de_dados_protegem_recibos_anulados(): void
     {
         if (DB::getDriverName() !== 'sqlite') {
@@ -167,8 +180,15 @@ class CadeiaFiscalTest extends TestCase
             "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_exclusao'"
         );
 
+        $anulacaoCriacao = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_anulacao_na_criacao'"
+        );
+
         $this->assertNotNull($alteracao);
         $this->assertNotNull($exclusao);
+        $this->assertNotNull($anulacaoCriacao);
+        $this->assertStringContainsString("NEW.estado = 'anulado'", $alteracao->sql);
+        $this->assertStringContainsString("NEW.estado = 'anulado'", $anulacaoCriacao->sql);
         $this->assertStringContainsString("'anulado'", $alteracao->sql);
         $this->assertStringContainsString("'anulado'", $exclusao->sql);
     }
