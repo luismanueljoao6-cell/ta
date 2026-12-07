@@ -146,6 +146,8 @@ final class SnapshotFiscalDocumento
                 'nif' => $cliente->nif,
                 'pais' => $cliente->pais,
                 'morada' => $cliente->morada,
+                'telefone' => $cliente->telefone,
+                'email' => $cliente->email,
                 'saft_account_id' => $cliente->saft_account_id,
                 'morada_detalhe' => $cliente->morada_detalhe,
                 'morada_cidade' => $cliente->morada_cidade,
@@ -159,7 +161,7 @@ final class SnapshotFiscalDocumento
         $linhasOrigemPorId = collect($snapshotOrigem['linhas'] ?? [])->keyBy('linha_id');
 
         $snapshotLinhas = $linhas->map(function ($linha) use ($documento, $catalogo, $linhasOrigemPorId): array {
-            $linhaOriginal = $documento instanceof NotaCreditoDebito
+            $linhaOriginal = $documento instanceof NotaCreditoDebito && $documento->tipo === 'credito'
                 ? $linha->linhaFatura
                 : $linha;
             $produtoId = $linhaOriginal?->produto_id;
