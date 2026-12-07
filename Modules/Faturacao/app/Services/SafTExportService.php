@@ -194,7 +194,7 @@ class SafTExportService
         }
 
         if (trim((string) ($emitente['nome_comercial'] ?? '')) !== '' && mb_strlen((string) $emitente['nome_comercial']) > 60) {
-            throw new \\RuntimeException('Cabeçalho SAF-T: BusinessName excede o limite de 60 caracteres do XSD.');
+            throw new \RuntimeException('Cabeçalho SAF-T: BusinessName excede o limite de 60 caracteres do XSD.');
         }
         if (trim((string) ($emitente['nome_comercial'] ?? '')) !== '' && ($emitente['nome_comercial'] ?? null) !== $nome) {
             $cab->appendChild($this->no($doc, 'BusinessName', $emitente['nome_comercial']));
