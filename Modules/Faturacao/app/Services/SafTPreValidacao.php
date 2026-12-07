@@ -111,7 +111,7 @@ class SafTPreValidacao
 
     /**
      * Recibos emitidos no período: numeração, cadeia de hash, campos obrigatórios e
-     * reconciliação com a fatura de origem (mesma empresa, mesmo cliente, soma <= total).
+     * reconciliação das alocações fiscais acumuladas com as linhas da factura de origem.
      *
      * @return list<string>
      */
