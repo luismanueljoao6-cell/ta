@@ -175,6 +175,33 @@ class SafTPreValidacao
                 $erros[] = "{$ref}: data efectiva de pagamento ausente ou divergente do snapshot fiscal; PaymentDate não pode ser inferida.";
             }
 
+            $snapshotRecibo = is_array($recibo->snapshot_fiscal) ? $recibo->snapshot_fiscal : [];
+            $documentoRecibo = is_array($snapshotRecibo['documento'] ?? null) ? $snapshotRecibo['documento'] : [];
+            $configuracaoRecibo = is_array($snapshotRecibo['configuracao_fiscal'] ?? null) ? $snapshotRecibo['configuracao_fiscal'] : [];
+            $meioPagamento = (string) ($documentoRecibo['meio_pagamento'] ?? '');
+            $mecanismoPersistido = $documentoRecibo['saft_payment_mechanism'] ?? null;
+            $mecanismoActual = $recibo->saft_payment_mechanism;
+            $mecanismosPermitidos = ['NU', 'TB', 'OU', 'MB', 'CD', 'CC'];
+
+            if ($mecanismoPersistido !== $mecanismoActual) {
+                $erros[] = "{$ref}: mecanismo de pagamento SAF-T diverge do snapshot fiscal.";
+            } elseif ($meioPagamento === 'multicaixa') {
+                if (! in_array($mecanismoPersistido, ['MB', 'CD', 'CC'], true)) {
+                    $erros[] = "{$ref}: pagamento Multicaixa sem mecanismo SAF-T específico (MB, CD ou CC); não será inferido.";
+                }
+            } else {
+                $mapeamentoMeios = is_array($configuracaoRecibo['saft_meios_pagamento'] ?? null)
+                    ? $configuracaoRecibo['saft_meios_pagamento']
+                    : [];
+                $mecanismoEsperado = $mapeamentoMeios[$meioPagamento] ?? null;
+
+                if (! is_string($mecanismoEsperado)
+                    || ! in_array($mecanismoEsperado, $mecanismosPermitidos, true)
+                    || $mecanismoPersistido !== null) {
+                    $erros[] = "{$ref}: meio de pagamento sem mapeamento SAF-T válido e congelado no snapshot.";
+                }
+            }
+
             try {
                 if (Dinheiro::centimos($recibo->valor) <= 0) {
                     $erros[] = "{$ref}: o valor do recibo tem de ser superior a zero.";
