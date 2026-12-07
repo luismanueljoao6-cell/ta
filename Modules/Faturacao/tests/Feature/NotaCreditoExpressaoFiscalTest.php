@@ -28,11 +28,11 @@ class NotaCreditoExpressaoFiscalTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $notas = app(NotaCreditoDebitoService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => '2', 'preco_unitario' => '100.00', 'taxa_iva' => '14']];
+        $linhas = [['descricao' => 'Serviço', 'quantidade' => '2', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()]];
 
         $fatura = $faturas->emitir($faturas->criarRascunho($empresa, $cliente, $linhas));
         $parcial = $notas->criarRascunho($empresa->id, $cliente->id, 'credito', 'Devolução de uma unidade', [
-            ['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'quantidade', 'descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14'],
+            ['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'quantidade', 'descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
         ], $fatura->id);
         $this->assertSame('Rectificação', $parcial->expressaoFiscal());
 
@@ -41,7 +41,7 @@ class NotaCreditoExpressaoFiscalTest extends TestCase
         $this->assertSame('Anulação', $total->expressaoFiscal());
 
         $debito = $notas->criarRascunho($empresa->id, $cliente->id, 'debito', 'Repasse de despesas', [
-            ['descricao' => 'Despesa', 'quantidade' => '1', 'preco_unitario' => '10.00', 'taxa_iva' => '0'],
+            ['descricao' => 'Despesa', 'quantidade' => '1', 'preco_unitario' => '10.00', 'taxa_iva' => '0', 'tax_point_date' => now()->toDateString()],
         ]);
         $this->assertNull($debito->expressaoFiscal());
     }
