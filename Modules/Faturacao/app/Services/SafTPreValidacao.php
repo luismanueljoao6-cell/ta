@@ -49,16 +49,6 @@ class SafTPreValidacao
         $de = $inicio->toDateString();
         $ate = $fim->toDateString();
 
-        $auditoriaSnapshots = app(AuditarSnapshotsFiscais::class)->auditar($empresa, $inicio, $fim);
-        foreach ($auditoriaSnapshots['documentos'] as $documentoSnapshot) {
-            if ($documentoSnapshot['estado'] === 'completo') {
-                continue;
-            }
-            foreach ($documentoSnapshot['problemas'] as $problemaSnapshot) {
-                $erros[] = "{$documentoSnapshot['referencia']}: snapshot fiscal {$documentoSnapshot['estado']} — {$problemaSnapshot}";
-            }
-        }
-
         foreach ([Fatura::class, NotaCreditoDebito::class] as $modelo) {
             // serie_id => [número sequencial, hash, referência] do documento anterior
             $anterior = [];
