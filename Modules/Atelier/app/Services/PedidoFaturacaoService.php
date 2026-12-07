@@ -69,6 +69,9 @@ class PedidoFaturacaoService
                 throw PedidoException::clienteSemDadosFaturacao();
             }
 
+            if (! in_array($pedido->status, ['pronto_para_retirada', 'entregue'], true)) {
+                throw new PedidoException('A factura final só pode ser gerada depois de o serviço estar concluído.');
+            }
             if ($pedido->servico_concluido_em === null) {
                 throw new PedidoException('Regista a data de conclusão do serviço antes de gerar a factura.');
             }
