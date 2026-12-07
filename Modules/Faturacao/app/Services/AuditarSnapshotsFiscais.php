@@ -116,10 +116,34 @@ class AuditarSnapshotsFiscais
             }
         }
 
-        foreach (['numero_registo_comercial', 'tax_entity'] as $campo) {
-            if (trim((string) ($emitente[$campo] ?? '')) === '') {
-                $problemas[] = "O snapshot do emitente não contém {$campo}, obrigatório no cabeçalho SAF-T.";
+        $nomeEmitente = trim((string) (($emitente['nome_legal'] ?? null) ?: ($emitente['nome_comercial'] ?? '')));
+        $nifEmitente = trim((string) ($emitente['nif'] ?? ''));
+        $moradaEmitente = trim((string) ($emitente['morada'] ?? ''));
+        $municipioEmitente = trim((string) ($emitente['municipio'] ?? ''));
+        if ($nomeEmitente === '' || mb_strlen($nomeEmitente) > 200) {
+            $problemas[] = 'O snapshot do emitente não contém nome legal/comercial válido para CompanyName.';
+        }
+        if (! preg_match('/^[0-9]{10,15}$/', $nifEmitente)) {
+            $problemas[] = 'O snapshot do emitente não contém NIF válido para TaxRegistrationNumber.';
+        }
+        if ($moradaEmitente === '' || mb_strlen($moradaEmitente) > 200
+            || $municipioEmitente === '' || mb_strlen($municipioEmitente) > 50) {
+            $problemas[] = 'O snapshot do emitente não contém morada e município válidos para CompanyAddress.';
+        }
+        foreach (['numero_registo_comercial' => 50, 'tax_entity' => 20] as $campo => $limite) {
+            $valor = trim((string) ($emitente[$campo] ?? ''));
+            if ($valor === '' || mb_strlen($valor) > $limite) {
+                $problemas[] = "O snapshot do emitente não contém {$campo} válido para o cabeçalho SAF-T.";
             }
+        }
+
+        $paisAdquirente = strtoupper(trim((string) ($adquirente['pais'] ?? '')));
+        $paisAdquirente = $paisAdquirente === 'ANGOLA' ? 'AO' : $paisAdquirente;
+        if (! preg_match('/^[A-Z]{2}$/', $paisAdquirente)) {
+            $problemas[] = 'O país do adquirente no snapshot não é um código ISO de duas letras.';
+        }
+        if (trim((string) ($adquirente['nif'] ?? '')) === '' && $paisAdquirente !== 'AO') {
+            $problemas[] = 'O adquirente estrangeiro não tem identificação fiscal; não pode usar o NIF genérico reservado a compradores domésticos.';
         }
 
         foreach (['morada_detalhe', 'morada_cidade', 'pais', 'saft_self_billing_indicator'] as $campo) {
