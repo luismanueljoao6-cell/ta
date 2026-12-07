@@ -113,31 +113,14 @@ class ReciboService
             throw new \InvalidArgumentException('Um recibo de regularização (RG) tem de referir a fatura que regulariza.');
         }
 
-        // O Anexo I do Decreto Executivo 683/25 prevê paymentReceipt para RC, RG e AR.
-        // RC só pode ser usado no regime de IVA de caixa; ambos os tipos suportados
-        // exigem alocação por linha congelada e homologada antes da comunicação.
+        // A especificação publicada e o schema vivo 2.0 da AGT divergem quanto ao payload RC.
+        // Manter o tipo bloqueado até existir esclarecimento escrito ou homologação reproduzível.
         if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
-            if ($faturaId === null) {
-                throw new \DomainException('Um recibo RC comunicado à AGT tem de identificar a factura de origem, incluindo a factura de adiantamento quando aplicável.');
-            }
-
-            $faturaOrigem = Fatura::withoutGlobalScopes()
-                ->where('empresa_id', $empresaId)
-                ->find($faturaId);
-            $snapshotOrigem = is_array($faturaOrigem?->snapshot_fiscal) ? $faturaOrigem->snapshot_fiscal : [];
-            $regimesOrigem = $snapshotOrigem['configuracao_fiscal']['regimes_especiais'] ?? [];
-
-            if (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true) {
-                throw new \DomainException('O tipo RC exige que a factura de origem tenha sido emitida com o regime de IVA de caixa congelado no snapshot fiscal.');
-            }
-
-            if (! config('faturacao.agt.rc_alocacao_homologada')) {
-                throw new \DomainException('A emissão de recibos RC com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RC_ALOCACAO_HOMOLOGADA).');
-            }
+            throw new \\DomainException('A comunicação AGT de recibos RC permanece bloqueada: o Anexo I do Decreto Executivo 683/25 prevê paymentReceipt, mas o schema vivo 2.0 da AGT indica lines para RC. Aguardar esclarecimento oficial ou homologação; não converter RC em RG.');
         }
 
         if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
-            throw new \DomainException('A emissão de recibos RC/RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
+            throw new \\DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
 
         try {
@@ -154,7 +137,7 @@ class ReciboService
                     $this->validarFatura($empresaId, $clienteId, $faturaId, $centimos);
                 }
 
-                $alocacoesFiscais = in_array($tipo, ['RC', 'RG'], true) && config('faturacao.agt.ativo')
+                $alocacoesFiscais = $tipo === 'RG' && config('faturacao.agt.ativo')
                     ? $this->construirAlocacoesFiscais($empresaId, (int) $faturaId, $centimos)
                     : null;
 
@@ -288,7 +271,7 @@ class ReciboService
             ->exists();
 
         if ($temRectificativos || $temAbatimentos) {
-            throw new \DomainException('A submissão AGT de recibos RC/RG com notas de crédito/débito ou abatimentos fica bloqueada até existir alocação fiscal por linha homologada para esses documentos.');
+            throw new \DomainException('A submissão AGT de recibos RG com notas de crédito/débito ou abatimentos fica bloqueada até existir alocação fiscal por linha homologada para esses documentos.');
         }
 
         $totalBruto = Dinheiro::centimos($fatura->valor_total);
@@ -408,7 +391,7 @@ class ReciboService
             $alocacoesAnteriores = $reciboAnterior->alocacoes_fiscais;
 
             if (! is_array($alocacoesAnteriores) || count($alocacoesAnteriores) !== count($linhas)) {
-                throw new \DomainException('Já existem recibos sem alocação fiscal completa por linha; não é seguro submeter novos recibos RC/RG para esta factura.');
+                throw new \DomainException('Já existem recibos sem alocação fiscal completa por linha; não é seguro submeter novos recibos RG para esta factura.');
             }
 
             $linhasAnteriores = [];
