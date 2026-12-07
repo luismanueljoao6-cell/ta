@@ -116,13 +116,24 @@ class SafTExportService
         return $no;
     }
 
-    protected function cabecalho(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim): DOMElement
+    protected function cabecalho(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim, ?array $emitenteSnapshot = null): DOMElement
     {
-        $registoComercial = trim((string) $empresa->numero_registo_comercial);
-        $nif = trim((string) $empresa->nif);
-        $nome = trim((string) ($empresa->nome_legal ?: $empresa->nome_comercial));
-        $morada = trim((string) $empresa->morada);
-        $municipio = trim((string) $empresa->municipio);
+        $emitente = $emitenteSnapshot ?? [
+            'numero_registo_comercial' => $empresa->numero_registo_comercial,
+            'nif' => $empresa->nif,
+            'nome_legal' => $empresa->nome_legal,
+            'nome_comercial' => $empresa->nome_comercial,
+            'morada' => $empresa->morada,
+            'municipio' => $empresa->municipio,
+            'provincia' => $empresa->provincia,
+            'telefone' => $empresa->telefone,
+            'email' => $empresa->email,
+        ];
+        $registoComercial = trim((string) ($emitente['numero_registo_comercial'] ?? ''));
+        $nif = trim((string) ($emitente['nif'] ?? ''));
+        $nome = trim((string) (($emitente['nome_legal'] ?? null) ?: ($emitente['nome_comercial'] ?? '')));
+        $morada = trim((string) ($emitente['morada'] ?? ''));
+        $municipio = trim((string) ($emitente['municipio'] ?? ''));
 
         $identificadores = [
             'numero_registo_comercial' => $registoComercial,
@@ -154,15 +165,15 @@ class SafTExportService
             $cab->appendChild($this->no($doc, $nomeCampo, $valor));
         }
 
-        if (trim((string) $empresa->nome_comercial) !== '' && $empresa->nome_comercial !== $nome) {
-            $cab->appendChild($this->no($doc, 'BusinessName', $empresa->nome_comercial));
+        if (trim((string) ($emitente['nome_comercial'] ?? '')) !== '' && ($emitente['nome_comercial'] ?? null) !== $nome) {
+            $cab->appendChild($this->no($doc, 'BusinessName', $emitente['nome_comercial']));
         }
 
         $moradaEmpresa = $doc->createElement('CompanyAddress');
         $moradaEmpresa->appendChild($this->no($doc, 'AddressDetail', $morada));
         $moradaEmpresa->appendChild($this->no($doc, 'City', $municipio));
-        if (trim((string) $empresa->provincia) !== '') {
-            $moradaEmpresa->appendChild($this->no($doc, 'Province', $empresa->provincia));
+        if (trim((string) ($emitente['provincia'] ?? '')) !== '') {
+            $moradaEmpresa->appendChild($this->no($doc, 'Province', $emitente['provincia']));
         }
         $moradaEmpresa->appendChild($this->no($doc, 'Country', 'AO'));
         $cab->appendChild($moradaEmpresa);
@@ -184,11 +195,11 @@ class SafTExportService
             $cab->appendChild($this->no($doc, $nomeCampo, $valor));
         }
 
-        if (trim((string) $empresa->telefone) !== '') {
-            $cab->appendChild($this->no($doc, 'Telephone', $empresa->telefone));
+        if (trim((string) ($emitente['telefone'] ?? '')) !== '') {
+            $cab->appendChild($this->no($doc, 'Telephone', $emitente['telefone']));
         }
-        if (trim((string) $empresa->email) !== '') {
-            $cab->appendChild($this->no($doc, 'Email', $empresa->email));
+        if (trim((string) ($emitente['email'] ?? '')) !== '') {
+            $cab->appendChild($this->no($doc, 'Email', $emitente['email']));
         }
 
         return $cab;
