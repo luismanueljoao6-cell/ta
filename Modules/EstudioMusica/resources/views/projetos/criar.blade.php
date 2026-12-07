@@ -72,7 +72,14 @@
             </div>
             <div data-estudio-campo-pacote @if (old('tipo_cobranca', 'hora') !== 'pacote') hidden @endif>
                 <label class="block text-sm font-medium text-slate-700">Valor do pacote (Kz)</label>
-                <input type="number" step="0.01" min="0" name="valor_pacote" class="mt-1 w-full rounded-md border-slate-300 text-sm">
+                <input type="number" step="0.01" min="0" name="valor_pacote" value="{{ old('valor_pacote') }}" class="mt-1 w-full rounded-md border-slate-300 text-sm">
+                <label class="mt-3 block text-sm font-medium text-slate-700">Produto/serviço fiscal do pacote</label>
+                <select name="produto_faturacao_id" class="mt-1 w-full rounded-md border-slate-300 text-sm">
+                    <option value="">Seleccionar produto de serviço</option>
+                    @foreach ($produtosServico as $produto)
+                        <option value="{{ $produto->id }}" @selected(old('produto_faturacao_id') == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                    @endforeach
+                </select>
             </div>
             <div>
                 <label class="block text-sm font-medium text-slate-700">Sinal (%) — em branco usa a percentagem por omissão</label>
