@@ -436,7 +436,7 @@ class ReciboService
                 || $imposto > $impostosRestantes[$indice]
                 || $liquido + $imposto > $brutosRestantes[$indice]
             ) {
-                throw new \\DomainException('A distribuição do recibo ultrapassa o saldo líquido, IVA ou bruto de uma linha; a emissão foi bloqueada.');
+                throw new \DomainException('A distribuição do recibo ultrapassa o saldo líquido, IVA ou bruto de uma linha; a emissão foi bloqueada.');
             }
 
             $bruto = $liquido + $imposto;
@@ -459,7 +459,7 @@ class ReciboService
             || $impostoAlocado !== $impostoRecebido
             || $brutoAlocado !== $valorBrutoCentimos
         ) {
-            throw new \\DomainException('A distribuição fiscal por linha não reconcilia com os valores assinados do recibo; a emissão foi bloqueada.');
+            throw new \DomainException('A distribuição fiscal por linha não reconcilia com os valores assinados do recibo; a emissão foi bloqueada.');
         }
 
         return $alocacoes;
