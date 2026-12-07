@@ -318,8 +318,9 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
   o pedido à AGT segue sem bloco `taxes` — confirmar em homologação.
 - Limite de crédito também por taxa de IVA, além do total bruto.
 - SAF-T: `ProductID`/`ProductVersion` configuráveis; validação contra o XSD oficial
-  (`FATURACAO_SAFT_XSD_PATH`); estados `validado_xsd` / `gerado_sem_validacao` /
-  `rejeitado_xsd`; versões anteriores do mesmo período guardadas em `historico/`.
+  (`FATURACAO_SAFT_XSD_PATH`); só o XSD 1.01_01 adoptado permite publicação e download.
+  Sem XSD ou com esquema diferente, o XML fica em `rejeitados/` apenas para diagnóstico;
+  versões anteriormente validadas do mesmo período ficam em `historico/`.
 
 **Em aberto (não resolvido):**
 - SAF-T (AO) completo: `TaxTable`, `DocumentTotals`, recibos e o limite do campo
