@@ -12,9 +12,10 @@ use Modules\Faturacao\Models\FaturaLinha;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
 use Modules\Faturacao\Models\Recibo;
-use Modules\Faturacao\Support\SafTPaymentMechanism;
-use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
+use Modules\Faturacao\Support\Dinheiro;
+use Modules\Faturacao\Support\SafTPaymentMechanism;
+use RuntimeException;
 use Modules\Faturacao\Support\Jws;
 use RuntimeException;
 
