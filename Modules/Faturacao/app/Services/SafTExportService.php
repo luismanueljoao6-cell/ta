@@ -392,7 +392,7 @@ class SafTExportService
         foreach ($faturas as $f) {
             $snapshot = is_array($f->snapshot_fiscal) ? $f->snapshot_fiscal : [];
             $this->acumularDadosMestres($snapshot, $dadosMestres);
-            $vendas->appendChild($this->documento($doc, $f->tipoDocumentoFiscal(), $f, 'CreditAmount', $impostosUsados));
+            $vendas->appendChild($this->documento($doc, $f->tipoDocumentoFiscal(), $f, 'CreditAmount', $impostosUsados, $snapshot));
             $totalCredito += Dinheiro::centimos($f->valor_sem_iva);
             $entradas++;
         }
@@ -406,7 +406,7 @@ class SafTExportService
             $snapshot = is_array($n->snapshot_fiscal) ? $n->snapshot_fiscal : [];
             $this->acumularDadosMestres($snapshot, $dadosMestres);
             $ehCredito = $n->tipo === 'credito';
-            $vendas->appendChild($this->documento($doc, $n->tipoDocumentoFiscal(), $n, $ehCredito ? 'DebitAmount' : 'CreditAmount', $impostosUsados));
+            $vendas->appendChild($this->documento($doc, $n->tipoDocumentoFiscal(), $n, $ehCredito ? 'DebitAmount' : 'CreditAmount', $impostosUsados, $snapshot));
             $ehCredito
                 ? $totalDebito += Dinheiro::centimos($n->valor_sem_iva)
                 : $totalCredito += Dinheiro::centimos($n->valor_sem_iva);
@@ -423,30 +423,120 @@ class SafTExportService
         return $fonte;
     }
 
-    /** @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados */
-    protected function documento(DOMDocument $doc, string $tipo, Fatura|NotaCreditoDebito $m, string $campoValor, array &$impostosUsados): DOMElement
+    /**
+     * Serializa factura/nota exclusivamente com dados históricos congelados.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados
+     */
+    protected function documento(DOMDocument $doc, string $tipo, Fatura|NotaCreditoDebito $m, string $campoValor, array &$impostosUsados, array $snapshot): DOMElement
     {
-        $no = $doc->createElement('Invoice');
+        if ($tipo === 'FA') {
+            throw new \RuntimeException("A fatura de adiantamento {$m->numero_documento} não tem mapeamento confirmado no InvoiceType do XSD 1.01_01; exportação interrompida.");
+        }
 
+        if (! preg_match('/^[^ ]+ [^\/^ ]+\/[0-9]+$/', (string) $m->numero_documento)) {
+            throw new \RuntimeException("O número {$m->numero_documento} não respeita o formato InvoiceNo/PaymentRefNo do XSD SAF-T AO.");
+        }
+
+        $identificadores = $snapshot['identificadores_saft'] ?? [];
+        $customerId = $identificadores['customer_id'] ?? null;
+        $configuracao = $snapshot['configuracao_fiscal'] ?? [];
+        $regimes = $configuracao['regimes_especiais'] ?? [];
+        $sourceId = trim((string) ($configuracao['source_id'] ?? ''));
+        $sourceBilling = strtoupper(trim((string) ($configuracao['source_billing'] ?? '')));
+
+        if (! is_string($customerId) || ! preg_match('/^C[a-f0-9]{29}$/', $customerId)) {
+            throw new \RuntimeException("Documento {$m->numero_documento}: CustomerID histórico ausente ou inválido.");
+        }
+        if ($sourceId === '' || strlen($sourceId) > 30 || ! in_array($sourceBilling, ['P', 'I', 'M'], true)) {
+            throw new \RuntimeException("Documento {$m->numero_documento}: SourceID/SourceBilling sem origem válida congelada.");
+        }
+        foreach (['autofaturacao', 'iva_caixa', 'faturacao_terceiros'] as $indicador) {
+            if (! array_key_exists($indicador, $regimes) || ! in_array($regimes[$indicador], [0, 1, false, true, '0', '1'], true)) {
+                throw new \RuntimeException("Documento {$m->numero_documento}: regime especial {$indicador} não foi declarado explicitamente.");
+            }
+        }
+        if (! $m->data_hora_sistema || ! $m->data_emissao || trim((string) $m->hash) === '' || $m->chave_versao === null) {
+            throw new \RuntimeException("Documento {$m->numero_documento}: data de sistema, hash ou controlo de hash em falta.");
+        }
+
+        $no = $doc->createElement('Invoice');
         $no->appendChild($this->no($doc, 'InvoiceNo', $m->numero_documento));
-        $no->appendChild($this->no($doc, 'InvoiceType', $tipo));
-        $no->appendChild($this->no($doc, 'InvoiceStatus', 'N'));
-        $no->appendChild($this->no($doc, 'InvoiceDate', $m->data_emissao->format('Y-m-d')));
-        $no->appendChild($this->no($doc, 'SystemEntryDate', $m->data_hora_sistema->format('Y-m-d\TH:i:s')));
-        $no->appendChild($this->no($doc, 'CustomerID', $m->cliente_id));
+
+        $estado = $doc->createElement('DocumentStatus');
+        $estado->appendChild($this->no($doc, 'InvoiceStatus', 'N'));
+        $estado->appendChild($this->no($doc, 'InvoiceStatusDate', $m->data_hora_sistema->format('Y-m-d\TH:i:s')));
+        $estado->appendChild($this->no($doc, 'SourceID', $sourceId));
+        $estado->appendChild($this->no($doc, 'SourceBilling', $sourceBilling));
+        $no->appendChild($estado);
+
         $no->appendChild($this->no($doc, 'Hash', $m->hash));
         $no->appendChild($this->no($doc, 'HashControl', $m->chave_versao));
+        $no->appendChild($this->no($doc, 'InvoiceDate', $m->data_emissao->format('Y-m-d')));
+        $no->appendChild($this->no($doc, 'InvoiceType', $tipo));
 
-        foreach ($m->linhas as $linha) {
-            [$tipoImposto, $codigoImposto, $motivo] = $this->classificarImposto($m, $linha);
-            $taxa = number_format((float) $linha->taxa_iva, 2, '.', '');
+        $regimesEspeciais = $doc->createElement('SpecialRegimes');
+        $regimesEspeciais->appendChild($this->no($doc, 'SelfBillingIndicator', (int) $regimes['autofaturacao']));
+        $regimesEspeciais->appendChild($this->no($doc, 'CashVATSchemeIndicator', (int) $regimes['iva_caixa']));
+        $regimesEspeciais->appendChild($this->no($doc, 'ThirdPartiesBillingIndicator', (int) $regimes['faturacao_terceiros']));
+        $no->appendChild($regimesEspeciais);
+
+        $no->appendChild($this->no($doc, 'SourceID', $sourceId));
+        $no->appendChild($this->no($doc, 'SystemEntryDate', $m->data_hora_sistema->format('Y-m-d\TH:i:s')));
+        $no->appendChild($this->no($doc, 'CustomerID', $customerId));
+
+        $linhasSnapshot = (array) ($snapshot['linhas'] ?? []);
+        if ($linhasSnapshot === []) {
+            throw new \RuntimeException("Documento {$m->numero_documento}: snapshot sem linhas fiscais.");
+        }
+
+        foreach (array_values($linhasSnapshot) as $indice => $linhaSnapshot) {
+            $produto = $linhaSnapshot['produto'] ?? [];
+            $productCode = $produto['identificadores_saft']['product_code'] ?? null;
+            $productDescription = trim((string) ($produto['descricao'] ?? ''));
+            $unit = trim((string) ($produto['unidade'] ?? ''));
+            $taxPointDate = trim((string) ($linhaSnapshot['tax_point_date'] ?? ''));
+            $descricao = trim((string) ($linhaSnapshot['descricao'] ?? ''));
+
+            if (! is_string($productCode) || ! preg_match('/^P[a-f0-9]{59}$/', $productCode)
+                || $productDescription === '' || $unit === '' || $taxPointDate === '' || $descricao === '') {
+                throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": ProductCode, descrição/unidade ou TaxPointDate histórica em falta.");
+            }
+
+            $motivoSnapshot = $linhaSnapshot['motivo_isencao']['codigo'] ?? null;
+            $linhaFiscal = (object) [
+                'taxa_iva' => $linhaSnapshot['taxa_iva'] ?? null,
+                'motivo_isencao' => $motivoSnapshot,
+            ];
+            [$tipoImposto, $codigoImposto, $motivo] = $this->classificarImposto($m, $linhaFiscal);
+            $taxa = number_format((float) $linhaSnapshot['taxa_iva'], 2, '.', '');
             $impostosUsados["{$tipoImposto}|{$codigoImposto}|{$taxa}"] = [$tipoImposto, $codigoImposto, $taxa];
 
             $l = $doc->createElement('Line');
-            $l->appendChild($this->no($doc, 'Description', $linha->descricao));
-            $l->appendChild($this->no($doc, 'Quantity', $linha->quantidade));
-            $l->appendChild($this->no($doc, 'UnitPrice', Dinheiro::formatar(Dinheiro::centimos($linha->preco_unitario))));
-            $l->appendChild($this->no($doc, $campoValor, Dinheiro::formatar(Dinheiro::centimos($linha->valor_sem_iva))));
+            $l->appendChild($this->no($doc, 'LineNumber', $indice + 1));
+            $l->appendChild($this->no($doc, 'ProductCode', $productCode));
+            $l->appendChild($this->no($doc, 'ProductDescription', $productDescription));
+            $l->appendChild($this->no($doc, 'Quantity', $linhaSnapshot['quantidade']));
+            $l->appendChild($this->no($doc, 'UnitOfMeasure', $unit));
+            $l->appendChild($this->no($doc, 'UnitPrice', Dinheiro::formatar(Dinheiro::centimos($linhaSnapshot['preco_unitario']))));
+            $l->appendChild($this->no($doc, 'TaxPointDate', $taxPointDate));
+
+            if ($m instanceof NotaCreditoDebito && $m->tipo === 'credito') {
+                $faturaOrigem = Fatura::withoutGlobalScopes()
+                    ->where('empresa_id', $m->empresa_id)
+                    ->find($m->fatura_id);
+                if (! $faturaOrigem || trim((string) $faturaOrigem->numero_documento) === '') {
+                    throw new \RuntimeException("Nota {$m->numero_documento}: referência à factura original em falta.");
+                }
+                $referencias = $doc->createElement('References');
+                $referencias->appendChild($this->no($doc, 'Reference', $faturaOrigem->numero_documento));
+                $referencias->appendChild($this->no($doc, 'Reason', mb_substr((string) $m->motivo, 0, 50)));
+                $l->appendChild($referencias);
+            }
+
+            $l->appendChild($this->no($doc, 'Description', $descricao));
+            $l->appendChild($this->no($doc, $campoValor, Dinheiro::formatar(Dinheiro::centimos($linhaSnapshot['valor_sem_iva']))));
 
             $imposto = $doc->createElement('Tax');
             $imposto->appendChild($this->no($doc, 'TaxType', $tipoImposto));
@@ -456,6 +546,11 @@ class SafTExportService
             $l->appendChild($imposto);
 
             if ($motivo !== null) {
+                $mencao = trim((string) ($linhaSnapshot['motivo_isencao']['mencao'] ?? ''));
+                if ($mencao === '') {
+                    throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": motivo de isenção sem menção fiscal congelada.");
+                }
+                $l->appendChild($this->no($doc, 'TaxExemptionReason', $mencao));
                 $l->appendChild($this->no($doc, 'TaxExemptionCode', $motivo));
             }
 
