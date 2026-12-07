@@ -157,7 +157,7 @@ class Recibo extends Model implements DocumentoFiscalInterface
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['estado', 'numero_documento', 'valor', 'meio_pagamento'])
+            ->logOnly(['estado', 'numero_documento', 'valor', 'meio_pagamento', 'saft_payment_mechanism'])
             ->logOnlyDirty()
             ->useLogName('recibos');
     }
