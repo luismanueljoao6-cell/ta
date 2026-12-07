@@ -170,11 +170,13 @@ class FaturacaoEstudioTest extends TestCase
         $this->assertSame('114000.00', $fatura->valor_total);
         $this->assertSame(114000.0, $projeto->valorDevido());
     }
+
     public function test_sinal_permanece_bloqueado_ate_suporte_fiscal_de_adiantamento(): void
     {
         $this->expectException(\DomainException::class);
         $this->faturacao->gerarFaturaSinal($this->projeto());
     }
+
     public function test_anular_a_factura_final_permite_refaturar_o_pacote_completo(): void
     {
         $projeto = $this->concluirProjeto($this->projeto());
@@ -186,6 +188,7 @@ class FaturacaoEstudioTest extends TestCase
 
         $this->assertSame('114000.00', $novaFatura->valor_total);
     }
+
     public function test_fatura_anulada_nao_deixa_o_projeto_por_hora_com_divida_fantasma(): void
     {
         $projeto = $this->projeto('hora');
@@ -249,6 +252,7 @@ class FaturacaoEstudioTest extends TestCase
         $this->assertSame(114000.0, $projeto->valorTotalRecebido());
         $this->assertTrue($projeto->financeiramenteQuitado());
     }
+
     public function test_recibo_ligado_pelas_duas_vias_nao_conta_a_dobrar(): void
     {
         $projeto = $this->projeto('hora');
@@ -260,6 +264,7 @@ class FaturacaoEstudioTest extends TestCase
         $this->assertSame(5700.0, $projeto->valorTotalRecebido());
         $this->assertSame('5700.00', $recibo->valor);
     }
+
     public function test_pagamento_por_omissao_recebe_o_que_falta_depois_de_uma_nota_de_credito(): void
     {
         $projeto = $this->projeto('hora');
@@ -302,6 +307,7 @@ class FaturacaoEstudioTest extends TestCase
 
         $this->faturacao->gerarFaturaSaldoFinal($projeto);
     }
+
     public function test_sessao_cobrada_ao_cêntimo_e_nao_a_milesimos_de_hora(): void
     {
         // 20 minutos a 5.000 Kz/h = 1.666,67 (antes: 0,333 h × 5.000 = 1.665,00).
@@ -419,6 +425,7 @@ class FaturacaoEstudioTest extends TestCase
         $this->expectException(\DomainException::class);
         $gateway->abaterAdiantamento($this->empresa->id, $fa->id, $ft->id, '45600.00', 'estudio-fa-ft-0001');
     }
+
     public function test_sinal_nao_e_emitido_como_ft_mesmo_com_agt_desactivada(): void
     {
         config(['faturacao.agt.ativo' => false]);
@@ -428,5 +435,4 @@ class FaturacaoEstudioTest extends TestCase
 
         $this->faturacao->gerarFaturaSinal($this->projeto());
     }
-
 }
