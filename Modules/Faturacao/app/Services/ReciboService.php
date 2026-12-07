@@ -349,10 +349,10 @@ class ReciboService
                 ->classificarImposto($fatura, $linha, $configuracaoFiscalOrigem);
 
             $classificacao = [
-                'tax_type' => $classificacao['tax_type'],
-                'tax_code' => $classificacao['tax_code'],
-                'tax_exemption_code' => $classificacao['tax_exemption_code'],
-                'tax_percentage' => $classificacao['tax_percentage'],
+                'tax_type' => $tipoImposto,
+                'tax_code' => $codigoImposto,
+                'tax_exemption_code' => $codigoIsencao,
+                'tax_percentage' => (string) $linha->taxa_iva,
             ];
             $classificacoesPorLinha[$indice] = $classificacao;
             $classesFiscais[hash('sha256', json_encode($classificacao, JSON_THROW_ON_ERROR))] = true;
