@@ -12,6 +12,7 @@ class NotaCreditoDebitoLinha extends Model
 
     protected $fillable = [
         'nota_credito_debito_id',
+        'produto_id',
         'fatura_linha_id',
         'tipo_ajuste',
         'descricao',
