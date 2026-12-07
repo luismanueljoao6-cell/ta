@@ -86,7 +86,7 @@ class SafTExportService
     {
         $numeroValidacao = trim((string) config('faturacao.saft_software_validation_number', ''));
 
-        return app()->isProduction() && $numeroValidacao === '';
+        return app()->isProduction() && ($numeroValidacao === '' || $numeroValidacao === '0');
     }
 
     /** Devolve a mensagem de erro do período, ou null se for válido. */
@@ -146,6 +146,10 @@ class SafTExportService
             'faturacao.saft_software_validation_number' => trim((string) config('faturacao.saft_software_validation_number')),
         ];
 
+        if (! preg_match('~^[^/]+/[^/]+$~', trim((string) config('faturacao.saft_product_id', '')))) {
+            throw new \\RuntimeException('Cabeçalho SAF-T: ProductID deve seguir o formato Nome da aplicação/Nome da empresa produtora.');
+        }
+
         foreach ($identificadores as $campo => $valor) {
             if ($valor === '') {
                 throw new \RuntimeException("Cabeçalho SAF-T: falta preencher {$campo}; exportação interrompida.");
@@ -187,7 +191,7 @@ class SafTExportService
             'TaxEntity' => config('faturacao.saft_tax_entity'),
             'ProductCompanyTaxID' => config('faturacao.saft_product_company_tax_id'),
             'SoftwareValidationNumber' => config('faturacao.saft_software_validation_number'),
-            'ProductID' => (string) config('faturacao.agt.software.product_id', 'Saas1'),
+            'ProductID' => trim((string) config('faturacao.saft_product_id', '')),
             'ProductVersion' => (string) config('faturacao.agt.software.product_version', '1.0.0'),
         ];
 
