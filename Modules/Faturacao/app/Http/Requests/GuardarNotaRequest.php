@@ -30,7 +30,7 @@ class GuardarNotaRequest extends FormRequest
             'motivo' => ['required', 'string', 'min:3', 'max:60'],
 
             'linhas' => ['required', 'array', 'min:1', 'max:100'],
-            'linhas.*.produto_id' => ['nullable', 'integer', Rule::exists('produtos', 'id')->where('empresa_id', $empresaId)],
+            'linhas.*.produto_id' => [$credito ? 'nullable' : 'required', 'integer', Rule::exists('produtos', 'id')->where('empresa_id', $empresaId)],
             'linhas.*.fatura_linha_id' => [$credito ? 'required' : 'nullable', 'integer'],
             'linhas.*.tipo_ajuste' => [$credito ? 'required' : 'nullable', Rule::in(['quantidade', 'valor'])],
             'linhas.*.valor_ajuste' => ['required_if:linhas.*.tipo_ajuste,valor', 'nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999999.99'],
