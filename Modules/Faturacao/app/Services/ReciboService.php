@@ -395,13 +395,16 @@ class ReciboService
             $impostoAcumulado += $somaImpostoAnterior;
         }
 
+        if ($valorBrutoCentimos > $totalBruto - $brutoAcumulado) {
+            throw new \\DomainException('O recibo excede o saldo bruto ainda disponível na factura. A alocação foi bloqueada.');
+        }
+
         $brutoAcumuladoComNovo = $brutoAcumulado + $valorBrutoCentimos;
         $impostoAcumuladoAlvo = Dinheiro::multiplicarDividirPorExcesso($brutoAcumuladoComNovo, $totalImposto, $totalBruto);
         $impostoRecebido = $impostoAcumuladoAlvo - $impostoAcumulado;
 
         if (
-            $valorBrutoCentimos > $totalBruto - $brutoAcumulado
-            || $impostoRecebido < 0
+            $impostoRecebido < 0
             || $impostoRecebido > array_sum($impostosRestantes)
         ) {
             throw new \DomainException('O recibo excede o saldo bruto ou o saldo de IVA ainda disponível na factura. A alocação foi bloqueada.');
