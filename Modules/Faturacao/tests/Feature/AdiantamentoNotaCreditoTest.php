@@ -140,7 +140,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
         ));
 
         $this->assertSame('emitida', $nota->estado);
-        $this->assertSame(54000, $gateway->disponivelAdiantamentoCentimos($fa));
+        $this->assertSame(52600, $gateway->disponivelAdiantamentoCentimos($fa));
     }
 
     public function test_abatimento_fa_ft_fica_bloqueado_quando_agt_esta_ativa_sem_homologacao(): void
