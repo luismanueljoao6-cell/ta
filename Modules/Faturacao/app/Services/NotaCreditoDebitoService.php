@@ -263,6 +263,9 @@ class NotaCreditoDebitoService
 
         return array_values(array_map(function (array $dados) use ($originais): array {
             $original = $originais->get((int) $dados['fatura_linha_id']);
+            if ($original->produto_id === null || $original->tax_point_date === null) {
+                throw new \\DomainException("A linha original {$original->id} não tem produto de catálogo ou TaxPointDate; não é possível emitir uma nota fiscal consistente.");
+            }
             $tipoAjuste = $dados['tipo_ajuste'] ?? 'quantidade';
 
             if (! in_array($tipoAjuste, ['quantidade', 'valor'], true)) {
