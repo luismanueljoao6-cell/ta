@@ -47,8 +47,8 @@
                 </select>
             </div>
 
-            <div id="tipo-multicaixa-campo" hidden>
-                <label for="saft_payment_mechanism" class="block text-sm font-medium text-slate-700">Tipo de pagamento Multicaixa</label>
+            <div>
+                <label for="saft_payment_mechanism" class="block text-sm font-medium text-slate-700">Tipo de pagamento Multicaixa (preencher apenas quando aplicável)</label>
                 <select name="saft_payment_mechanism" id="saft_payment_mechanism" class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
                     <option value="">Escolhe o tipo</option>
                     <option value="MB" @selected(old('saft_payment_mechanism') === 'MB')>Referência Multicaixa</option>
@@ -64,19 +64,4 @@
 
         <p class="mt-4 text-sm"><a href="{{ route('faturacao.faturas.mostrar', $fatura->id) }}" class="font-medium text-indigo-600 hover:text-indigo-500">← Voltar à fatura</a></p>
     </div>
-    <script>
-        (() => {
-            const meio = document.getElementById('meio_pagamento');
-            const campo = document.getElementById('tipo-multicaixa-campo');
-            const detalhe = document.getElementById('saft_payment_mechanism');
-            const actualizar = () => {
-                const aplicavel = meio.value === 'multicaixa';
-                campo.hidden = !aplicavel;
-                detalhe.required = aplicavel;
-                if (!aplicavel) detalhe.value = '';
-            };
-            meio.addEventListener('change', actualizar);
-            actualizar();
-        })();
-    </script>
 @endsection
