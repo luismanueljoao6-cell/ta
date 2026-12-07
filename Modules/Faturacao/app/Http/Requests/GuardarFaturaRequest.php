@@ -23,7 +23,7 @@ class GuardarFaturaRequest extends FormRequest
             'observacoes' => ['nullable', 'string', 'max:1000'],
 
             'linhas' => ['required', 'array', 'min:1', 'max:100'],
-            'linhas.*.produto_id' => ['nullable', 'integer', Rule::exists('produtos', 'id')->where('empresa_id', $empresaId)],
+            'linhas.*.produto_id' => ['required', 'integer', Rule::exists('produtos', 'id')->where('empresa_id', $empresaId)],
             'linhas.*.descricao' => ['required', 'string', 'max:255'],
             'linhas.*.tax_point_date' => ['required', 'date', 'before_or_equal:today'],
             'linhas.*.quantidade' => ['required', 'numeric', 'decimal:0,3', 'min:0.001', 'max:10000'],
