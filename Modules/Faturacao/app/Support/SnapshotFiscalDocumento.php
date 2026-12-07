@@ -121,6 +121,7 @@ final class SnapshotFiscalDocumento
                 'valor' => (string) $recibo->valor,
                 'moeda' => (string) $recibo->moeda,
                 'meio_pagamento' => $recibo->meio_pagamento,
+                'alocacoes_fiscais' => is_array($recibo->alocacoes_fiscais) ? $recibo->alocacoes_fiscais : null,
             ],
             'documento_origem' => $fatura ? [
                 'fatura_id' => (int) $fatura->id,
