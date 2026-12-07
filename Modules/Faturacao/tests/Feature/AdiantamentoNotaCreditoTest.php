@@ -118,6 +118,31 @@ class AdiantamentoNotaCreditoTest extends TestCase
         }
     }
 
+    public function test_gateway_calcula_disponivel_da_fa_liquido_de_notas_de_credito_e_abatimentos(): void
+    {
+        $fa = $this->adiantamentoRecebido();
+        $ft = $this->faturaFinal();
+        $gateway = app(\Modules\Faturacao\Contracts\FaturacaoGateway::class);
+
+        $this->assertSame(114000, $gateway->disponivelAdiantamentoCentimos($fa));
+
+        $this->abater($fa, $ft, '500.00');
+        $this->assertSame(64000, $gateway->disponivelAdiantamentoCentimos($fa));
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarRascunho(
+            $this->empresa->id,
+            $this->cliente->id,
+            'credito',
+            'Regularização parcial do adiantamento',
+            $this->linhaNc($fa, '100.00'),
+            $fa->id,
+        ));
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(54000, $gateway->disponivelAdiantamentoCentimos($fa));
+    }
+
     public function test_abatimento_fa_ft_fica_bloqueado_quando_agt_esta_ativa_sem_homologacao(): void
     {
         $fa = $this->adiantamentoRecebido();
