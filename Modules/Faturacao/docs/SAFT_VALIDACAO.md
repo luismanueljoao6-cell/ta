@@ -16,7 +16,7 @@ Passar na pré-validação interna ou produzir XML bem formado **não** signific
 O exportador gera os blocos `Header`, `MasterFiles` e `SourceDocuments`, incluindo:
 
 - `SalesInvoices`: facturas e notas de crédito/débito emitidas no período;
-- `Payments`: recibos RC/RG incluídos no período;
+- `Payments`: não é serializado. A pré-validação bloqueia períodos que contenham recibos até estar concluído o mapeamento fiscal completo das linhas, origens, impostos e totais;
 - `TaxTable` e `DocumentTotals`;
 - informação de hash e versão da chave, quando existente.
 
@@ -24,14 +24,15 @@ Os recibos **já são exportados** em `Payments`. A estrutura concreta desse blo
 
 ## Snapshots fiscais
 
-Desde a versão 3 do snapshot, novas emissões de facturas e notas de crédito/débito congelam:
+Desde a versão 4 do snapshot, novas emissões de facturas e notas de crédito/débito congelam:
 
-- identificação e morada do adquirente no momento da emissão;
-- identificação do produto associado à linha (código, descrição e unidade), quando existe;
-- descrição, quantidade, preço, taxa, valores e fundamento fiscal da linha;
-- dados do emitente e configuração fiscal usada.
+- identificação e morada estruturada do adquirente, conta SAF-T, país e indicador de autofacturação;
+- identificação histórica CustomerID e ProductCode;
+- classificação ProductType e ProductNumberCode do produto;
+- TaxPointDate por linha, descrição, quantidade, preço, taxa, valores e fundamento fiscal;
+- número de registo comercial, TaxEntity, dados do emitente, SourceID e regimes especiais declarados.
 
-Os snapshots históricos anteriores à alteração não são preenchidos retroactivamente com dados actuais do cadastro. Isso evitará apresentar como histórico um dado que pode ter sido alterado depois da emissão. As linhas sem produto associado continuam válidas como linhas de serviço/descrição livre, sujeitas aos requisitos do XSD que vier a ser confirmado.
+Os snapshots históricos anteriores à alteração não são preenchidos retroactivamente com dados actuais do cadastro. Isso evitará apresentar como histórico um dado que pode ter sido alterado depois da emissão. As linhas sem produto associado são bloqueadas na pré-validação SAF-T: o XSD exige ProductCode, ProductDescription e UnitOfMeasure; não é criado produto fictício.
 
 ## Como validar contra o XSD de referência
 
@@ -66,9 +67,10 @@ O `xmlns` do ficheiro é, por ordem: `faturacao.saft_namespace` (`FATURACAO_SAFT
 ## Pontos ainda por fechar
 
 - Manter a versão 1.01_01 como referência do projecto e confirmar com a AGT eventuais actualizações ou instruções de produção antes de submissões oficiais.
-- Alinhar cabeçalho, moradas estruturadas, tabelas mestras, estados, linhas, impostos e totais com esse XSD.
-- Confirmar o mapeamento oficial dos tipos de documento e dos pagamentos, incluindo anulações.
-- Definir a origem fiscal dos dados de produto para documentos históricos sem snapshot.
+- Validar integralmente a nova serialização de Header, MasterFiles, DocumentStatus, SpecialRegimes, linhas, impostos e totais contra o XSD exacto 1.01_01.
+- Fechar o serializador Payments; períodos com recibos permanecem bloqueados.
+- Confirmar o tratamento de FA e regimes especiais; FA e regimes especiais não suportados são bloqueados.
+- Definir migração operacional para documentos legados sem os campos agora obrigatórios, sem reconstrução retroactiva.
 - Confirmar o âmbito e as regras aplicáveis ao ficheiro de facturação (SAF-T F); não o confundir com SAF-T C (contabilidade) nem com ficheiro de inventário.
 
 ## Matriz técnica de referência — XSD público 1.01_01
@@ -91,18 +93,18 @@ Esta é a referência técnica adoptada para o desenvolvimento e os testes do pr
 
 ### Consequências para os snapshots
 
-- O snapshot v3 congela nome/NIF/país/morada do adquirente e código/descrição/unidade do produto, mas não congela `AccountID`, `SelfBillingIndicator` nem `ProductType`.
-- O modelo `Produto` actual não possui um atributo inequívoco para distinguir produto, serviço ou outro tipo SAF-T. Não inferir esse tipo apenas de `controla_stock`.
-- Os recibos emitidos passam a guardar `snapshot_fiscal` próprio; o exportador SAF-T ainda não consome esse snapshot e continua a depender do mapeamento actual do cliente e da factura de origem.
-- Como o XSD impõe unicidade de `CustomerID` e `ProductCode`, duplicar entradas com o mesmo identificador para representar versões históricas torna o XML inválido. Um identificador derivado por versão pode ser tecnicamente possível, mas exige uma regra determinística, estável, dentro dos limites do XSD e aplicada consistentemente a MasterFiles e documentos.
-- Documentos anteriores ao snapshot v3 não devem receber dados históricos inventados a partir do cadastro actual. A exportação deverá distinguir explicitamente dados congelados, dados recuperáveis e dados históricos indisponíveis.
+- Facturas/notas usam snapshot v4; recibos usam snapshot v2. A auditoria é integrada na pré-validação do job SAF-T.
+- MasterFiles.Customer e MasterFiles.Product são reconstruídos apenas dos snapshots referenciados no período; colisões de IDs com conteúdo divergente bloqueiam a exportação.
+- `AccountID` usa `Desconhecido` quando não existe conta contabilística, valor explicitamente permitido pelo XSD. Consumidor final sem NIF usa `999999999`, conforme a regra documentada no próprio XSD.
+- ProductType, ProductNumberCode, morada estruturada, SelfBillingIndicator e TaxPointDate são capturados nas novas emissões; snapshots antigos não são enriquecidos.
+- Linhas sem produto, documentos FA, regimes especiais activos e períodos com recibos são bloqueados até existir mapeamento fiscal completo.
 
 
-### Snapshot fiscal dos recibos — FATURAÇÃO-07
+### Snapshot fiscal dos recibos — FATURAÇÃO-07 (versão 2)
 
 A emissão de cada recibo guarda, na mesma transacção e antes de concluir a gravação do estado emitido, um snapshot próprio com emitente, adquirente, tipo/número/data do recibo, valor, moeda e meio de pagamento. Quando existe factura associada, o snapshot conserva também a referência e uma cópia do snapshot fiscal da factura de origem disponível naquele momento. Recibos de adiantamento sem factura guardam os seus próprios dados e deixam `documento_origem` a nulo.
 
-O snapshot não altera o payload JWS, não substitui a assinatura fiscal e não é ainda consumido pelo exportador SAF-T. A sua existência **não significa validação contra XSD, conformidade SAF-T nem homologação/aceitação pela AGT**. A transformação XML permanece fora desta fase até confirmação da versão de esquema aplicável e definição das regras para identificadores históricos únicos.
+O snapshot não altera o payload JWS nem substitui a assinatura fiscal. O auditor valida a sua estrutura; o serializador Payments continua bloqueado e não consome recibos para gerar XML. A sua existência **não significa validação contra XSD, conformidade SAF-T nem homologação/aceitação pela AGT**. A transformação XML permanece fora desta fase até confirmação da versão de esquema aplicável e definição das regras para identificadores históricos únicos.
 
 ### Decisões técnicas antes de alterar o XML
 
@@ -140,3 +142,15 @@ As novas emissões congelam no snapshot um CustomerID determinístico (30 caract
 A auditoria de snapshots exige a versão do algoritmo e valida o formato dos identificadores. Snapshots antigos sem estes campos passam a ser classificados como inconsistentes e a pré-validação SAF-T bloqueia a exportação do período; não são enriquecidos retroactivamente. Linhas sem produto mantêm ProductCode nulo e não recebem produto fictício.
 
 Esta fase não altera o XML. O exportador ainda terá de consumir os IDs exclusivamente dos snapshots, construir MasterFiles apenas a partir dos registos históricos referenciados e detectar colisões comparando a identidade de origem. ProductType, ProductNumberCode, AccountID, SelfBillingIndicator, morada estruturada e outros campos sem origem aprovada continuam a bloquear a conclusão do mapeamento XSD.
+
+
+## Estado técnico da implementação — actualização de 2026-12-07
+
+A implementação foi avançada na branch de trabalho, sem execução de testes/CI e sem validação integral do XML nesta etapa:
+
+- Header: usa dados congelados do emitente, CompanyID separado do NIF, CompanyAddress estruturada, TaxEntity por empresa, ProductCompanyTaxID, SoftwareValidationNumber, ProductID e ProductVersion.
+- MasterFiles: clientes e produtos são reconstruídos dos snapshots históricos; não se consulta o cadastro actual para completar documentos antigos.
+- Invoice: gera DocumentStatus, SpecialRegimes, SourceID/SourceBilling, CustomerID, linhas com ProductCode/UnitOfMeasure/TaxPointDate, referências de notas e totais.
+- Configuração: AccountID e NIF de consumidor final usam os valores expressamente documentados no XSD; classificação de produto, moradas, indicadores e origem são capturados no momento da emissão.
+- Bloqueios: FA, regimes especiais activos, linhas sem produto, snapshots incompletos e períodos com recibos não geram ficheiros publicáveis.
+- Ainda não existe prova de conformidade até a suite ser executada e o XML integral passar pelo XSD adoptado. A aceitação/homologação AGT continua por provar.
