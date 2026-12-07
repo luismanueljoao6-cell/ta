@@ -38,6 +38,7 @@ class AtualizarEmpresaRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'seguranca.exigir_2fa' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.regime_iva' => ['nullable', 'string', Rule::in(['geral', 'simplificado', 'exclusao', 'transitorio'])],
+            'configuracoes_fiscais.saft_tax_entity' => ['nullable', 'string', 'max:20'],
             'configuracoes_fiscais.saft_autofaturacao' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.saft_iva_caixa' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.saft_faturacao_terceiros' => ['sometimes', 'boolean'],
