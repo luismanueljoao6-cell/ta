@@ -56,6 +56,15 @@ class FaturacaoGatewayService implements FaturacaoGateway
             throw new \DomainException("O produto {$produto->id} não tem a classificação SAF-T {$tipoEsperado} completa.");
         }
 
+        $taxa = number_format((float) $produto->taxa_iva, 2, '.', '');
+        $taxasPermitidas = array_map(
+            fn ($valor) => number_format((float) $valor, 2, '.', ''),
+            (array) config('faturacao.taxas_iva_permitidas', []),
+        );
+        if ((float) $taxa <= 0 || ! in_array($taxa, $taxasPermitidas, true)) {
+            throw new \DomainException("O produto {$produto->id} tem taxa não suportada pelo fluxo fiscal integrado; produtos isentos exigem fundamento fiscal explícito por linha.");
+        }
+
         return $produto;
     }
 
