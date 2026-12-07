@@ -47,12 +47,12 @@ Os códigos concretos são congelados no próprio recibo e no snapshot fiscal; a
 - O snapshot conserva `SourcePayment=P`, `SourceID` e a configuração histórica dos meios. O serviço central resolve e persiste o código concreto (`NU`, `TB`, `OU` ou `MB`/`CD`/`CC`) no próprio recibo e no snapshot.
 - O mapeamento genérico `multicaixa` continua deliberadamente ausente. Os formulários centrais, Atelier e Estúdio de Música recolhem separadamente referência (`MB`), cartão de débito (`CD`) ou cartão de crédito (`CC`). O contrato `FaturacaoGateway` propaga o detalhe até ao serviço fiscal central, que o persiste no recibo e congela no snapshot. Recibos antigos e integrações que não forneçam esse detalhe continuam sem mecanismo SAF-T e não podem ser inferidos.
 - A pré-validação confirma `SourcePayment=P`, presença de `SourceID`, igualdade entre o mecanismo persistido e o snapshot, e correspondência entre o código persistido e o mapeamento histórico para os meios não Multicaixa. Exige `MB`/`CD`/`CC` para Multicaixa. Divergências ou ausência do detalhe bloqueiam o período. A enumeração XSD e os códigos específicos Multicaixa estão centralizados em `SafTPaymentMechanism`, reutilizada pelo serviço de emissão e pela pré-validação.
-- As alocações por linha actualmente são construídas apenas no fluxo RG com AGT activa e têm restrições para várias taxas, rectificativos e abatimentos.
+- As alocações por linha são construídas no fluxo RG com AGT activa. Base, IVA e bruto ficam congelados em cêntimos por linha, com distribuição proporcional separada pelos saldos remanescentes, inclusive em pagamentos parciais e facturas com várias taxas. Rectificativos e abatimentos continuam bloqueados até existir mapeamento fiscal por linha comprovado.
 - O exportador SAF-T ainda bloqueia globalmente a secção Payments. A próxima implementação deve substituir esse bloqueio por validação específica por recibo, alargando a serialização apenas aos casos cuja informação histórica esteja completa e reconciliada.
 
 ## Critérios para concluir a implementação
 
-1. Capturar alocações fiscais por linha para os tipos de recibo suportados, no momento da emissão.
+1. Completar e validar alocações fiscais por linha para todos os tipos de recibo suportados, incluindo classificação SAF-T do imposto, rectificativos e abatimentos, no momento da emissão.
 2. Propagar a recolha do mecanismo específico (`MB`/`CD`/`CC`) a todos os módulos que emitem recibos, sem converter o rótulo genérico `multicaixa`.
 3. Capturar a data efectiva de pagamento e os dados de anulação, sem inferências posteriores.
 4. Modelar a origem fiscal dos recibos de adiantamento e a regularização por nota de crédito.
