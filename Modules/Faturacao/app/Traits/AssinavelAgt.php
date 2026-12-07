@@ -26,10 +26,14 @@ trait AssinavelAgt
     {
         static::saved(function ($documento): void {
             if (config('faturacao.agt.ativo') && $documento->estaEmitido() && $documento->wasChanged('hash')) {
-                AgtSubmissao::query()->firstOrCreate(
+                $submissao = AgtSubmissao::query()->firstOrCreate(
                     ['documento_type' => $documento->getMorphClass(), 'documento_id' => $documento->getKey()],
                     ['empresa_id' => $documento->empresa_id, 'documento_no' => (string) $documento->numero_documento, 'estado' => AgtSubmissao::PENDENTE],
                 );
+
+                if ($submissao->wasRecentlyCreated) {
+                    EnviarSubmissoesAgtJob::dispatch((int) $documento->empresa_id)->afterCommit();
+                }
             }
         });
     }
