@@ -321,7 +321,7 @@ class SafTExportService
         $nifCliente = trim((string) ($adquirente['nif'] ?? ''));
 
         if ($nifCliente === '' && $pais !== 'AO') {
-            throw new \\RuntimeException("Snapshot do cliente {$customerId}: comprador estrangeiro sem identificação fiscal; o NIF genérico 999999999 só se aplica a compradores domésticos sem identificação.");
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: comprador estrangeiro sem identificação fiscal; o NIF genérico 999999999 só se aplica a compradores domésticos sem identificação.");
         }
 
         $moradaDetalhe = trim((string) ($adquirente['morada_detalhe'] ?? ''));
@@ -340,7 +340,7 @@ class SafTExportService
 
         $cliente = [
             'account_id' => trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido',
-            'tax_id' => $nifCliente !== '' ? $nifCliente : \\Modules\\Faturacao\\Support\\PayloadAssinaturaAgt::NIF_CONSUMIDOR_FINAL,
+            'tax_id' => $nifCliente !== '' ? $nifCliente : \Modules\Faturacao\Support\PayloadAssinaturaAgt::NIF_CONSUMIDOR_FINAL,
             'nome' => trim((string) ($adquirente['nome'] ?? '')),
             'morada_detalhe' => $moradaDetalhe,
             'cidade' => $cidade,
