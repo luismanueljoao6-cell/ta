@@ -667,6 +667,9 @@ class SafTExportService
             if (! is_string($codigo) || trim($codigo) === '') {
                 throw new \RuntimeException("A taxa de IVA {$chave}% não tem código SAF-T (AO) configurado; a exportação foi interrompida.");
             }
+            if (! preg_match('/^(?:NOR|ISE|OUT|[0-9.]+|NS|NA)$/', $codigo)) {
+                throw new \RuntimeException("O código {$codigo} da taxa {$chave}% não é permitido pelo XSD SAF-T AO 1.01_01.");
+            }
 
             return ['IVA', $codigo, null];
         }
