@@ -17,6 +17,7 @@ use Modules\EstudioMusica\Tests\Support\CriaDocumentosFiscais;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\NotaCreditoDebito;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
 use Tests\TestCase;
@@ -53,16 +54,45 @@ class FaturacaoEstudioTest extends TestCase
         $this->faturacao = app(FaturacaoEstudioService::class);
     }
 
+    protected function produtoServico(string $codigo = 'EST-SRV'): Produto
+    {
+        return Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo.'-'.uniqid(),
+            'nome' => 'Serviço de estúdio',
+            'unidade' => 'UN',
+            'preco_unitario' => '10000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo.'-'.uniqid(),
+        ]);
+    }
+
     protected function projeto(string $tipo = 'pacote', array $extra = []): ProjetoMusical
     {
-        return ProjetoMusical::create(array_merge([
+        $dados = array_merge([
             'empresa_id' => $this->empresa->id,
             'cliente_id' => $this->cliente->id,
             'nome' => 'Projeto Faturação',
             'tipo_cobranca' => $tipo,
             'valor_pacote' => $tipo === 'pacote' ? 100000 : null,
             'percentual_sinal' => 40,
-        ], $extra));
+        ], $extra);
+
+        if ($tipo === 'pacote' && empty($dados['produto_faturacao_id'])) {
+            $dados['produto_faturacao_id'] = $this->produtoServico()->id;
+        }
+
+        return ProjetoMusical::create($dados);
+    }
+
+    protected function concluirProjeto(ProjetoMusical $projeto): ProjetoMusical
+    {
+        $projeto->forceFill(['estado' => 'concluido', 'concluido_em' => now()])->save();
+
+        return $projeto->fresh();
     }
 
     protected function anularComNotaDeCredito($fatura): void
@@ -97,7 +127,13 @@ class FaturacaoEstudioTest extends TestCase
 
     protected function sessaoConcluida(int $minutos, ?ProjetoMusical $projeto = null, float $precoHora = 5000): SessaoEstudio
     {
-        $sala = SalaEstudio::create(['empresa_id' => $this->empresa->id, 'nome' => 'Sala A', 'preco_hora' => $precoHora]);
+        $produto = $this->produtoServico('EST-SALA');
+        $sala = SalaEstudio::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Sala A',
+            'preco_hora' => $precoHora,
+            'produto_faturacao_id' => $produto->id,
+        ]);
         $inicio = Carbon::parse('2026-10-20 10:00:00');
 
         $sessao = new SessaoEstudio;
