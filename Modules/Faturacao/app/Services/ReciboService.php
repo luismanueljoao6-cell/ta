@@ -235,7 +235,18 @@ class ReciboService
      * maiores restos, com desempate estável pela ordem fiscal da factura. Enquanto não existir mapeamento por linha homologado
      * para rectificativos/abatimentos, esses cenários ficam bloqueados na AGT.
      *
-     * @return array<int, array{lineNo: int, sourceDocumentNo: string, sourceDocumentDate: string, valor_sem_iva_centimos: int, valor_iva_centimos: int, valor_total_centimos: int}>
+     * @return array<int, array{
+     *     lineNo: int,
+     *     sourceDocumentNo: string,
+     *     sourceDocumentDate: string,
+     *     valor_sem_iva_centimos: int,
+     *     valor_iva_centimos: int,
+     *     valor_total_centimos: int,
+     *     tax_type: string,
+     *     tax_code: string,
+     *     tax_exemption_code: ?string,
+     *     tax_percentage: string
+     * }>
      */
     protected function construirAlocacoesFiscais(int $empresaId, int $faturaId, int $valorBrutoCentimos): array
     {
