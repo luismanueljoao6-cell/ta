@@ -17,7 +17,7 @@ Presidencial 71/25, Decreto Executivo 683/25) antes de se afirmar conformidade.
 | `systemEntryDate` | `data_hora_sistema` | — | — | `SystemEntryDate` | CadeiaFiscalTest | ✅ |
 | Linhas: número, produto, descrição, quantidade, unidade, preço | `*_linhas` | `ValidacaoLinhas` | — | `Line` | ValidacaoLinhasTest | ✅ |
 | Descontos (`unitPrice` ≠ `unitPriceBase`, `settlementAmount`) | — (preço = base; desconto 0) | — | — | — | — | ⛔ |
-| `operationType` por linha | `SG` fixo (config) | — | — | — | AgtSubmissaoTest | 🟡 |
+| `operationType` por linha | `SG` por omissão; produto associado exige tipo explícito com AGT activa | `ValidacaoLinhas` | — | — | AgtSubmissaoTest, ValidacaoLinhasTest | 🟡 |
 | `operationDate` (obrigatório em FG/GF) | — | — | — | — | — | ⛔ (tipos não suportados) |
 | IVA por linha (`taxes`) | taxa → código (`agt.codigos_taxa`) | taxa permitida + código AGT | — | `Tax` / `TaxTable` | NotaDebitoEIsencaoAgtTest, SafTEstruturaEVersoesTest | 🟡 só 14% mapeado |
 | Isenção / não sujeição (`taxExemptionCode`) | `motivo_isencao` (Anexo 6.4 oficial da AGT) | códigos ISE/NS validados; M00 reservado a enquadramento de regime | — | `TaxExemptionCode` | IsencaoIvaTest | 🟡 falta homologar o mapeamento e ativar explicitamente a confirmação |
