@@ -229,6 +229,36 @@ class SafTRecibosTest extends TestCase
         $this->assertSame((string) $fatura->linhas->first()->taxa_iva, $alocacao['tax_percentage'] ?? null);
     }
 
+    public function test_emissao_rg_bloqueia_factura_com_classes_fiscais_diferentes(): void
+    {
+        config(['faturacao.motivos_isencao_confirmados' => true]);
+
+        $servico = app(FaturaService::class);
+        $rascunho = $servico->criarRascunho($this->empresa, $this->cliente, [
+            [
+                'descricao' => 'Serviço tributado',
+                'quantidade' => 1,
+                'preco_unitario' => '100.00',
+                'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
+            ],
+            [
+                'descricao' => 'Operação isenta',
+                'quantidade' => 1,
+                'preco_unitario' => '100.00',
+                'taxa_iva' => 0,
+                'motivo_isencao' => 'M10',
+                'tax_point_date' => now()->toDateString(),
+            ],
+        ]);
+        $fatura = $servico->emitir($rascunho);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('classes fiscais diferentes');
+
+        $this->recibo($fatura, '100.00');
+    }
+
     public function test_pre_validacao_detecta_classificacao_fiscal_alterada_na_alocacao_rg(): void
     {
         $fatura = $this->faturaEmitida();
