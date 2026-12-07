@@ -97,6 +97,11 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_ativos' => $faturacao['motivos_isencao_ativos'],
                 'taxas_iva_permitidas' => array_values((array) config('faturacao.taxas_iva_permitidas', [])),
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
+                'codigos_taxa' => (array) config('faturacao.agt.codigos_taxa', []),
+                'descricoes_taxa' => (array) config('faturacao.agt.descricoes_taxa', []),
+                'motivos_isencao' => (array) config('faturacao.motivos_isencao', []),
+                'nd_codigo_nao_sujeicao' => strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao', ''))),
+                'nd_mencao_nao_sujeicao' => trim((string) config('faturacao.agt.nd_mencao_nao_sujeicao', '')),
                 'regimes_especiais' => [
                     'autofaturacao' => $faturacao['saft_autofaturacao'],
                     'iva_caixa' => $faturacao['saft_iva_caixa'],
@@ -284,6 +289,11 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_ativos' => $faturacao['motivos_isencao_ativos'],
                 'taxas_iva_permitidas' => array_values((array) config('faturacao.taxas_iva_permitidas', [])),
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
+                'codigos_taxa' => (array) config('faturacao.agt.codigos_taxa', []),
+                'descricoes_taxa' => (array) config('faturacao.agt.descricoes_taxa', []),
+                'motivos_isencao' => (array) config('faturacao.motivos_isencao', []),
+                'nd_codigo_nao_sujeicao' => strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao', ''))),
+                'nd_mencao_nao_sujeicao' => trim((string) config('faturacao.agt.nd_mencao_nao_sujeicao', '')),
                 'regimes_especiais' => [
                     'autofaturacao' => $faturacao['saft_autofaturacao'],
                     'iva_caixa' => $faturacao['saft_iva_caixa'],
