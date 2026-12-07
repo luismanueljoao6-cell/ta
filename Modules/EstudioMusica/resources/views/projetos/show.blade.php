@@ -3,6 +3,24 @@
 @section('titulo', $projeto->nome)
 
 @section('conteudo')
+
+    @if ($projeto->tipo_cobranca === 'pacote')
+        <div class="mb-5 rounded-lg border border-slate-200 bg-white p-4">
+            <h2 class="mb-2 text-sm font-semibold text-slate-700">Produto fiscal do pacote</h2>
+            <p class="mb-3 text-xs text-slate-500">A factura final usa este produto de serviço e a data de conclusão do projecto.</p>
+            <form method="POST" action="{{ route('estudiomusica.projetos.produto-fiscal', $projeto) }}" class="flex flex-wrap gap-2">
+                @csrf
+                @method('PUT')
+                <select name="produto_faturacao_id" required class="min-w-0 flex-1 rounded-md border-slate-300 text-sm">
+                    <option value="">Seleccionar produto de serviço</option>
+                    @foreach ($produtosServico as $produto)
+                        <option value="{{ $produto->id }}" @selected($projeto->produto_faturacao_id == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                    @endforeach
+                </select>
+                <button type="submit" class="rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-white">Guardar</button>
+            </form>
+        </div>
+    @endif
 @include('estudiomusica::partials.erros')
 <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
