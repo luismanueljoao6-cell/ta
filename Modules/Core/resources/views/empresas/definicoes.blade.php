@@ -8,7 +8,7 @@
             <h1 class="text-xl font-semibold text-slate-900">Definições da empresa</h1>
             <a href="{{ route('core.painel') }}" class="text-sm font-medium text-indigo-600 hover:text-indigo-500">&larr; Painel</a>
         </div>
-        <p class="mt-1 text-sm text-slate-500">Estes dados são usados nos documentos fiscais emitidos pela plataforma — confirma-os com atenção.</p>
+        <p class="mt-1 text-sm text-slate-500">Estes dados são usados nos documentos fiscais e no SAF-T — confirma-os com atenção.</p>
 
         @if ($errors->any())
             <div class="mt-4 rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -39,6 +39,12 @@
             <div>
                 <label for="nif" class="block text-sm font-medium text-slate-700">NIF</label>
                 <input id="nif" name="nif" value="{{ old('nif', $empresa->nif) }}" required
+                       class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+            </div>
+
+            <div>
+                <label for="numero_registo_comercial" class="block text-sm font-medium text-slate-700">N.º de registo comercial</label>
+                <input id="numero_registo_comercial" name="numero_registo_comercial" value="{{ old('numero_registo_comercial', $empresa->numero_registo_comercial) }}"
                        class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
             </div>
 
