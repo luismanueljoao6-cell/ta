@@ -420,24 +420,49 @@ class ReciboService
         $valoresLiquidosPorLinha = Dinheiro::distribuirProporcionalmente($liquidoRecebido, $liquidosRestantes);
         $valoresImpostoPorLinha = Dinheiro::distribuirProporcionalmente($impostoRecebido, $impostosRestantes);
 
-        return $linhas->map(function ($linha, int $indice) use (
-            $numeroDocumento,
-            $dataDocumento,
-            $valoresLiquidosPorLinha,
-            $valoresImpostoPorLinha,
-        ): array {
-            $liquido = $valoresLiquidosPorLinha[$indice];
-            $imposto = $valoresImpostoPorLinha[$indice];
+        $alocacoes = [];
+        $liquidoAlocado = 0;
+        $impostoAlocado = 0;
+        $brutoAlocado = 0;
 
-            return [
+        foreach ($linhas as $indice => $linha) {
+            $liquido = $valoresLiquidosPorLinha[$indice] ?? null;
+            $imposto = $valoresImpostoPorLinha[$indice] ?? null;
+
+            if (
+                ! is_int($liquido) || $liquido < 0
+                || ! is_int($imposto) || $imposto < 0
+                || $liquido > $liquidosRestantes[$indice]
+                || $imposto > $impostosRestantes[$indice]
+                || $liquido + $imposto > $brutosRestantes[$indice]
+            ) {
+                throw new \\DomainException('A distribuição do recibo ultrapassa o saldo líquido, IVA ou bruto de uma linha; a emissão foi bloqueada.');
+            }
+
+            $bruto = $liquido + $imposto;
+            $liquidoAlocado += $liquido;
+            $impostoAlocado += $imposto;
+            $brutoAlocado += $bruto;
+
+            $alocacoes[] = [
                 'lineNo' => $indice + 1,
                 'sourceDocumentNo' => $numeroDocumento,
                 'sourceDocumentDate' => $dataDocumento,
                 'valor_sem_iva_centimos' => $liquido,
                 'valor_iva_centimos' => $imposto,
-                'valor_total_centimos' => $liquido + $imposto,
+                'valor_total_centimos' => $bruto,
             ];
-        })->all();
+        }
+
+        if (
+            $liquidoAlocado !== $liquidoRecebido
+            || $impostoAlocado !== $impostoRecebido
+            || $brutoAlocado !== $valorBrutoCentimos
+        ) {
+            throw new \\DomainException('A distribuição fiscal por linha não reconcilia com os valores assinados do recibo; a emissão foi bloqueada.');
+        }
+
+        return $alocacoes;
     }
 
     /**
