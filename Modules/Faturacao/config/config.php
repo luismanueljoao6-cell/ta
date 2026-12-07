@@ -94,9 +94,8 @@ return [
     */
     'saft_numero_certificado' => env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0'),
 
-    // Identificadores do produtor e da instalação, distintos do certificado do software.
-    // Permanecem vazios até serem atribuídos/confirmados pela AGT.
-    'saft_tax_entity' => env('FATURACAO_SAFT_TAX_ENTITY', ''),
+    // Identificadores do produtor do software, distintos do certificado interno.
+    // Permanecem vazios até serem atribuídos/confirmados.
     'saft_product_company_tax_id' => env('FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID', ''),
     'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', '0'),
     'saft_source_id' => env('FATURACAO_SAFT_SOURCE_ID', ''),
