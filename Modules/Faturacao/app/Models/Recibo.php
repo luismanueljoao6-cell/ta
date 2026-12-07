@@ -28,6 +28,7 @@ class Recibo extends Model implements DocumentoFiscalInterface
         'numero_sequencial',
         'numero_documento',
         'data_emissao',
+        'data_pagamento',
         'data_hora_sistema',
         'estado',
         'valor',
@@ -44,6 +45,7 @@ class Recibo extends Model implements DocumentoFiscalInterface
     {
         return [
             'data_emissao' => 'date',
+            'data_pagamento' => 'date',
             'data_hora_sistema' => 'datetime',
             'valor' => 'decimal:2',
             'alocacoes_fiscais' => 'array',
