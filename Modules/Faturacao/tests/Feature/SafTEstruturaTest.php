@@ -94,6 +94,8 @@ class SafTEstruturaTest extends TestCase
 
         $this->assertSame(['IVA/ISE/0.00', 'IVA/NOR/14.00', 'NS/NS/0.00'], $entradas);
 
+        $this->assertSame('1.01_01', $xp->evaluate('string(/AuditFile/Header/AuditFileVersion)'));
+
         $this->assertSame(4, (int) $xp->evaluate('count(//Invoice/DocumentTotals)'));
         $this->assertSame(0, (int) $xp->evaluate('count(//Invoice/GrossTotal)'), 'Os totais já não ficam soltos na fatura.');
         $this->assertSame('1140.00', $xp->evaluate('string((//Invoice/DocumentTotals/GrossTotal)[1])'));
