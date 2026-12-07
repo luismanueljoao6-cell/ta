@@ -6,12 +6,11 @@ use DOMDocument;
 use DOMElement;
 use Illuminate\Support\Carbon;
 use Modules\Core\Models\Empresa;
-use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
-use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
+use Modules\Faturacao\Support\PayloadAssinaturaAgt;
 
 /**
  * ESTRUTURA PROVISÓRIA do SAF-T (AO): ainda NÃO validada contra o XSD oficial
@@ -340,7 +339,7 @@ class SafTExportService
 
         $cliente = [
             'account_id' => trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido',
-            'tax_id' => $nifCliente !== '' ? $nifCliente : \Modules\Faturacao\Support\PayloadAssinaturaAgt::NIF_CONSUMIDOR_FINAL,
+            'tax_id' => $nifCliente !== '' ? $nifCliente : PayloadAssinaturaAgt::NIF_CONSUMIDOR_FINAL,
             'nome' => trim((string) ($adquirente['nome'] ?? '')),
             'morada_detalhe' => $moradaDetalhe,
             'cidade' => $cidade,
@@ -577,10 +576,10 @@ class SafTExportService
 
             if (! is_string($productCode) || ! preg_match('/^P[a-f0-9]{59}$/', $productCode)
                 || $productDescription === '' || $unit === '' || $taxPointDate === '' || $descricao === '') {
-                throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": ProductCode, descrição/unidade ou TaxPointDate histórica em falta.");
+                throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).': ProductCode, descrição/unidade ou TaxPointDate histórica em falta.');
             }
             if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $taxPointDate)) {
-                throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": TaxPointDate não é uma data ISO válida.");
+                throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).': TaxPointDate não é uma data ISO válida.');
             }
 
             $motivoSnapshot = $linhaSnapshot['motivo_isencao']['codigo'] ?? null;
@@ -643,7 +642,7 @@ class SafTExportService
                     ? trim((string) ($configuracao['nd_mencao_nao_sujeicao'] ?? ''))
                     : trim((string) ($linhaSnapshot['motivo_isencao']['mencao'] ?? ''));
                 if (mb_strlen($mencao) < 6 || mb_strlen($mencao) > 60 || ! preg_match('/^(M[0-9]{2})+$/', $motivo)) {
-                    throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).": TaxExemptionReason/TaxExemptionCode não respeitam os limites e padrões XSD.");
+                    throw new \RuntimeException("Documento {$m->numero_documento}, linha ".($indice + 1).': TaxExemptionReason/TaxExemptionCode não respeitam os limites e padrões XSD.');
                 }
                 $l->appendChild($this->no($doc, 'TaxExemptionReason', $mencao));
                 $l->appendChild($this->no($doc, 'TaxExemptionCode', $motivo));
