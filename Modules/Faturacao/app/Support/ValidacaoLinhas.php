@@ -108,7 +108,7 @@ final class ValidacaoLinhas
     {
         foreach ($linhas as $indice => $linha) {
             if (($linha->tax_point_date ?? null) === null) {
-                throw new \\DomainException("{$documento}, linha ".($indice + 1).": a data do facto tributário (TaxPointDate) é obrigatória antes da emissão.");
+                throw new \DomainException("{$documento}, linha ".($indice + 1).": a data do facto tributário (TaxPointDate) é obrigatória antes da emissão.");
             }
         }
     }
