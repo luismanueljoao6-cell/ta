@@ -429,8 +429,9 @@ Em rotas protegidas pelo middleware `tenant`, os controladores devem receber os 
 ## Recibos RG no Schema 2 — activação condicionada
 
 Os recibos RG usam paymentReceipt e referenciam as linhas da factura de origem.
-A aplicação guarda um snapshot imutável das alocações líquidas por linha e valida
-que a soma coincide com o netTotal assinado.
+A aplicação guarda um snapshot imutável das alocações de base, IVA e bruto por
+linha. O builder valida a reconciliação com os três totais assinados e com o
+valor do recibo; a homologação operacional continua separada.
 
 Por segurança, a comunicação RG fica bloqueada por omissão. A flag
 FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA permanece false até os cenários de
