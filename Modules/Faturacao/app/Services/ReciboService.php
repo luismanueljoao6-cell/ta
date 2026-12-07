@@ -8,7 +8,6 @@ use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Recibo;
-use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\GuardaEmissao;
 use Modules\Faturacao\Support\SnapshotFiscalDocumento;
@@ -122,8 +121,13 @@ class ReciboService
                 throw new \DomainException('Um recibo RC comunicado à AGT tem de identificar a factura de origem, incluindo a factura de adiantamento quando aplicável.');
             }
 
-            if ((ConfiguracaoFiscalEmpresa::obter($empresaId)['saft_iva_caixa'] ?? null) !== true) {
-                throw new \DomainException('O tipo RC só pode ser utilizado por empresas enquadradas no regime de IVA de caixa (saft_iva_caixa=true).');
+            $faturaOrigem = Fatura::withoutGlobalScopes()
+                ->where('empresa_id', $empresaId)
+                ->find($faturaId);
+            $regimesOrigem = $faturaOrigem?->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
+
+            if (! is_array($regimesOrigem) || ($regimesOrigem['iva_caixa'] ?? null) !== true) {
+                throw new \\DomainException('O tipo RC exige que a factura de origem tenha sido emitida com o regime de IVA de caixa congelado no snapshot fiscal.');
             }
 
             if (! config('faturacao.agt.rc_alocacao_homologada')) {
