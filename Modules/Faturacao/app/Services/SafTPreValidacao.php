@@ -305,7 +305,7 @@ class SafTPreValidacao
             ->where('fatura_id', $faturaId)
             ->where('estado', 'emitido')
             ->orderBy('numero_sequencial')
-            ->get(['id', 'valor', 'alocacoes_fiscais']);
+            ->get(['id', 'numero_documento', 'valor', 'alocacoes_fiscais']);
 
         foreach ($recibos as $recibo) {
             $alocacoes = $recibo->alocacoes_fiscais;
