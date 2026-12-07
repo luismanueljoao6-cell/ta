@@ -16,12 +16,12 @@ O exportador actual continua explicitamente identificado como provisório em `Sa
 | Área | XSD 1.01_01 | Implementação observada | Situação |
 |---|---|---|---|
 | Raiz | `AuditFile` com namespace do esquema | Raiz criada; namespace depende de configuração/XSD | Rever e testar |
-| Header | Sequência obrigatória com identificação fiscal, morada estruturada, datas, base contabilística, entidade fiscal, validação e produto | Emite um conjunto parcial; usa `CompanyAddress` como texto e `SoftwareCertificateNumber` | Incompatível |
-| Customer | `CustomerID`, `AccountID`, `CustomerTaxID`, `CompanyName`, `BillingAddress`, `SelfBillingIndicator` | Emite ID, NIF, nome e elemento `Address` simples | Incompatível |
-| Product | `ProductType`, `ProductCode`, `ProductDescription`, `ProductNumberCode` | Emite código e descrição | Incompatível |
-| SalesInvoices/Invoice | `DocumentStatus`, hash, datas, tipo, `SpecialRegimes`, origem, cliente e linhas pela ordem do XSD | Emite vários campos fora da estrutura e ordem requeridas | Incompatível |
-| Invoice/Line | Inclui número, código e descrição do produto, quantidade, unidade, preço, data fiscal, descrição, valor e imposto | Emite apenas parte dos campos | Incompatível |
-| Payments | Estrutura própria de pagamentos/recibos | O bloco é emitido, mas a estrutura e os dados históricos ainda precisam de mapeamento completo | Por validar |
+| Header | Sequência obrigatória com identificação fiscal, morada estruturada, datas, base contabilística, entidade fiscal, validação e produto | Implementado a partir do snapshot do emitente; ainda por validar integralmente pelo XSD | Por validar |
+| Customer | `CustomerID`, `AccountID`, `CustomerTaxID`, `CompanyName`, `BillingAddress`, `SelfBillingIndicator` | Reconstruído do snapshot com morada estruturada e indicadores explícitos | Por validar |
+| Product | `ProductType`, `ProductCode`, `ProductDescription`, `ProductNumberCode` | Reconstruído do snapshot; classificação e número de produto exigidos | Por validar |
+| SalesInvoices/Invoice | `DocumentStatus`, hash, datas, tipo, `SpecialRegimes`, origem, cliente e linhas pela ordem do XSD | Serializador actualizado; FA e regimes especiais activos bloqueados | Por validar |
+| Invoice/Line | Inclui número, código e descrição do produto, quantidade, unidade, preço, data fiscal, descrição, valor e imposto | Serializador actualizado; linhas sem produto ou TaxPointDate são bloqueadas | Por validar |
+| Payments | Estrutura própria de pagamentos/recibos | Não é emitido; períodos com recibos são bloqueados até fechar o mapeamento completo | Bloqueado intencionalmente |
 
 ## Mapeamento e decisões por área
 
@@ -141,3 +141,15 @@ Os recibos possuem snapshot fiscal próprio desde FATURAÇÃO-07. A exportação
 ## Critério para avançar à implementação
 
 A implementação só começa depois de cada campo obrigatório ter origem de dados definida, regra de transformação aprovada, comportamento de legado documentado e testes de regressão especificados. A validação XSD completa será requisito de aceitação da fase de implementação.
+
+
+## Actualização de implementação — 2026-12-07
+
+A matriz acima descreve a análise inicial. O estado actual do código foi alterado na branch de implementação:
+
+- Facturas/notas congelam snapshot v4; recibos congelam v2. A auditoria de snapshots passou a integrar a pré-validação do job.
+- Header usa CompanyID (registo comercial), TaxRegistrationNumber (NIF), CompanyAddress estruturada, TaxEntity por empresa, ProductCompanyTaxID, SoftwareValidationNumber, ProductID e ProductVersion.
+- MasterFiles.Customer e Product são reconstruídos exclusivamente dos snapshots do período. AccountID usa `Desconhecido` quando não existe conta e consumidor final usa `999999999`, ambos valores documentados pelo XSD.
+- ProductType/ProductNumberCode, morada estruturada, SelfBillingIndicator e TaxPointDate são capturados para novas emissões. Linhas sem produto são bloqueadas.
+- DocumentStatus, SpecialRegimes, SourceID/SourceBilling, referências e totais foram implementados. FA, regimes especiais activos e períodos com recibos permanecem bloqueados.
+- A implementação ainda não foi testada nem validada integralmente pelo XSD nesta etapa. Não declarar conformidade ou homologação antes dessa evidência.
