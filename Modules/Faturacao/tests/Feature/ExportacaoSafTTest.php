@@ -29,7 +29,13 @@ class ExportacaoSafTTest extends TestCase
         $caminho = sys_get_temp_dir().'/faturacao-teste-'.uniqid().'.pem';
         file_put_contents($caminho, $chavePrivadaPem);
 
-        config(['faturacao.chave_privada_path' => $caminho]);
+        config([
+            'faturacao.chave_privada_path' => $caminho,
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '4000000001',
+            'faturacao.saft_software_validation_number' => '0',
+        ]);
 
         $this->beforeApplicationDestroyed(function () use ($caminho) {
             @unlink($caminho);
@@ -46,13 +52,46 @@ class ExportacaoSafTTest extends TestCase
      */
     public function test_saft_inclui_dados_mesmo_sem_tenant_ambiente_definido(): void
     {
-        $empresa = Empresa::create(['nome_comercial' => 'Empresa SAF-T', 'nif' => '400000001']);
-        $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente SAF-T', 'nif' => null]);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa SAF-T',
+            'nif' => '4000000001',
+            'numero_registo_comercial' => 'RC-4000000001',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+        ]);
+        $cliente = Cliente::create([
+            'empresa_id' => $empresa->id,
+            'nome' => 'Cliente SAF-T',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 2',
+            'morada_cidade' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
+        $produto = Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => 'SERV-001',
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '5000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-001',
+        ]);
 
         app(FaturaService::class)->emitir(
-            app(FaturaService::class)->criarRascunho($empresa, $cliente, [
-                ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 5000, 'taxa_iva' => 14],
-            ])
+            app(FaturaService::class)->criarRascunho($empresa, $cliente, [[
+                'produto_id' => $produto->id,
+                'descricao' => 'Serviço',
+                'quantidade' => 1,
+                'preco_unitario' => 5000,
+                'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
+            ]])
         );
 
         // Confirma que NÃO há tenant definido neste teste (tal como num
@@ -72,13 +111,23 @@ class ExportacaoSafTTest extends TestCase
 
     public function test_snapshot_fiscal_preserva_adquirente_e_produto_apos_alteracao_do_cadastro(): void
     {
-        $empresa = Empresa::create(['nome_comercial' => 'Empresa Snapshot', 'nif' => '400000002']);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa Snapshot',
+            'nif' => '4000000002',
+            'numero_registo_comercial' => 'RC-4000000002',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+        ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
             'nome' => 'Adquirente Original',
             'nif' => '500000001',
             'pais' => 'AO',
             'morada' => 'Rua Original',
+            'morada_detalhe' => 'Rua Original, 1',
+            'morada_cidade' => 'Luanda',
+            'saft_self_billing_indicator' => false,
         ]);
         $produto = Produto::create([
             'empresa_id' => $empresa->id,
@@ -87,6 +136,8 @@ class ExportacaoSafTTest extends TestCase
             'unidade' => 'kg',
             'preco_unitario' => '12.50',
             'taxa_iva' => 14,
+            'saft_product_type' => 'P',
+            'saft_product_number_code' => 'SKU-ORIGINAL',
         ]);
 
         $faturas = app(FaturaService::class);
@@ -97,6 +148,7 @@ class ExportacaoSafTTest extends TestCase
                 'quantidade' => '2.000',
                 'preco_unitario' => '12.50',
                 'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
             ],
         ]));
 
@@ -122,13 +174,23 @@ class ExportacaoSafTTest extends TestCase
 
     public function test_snapshot_da_nota_de_credito_preserva_tipo_de_correcao_e_produto_da_origem(): void
     {
-        $empresa = Empresa::create(['nome_comercial' => 'Empresa Nota Snapshot', 'nif' => '400000003']);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa Nota Snapshot',
+            'nif' => '4000000003',
+            'numero_registo_comercial' => 'RC-4000000003',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+        ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
             'nome' => 'Adquirente Nota',
             'nif' => '500000003',
             'pais' => 'AO',
             'morada' => 'Rua da Nota',
+            'morada_detalhe' => 'Rua da Nota, 1',
+            'morada_cidade' => 'Luanda',
+            'saft_self_billing_indicator' => false,
         ]);
         $produto = Produto::create([
             'empresa_id' => $empresa->id,
@@ -137,6 +199,8 @@ class ExportacaoSafTTest extends TestCase
             'unidade' => 'un',
             'preco_unitario' => '12.50',
             'taxa_iva' => 14,
+            'saft_product_type' => 'P',
+            'saft_product_number_code' => 'SKU-NOTA',
         ]);
 
         $faturas = app(FaturaService::class);
@@ -146,6 +210,7 @@ class ExportacaoSafTTest extends TestCase
             'quantidade' => '2',
             'preco_unitario' => '12.50',
             'taxa_iva' => 14,
+            'tax_point_date' => now()->toDateString(),
         ]]));
 
         $linhaOriginal = $fatura->linhas()->firstOrFail();
