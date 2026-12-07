@@ -9,7 +9,6 @@ use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
-use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\Jws;
 use Modules\Faturacao\Support\NumeroJson;
@@ -197,8 +196,9 @@ class AgtDocumentoBuilder
             throw AgtException::configuracaoInvalida("a alocação fiscal de recibos {$tipo} ainda não foi homologada em HML; a submissão foi bloqueada.");
         }
 
-        if ($tipo === 'RC' && (ConfiguracaoFiscalEmpresa::obter((int) $documento->empresa_id)['saft_iva_caixa'] ?? null) !== true) {
-            throw AgtException::configuracaoInvalida('o tipo RC só pode ser comunicado por empresa enquadrada no regime de IVA de caixa.');
+        $regimesSnapshot = $documento->snapshot_fiscal['configuracao_fiscal']['regimes_especiais'] ?? [];
+        if ($tipo === 'RC' && (! is_array($regimesSnapshot) || ($regimesSnapshot['iva_caixa'] ?? null) !== true)) {
+            throw AgtException::configuracaoInvalida('o tipo RC não tem o regime de IVA de caixa comprovado no snapshot fiscal histórico.');
         }
 
         $fatura = $documento->fatura_id ? $this->fatura($documento->empresa_id, $documento->fatura_id) : null;
