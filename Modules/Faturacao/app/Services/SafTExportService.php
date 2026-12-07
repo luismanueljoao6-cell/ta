@@ -128,6 +128,7 @@ class SafTExportService
             'provincia' => $empresa->provincia,
             'telefone' => $empresa->telefone,
             'email' => $empresa->email,
+            'tax_entity' => data_get($empresa->configuracoes, 'faturacao.saft_tax_entity'),
         ];
         $registoComercial = trim((string) ($emitente['numero_registo_comercial'] ?? ''));
         $nif = trim((string) ($emitente['nif'] ?? ''));
