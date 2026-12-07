@@ -39,7 +39,7 @@ da AGT (captura ou JSON). Corre `php artisan faturacao:agt-sincronizar` para env
 - [ ] Todos os cenários acima feitos em homologação, com evidência.
 - [ ] Tabela de motivos de isenção comparada com o Anexo 6.4 oficial e `FATURACAO_MOTIVOS_ISENCAO_CONFIRMADOS=true`.
 - [ ] Decidido, e confirmado em homologação, se a ND segue sem `taxes` ou como NS (`FATURACAO_AGT_ND_CODIGO_NS`).
-- [ ] Número de certificação do software real em `FATURACAO_SAFT_NUMERO_CERTIFICADO`.
+- [ ] Número de validação do software real em `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER`.
 - [ ] XSD oficial do SAF-T em `FATURACAO_SAFT_XSD_PATH` e exportações a passar na validação.
 - [ ] Migrações e testes corridos na base de dados de produção (MySQL), incluindo concorrência de emissões.
 - [ ] Monitorização do `faturacao:agt-sincronizar`, cópias de segurança testadas, `faturacao:verificar-chaves` limpo.
