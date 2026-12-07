@@ -58,31 +58,42 @@ class GerarSafTJobTest extends TestCase
         return "faturacao/saft/{$empresa->id}/SAFT_{$this->inicio}_{$this->fim}.xml";
     }
 
-    public function test_fora_de_producao_sem_xsd_publica_como_gerado_sem_validacao(): void
+    public function test_sem_xsd_nao_publica_nem_disponibiliza_o_xml(): void
     {
         config(['faturacao.saft_xsd_path' => sys_get_temp_dir().'/nao-existe-'.uniqid().'.xsd']);
         $empresa = $this->empresa();
 
-        $this->executar($empresa);
+        try {
+            $this->executar($empresa);
+            $this->fail('O job devia falhar sem o XSD oficial.');
+        } catch (\\RuntimeException $e) {
+            $this->assertStringContainsString('não foi validado pelo XSD oficial', $e->getMessage());
+        }
 
-        Storage::disk('local')->assertExists($this->principal($empresa));
-        $meta = json_decode(Storage::disk('local')->get("faturacao/saft/{$empresa->id}/meta/SAFT_{$this->inicio}_{$this->fim}.json"), true);
-        $this->assertSame(GerarSafTJob::ESTADO_SEM_VALIDACAO, $meta['estado']);
+        Storage::disk('local')->assertMissing($this->principal($empresa));
+        $diagnosticos = Storage::disk('local')->files("faturacao/saft/{$empresa->id}/rejeitados");
+        $this->assertNotEmpty($diagnosticos);
+        $meta = collect($diagnosticos)
+            ->first(fn (string $ficheiro) => str_ends_with($ficheiro, '.json'));
+        $this->assertNotNull($meta);
+        $dados = json_decode(Storage::disk('local')->get($meta), true);
+        $this->assertSame(GerarSafTJob::ESTADO_SEM_VALIDACAO, $dados['estado']);
     }
 
-    public function test_xsd_valido_publica_e_preserva_a_versao_anterior(): void
+    public function test_xsd_diferente_da_referencia_adoptada_nao_publica(): void
     {
         config(['faturacao.saft_xsd_path' => $this->xsd('AuditFile', 'xs:anyType')]);
         $empresa = $this->empresa();
 
-        $this->executar($empresa);
-        $this->executar($empresa);
+        try {
+            $this->executar($empresa);
+            $this->fail('O job devia recusar um XSD diferente da referência 1.01_01 adoptada.');
+        } catch (\\RuntimeException $e) {
+            $this->assertStringContainsString('não corresponde à referência 1.01_01', $e->getMessage());
+        }
 
-        Storage::disk('local')->assertExists($this->principal($empresa));
-        $this->assertCount(2, Storage::disk('local')->files("faturacao/saft/{$empresa->id}/historico"));
-
-        $meta = json_decode(Storage::disk('local')->get("faturacao/saft/{$empresa->id}/meta/SAFT_{$this->inicio}_{$this->fim}.json"), true);
-        $this->assertSame(GerarSafTJob::ESTADO_VALIDADO, $meta['estado']);
+        Storage::disk('local')->assertMissing($this->principal($empresa));
+        $this->assertNotEmpty(Storage::disk('local')->files("faturacao/saft/{$empresa->id}/rejeitados"));
     }
 
     public function test_xml_que_nao_cumpre_o_xsd_nao_e_publicado(): void
