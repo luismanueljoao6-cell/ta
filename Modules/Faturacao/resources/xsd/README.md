@@ -1,6 +1,6 @@
 # Referência XSD SAF-T (AO)
 
-Este directório contém a cópia não modificada do esquema SAF-T (AO) versão **1.01_01**, usado pelo validador do módulo Faturação.
+Este directório contém a cópia versionada da release do esquema SAF-T (AO) versão **1.01_01**, usada pelo validador do módulo Faturação.
 
 - Origem: ASSOFT, repositório público `assoft-portugal/SAF-T-AO`
 - Ficheiro de origem: `XSD/SAFTAO1.01_01.xsd`
