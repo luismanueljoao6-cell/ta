@@ -29,6 +29,7 @@ class AtualizarEmpresaRequest extends FormRequest
             'nome_comercial' => ['required', 'string', 'max:255'],
             'nome_legal' => ['nullable', 'string', 'max:255'],
             'nif' => ['required', 'string', 'min:9', 'max:20', 'regex:/^[0-9A-Za-z]+$/', Rule::unique('empresas', 'nif')->ignore($empresaId)],
+            'numero_registo_comercial' => ['nullable', 'string', 'max:50'],
             'regime_fiscal' => ['nullable', 'string', 'max:100'],
             'morada' => ['nullable', 'string', 'max:255'],
             'municipio' => ['nullable', 'string', 'max:100'],
@@ -71,6 +72,10 @@ class AtualizarEmpresaRequest extends FormRequest
 
             if ((string) $this->input('nif') !== (string) $empresa->nif) {
                 $validator->errors()->add('nif', 'O NIF não pode ser alterado depois de emitidos documentos fiscais.');
+            }
+
+            if ((string) $this->input('numero_registo_comercial') !== (string) $empresa->numero_registo_comercial) {
+                $validator->errors()->add('numero_registo_comercial', 'O número de registo comercial não pode ser alterado depois de emitidos documentos fiscais.');
             }
 
             if ((string) $this->input('nome_legal') !== (string) $empresa->nome_legal) {
