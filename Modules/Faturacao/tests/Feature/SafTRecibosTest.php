@@ -16,7 +16,7 @@ use Modules\Faturacao\Services\SafTExportService;
 use Modules\Faturacao\Services\SafTPreValidacao;
 use Tests\TestCase;
 
-/** SAF-T: recibos entram em Payments e na pré-validação (estrutura provisória). */
+/** SAF-T: períodos com recibos são bloqueados até concluir o mapeamento de Payments. */
 class SafTRecibosTest extends TestCase
 {
     use RefreshDatabase;
@@ -49,19 +49,64 @@ class SafTRecibosTest extends TestCase
             'faturacao.chaves_dir' => $this->tmp,
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '5001636863',
+            'faturacao.saft_software_validation_number' => '0',
         ]);
 
-        $this->empresa = Empresa::create(['nome_comercial' => 'Loja SAFT', 'nif' => '5001636863']);
+        $this->empresa = Empresa::create([
+            'nome_comercial' => 'Loja SAFT',
+            'nif' => '5001636863',
+            'numero_registo_comercial' => 'RC-5001636863',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'provincia' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
         file_put_contents($this->tmp.'/'.$this->empresa->nif.'.pem', $pem);
-        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente', 'nif' => null]);
+        $this->cliente = Cliente::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Cliente',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 1',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
     }
 
     protected function faturaEmitida(): Fatura
     {
         $servico = app(FaturaService::class);
-        $rascunho = $servico->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+        $produto = \Modules\Faturacao\Models\Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SERV-REC-'.uniqid(),
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-REC-'.uniqid(),
         ]);
+        $rascunho = $servico->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Serviço',
+            'quantidade' => 1,
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => 14,
+            'tax_point_date' => now()->toDateString(),
+        ]]);
         $servico->emitir($rascunho);
 
         return Fatura::withoutGlobalScopes()->findOrFail($rascunho->id);
@@ -84,25 +129,17 @@ class SafTRecibosTest extends TestCase
         }
     }
 
-    public function test_saft_inclui_os_recibos_em_payments(): void
+    public function test_exportador_bloqueia_periodo_com_recibos_ate_payments_ficar_completo(): void
     {
         $fatura = $this->faturaEmitida();
-        $recibo = $this->recibo($fatura, '500.00');
+        $this->recibo($fatura, '500.00');
 
-        $xml = app(SafTExportService::class)->gerar($this->empresa, now()->startOfYear(), now()->endOfYear());
-
-        $dom = new DOMDocument;
-        $dom->loadXML(preg_replace('/ xmlns="[^"]*"/', '', $xml, 1));
-        $x = new DOMXPath($dom);
-
-        $this->assertSame('1', $x->evaluate('string(//Payments/NumberOfEntries)'));
-        $this->assertSame('500.00', $x->evaluate('string(//Payments/TotalCredit)'));
-        $this->assertSame($recibo->numero_documento, $x->evaluate('string(//Payment/PaymentRefNo)'));
-        $this->assertSame('N', $x->evaluate('string(//Payment/PaymentStatus)'));
-        $this->assertSame($fatura->numero_documento, $x->evaluate('string(//Payment/Line/SourceDocumentID/OriginatingON)'));
+        $this->expectException(\\RuntimeException::class);
+        $this->expectExceptionMessage('O período contém recibos');
+        app(SafTExportService::class)->gerar($this->empresa, now()->startOfYear(), now()->endOfYear());
     }
 
-    public function test_pre_validacao_aceita_recibos_consistentes(): void
+    public function test_pre_validacao_bloqueia_recibos_ate_payments_ficar_completo(): void
     {
         $fatura = $this->faturaEmitida();
         $this->recibo($fatura, '300.00');
@@ -110,7 +147,7 @@ class SafTRecibosTest extends TestCase
 
         $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
 
-        $this->assertSame([], $erros);
+        $this->assertNotEmpty(array_filter($erros, fn ($e) => str_contains($e, 'serializador SAF-T de Payments')));
     }
 
     public function test_pre_validacao_deteta_lacuna_na_numeracao_dos_recibos(): void
