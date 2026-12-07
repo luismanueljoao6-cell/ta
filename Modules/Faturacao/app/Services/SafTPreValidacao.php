@@ -320,6 +320,7 @@ class SafTPreValidacao
     {
         $erros = [];
         $codigos = (array) config('faturacao.agt.codigos_taxa', []);
+        $descricoes = (array) config('faturacao.agt.descricoes_taxa', []);
 
         foreach ((array) config('faturacao.taxas_iva_permitidas', []) as $taxa) {
             if ((float) $taxa <= 0) {
@@ -334,6 +335,9 @@ class SafTPreValidacao
             }
             if (is_string($codigo) && ! preg_match('/^(?:NOR|ISE|OUT|[0-9.]+|NS|NA)$/', $codigo)) {
                 $erros[] = "O código {$codigo} da taxa {$chave}% não é permitido pelo XSD SAF-T AO 1.01_01.";
+            }
+            if (is_string($codigo) && trim((string) ($descricoes[$codigo] ?? '')) === '') {
+                $erros[] = "O código {$codigo} da taxa {$chave}% não tem Description para TaxTableEntry.";
             }
         }
 
@@ -486,6 +490,14 @@ class SafTPreValidacao
         }
         if ($documento instanceof Fatura && $documento->tipoDocumentoFiscal() === 'FA') {
             $erros[] = "{$referencia}: FA não pertence ao enum InvoiceType do XSD 1.01_01; não pode ser exportada como factura.";
+        }
+        if ($documento instanceof NotaCreditoDebito && $documento->tipo === 'debito') {
+            $codigoNaoSujeicao = strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao', '')));
+            $mencaoNaoSujeicao = trim((string) config('faturacao.agt.nd_mencao_nao_sujeicao', ''));
+            if (! preg_match('/^(M[0-9]{2})+$/', $codigoNaoSujeicao)
+                || mb_strlen($mencaoNaoSujeicao) < 6 || mb_strlen($mencaoNaoSujeicao) > 60) {
+                $erros[] = "{$referencia}: falta código Mxx e menção de não sujeição válidos para SAF-T.";
+            }
         }
 
         if (trim((string) $documento->hash) === '') {
