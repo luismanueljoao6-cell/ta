@@ -104,7 +104,6 @@ class IdentificadorHistoricoSafTTest extends TestCase
         );
     }
 
-
     public function test_product_code_changes_when_product_type_or_number_code_changes(): void
     {
         $produto = [
