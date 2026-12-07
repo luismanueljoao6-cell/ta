@@ -81,6 +81,18 @@ return [
         'outro' => 'Outro',
     ],
 
+    /*
+    | Códigos PaymentMechanism do XSD SAF-T AO 1.01_01.
+    | Multicaixa fica intencionalmente sem mapeamento: o rótulo actual não
+    | distingue referência MB de cartão de débito (CD) ou crédito (CC).
+    | Só adicionar o código após o formulário recolher essa distinção.
+    */
+    'saft_meios_pagamento' => [
+        'dinheiro' => 'NU',
+        'transferencia' => 'TB',
+        'outro' => 'OU',
+    ],
+
     'taxa_iva_geral' => (string) env('FATURACAO_TAXA_IVA_GERAL', '14'),
 
     /*
