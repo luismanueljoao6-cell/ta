@@ -1,0 +1,58 @@
+# SAF-T AO — Requisitos de Payments (XSD 1.01_01)
+
+## Fontes normativas e técnicas
+
+- XSD SAF-T AO 1.01_01, estrutura `SourceDocuments/Payments`, tipo `Payment` e tipos auxiliares `PaymentMethod` e `PaymentTax`.
+- Decreto Executivo n.º 683/25, de 22 de Agosto de 2025, Anexo I, modelo de facturação electrónica e objecto `paymentReceipt`.
+- Decreto Presidencial n.º 71/25, de 20 de Março de 2025, em especial o artigo 6.º (emissão de recibos por pagamentos totais ou parciais).
+
+O XML SAF-T e o JSON de comunicação da facturação electrónica são formatos distintos. O Anexo I do Decreto 683/25 esclarece a semântica fiscal dos pagamentos; a sequência e os nomes dos elementos XML são determinados pelo XSD SAF-T.
+
+## Sequência obrigatória do elemento Payment
+
+1. `PaymentRefNo`, `TransactionDate` e `PaymentType`.
+2. `DocumentStatus`: `PaymentStatus`, `PaymentStatusDate`, `SourceID` e `SourcePayment`.
+3. Zero ou mais `PaymentMethod`, cada um com `PaymentAmount` e `PaymentDate`; `PaymentMechanism` é opcional no XSD.
+4. `SourceID`, `SystemEntryDate` e `CustomerID`.
+5. Uma ou mais linhas. Cada linha tem `LineNumber`, pelo menos um `SourceDocumentID` com `OriginatingON` e `InvoiceDate`, um `DebitAmount` ou `CreditAmount`, e pode ter `Tax` e informação de isenção.
+6. `DocumentTotals`: `TaxPayable`, `NetTotal`, `GrossTotal` e, quando aplicável, `Settlement`/moeda.
+
+O XSD admite `PaymentType` RC, RG e AR. `PaymentStatus` admite N (normal) e A (anulado). `SourcePayment` admite P (produzido nesta aplicação), I (integrado de outra aplicação) e M (recuperado ou emitido manualmente).
+
+## Códigos de meio de pagamento
+
+| Código interno | Código XSD | Decisão |
+|---|---|---|
+| `dinheiro` | `NU` | Numerário |
+| `transferencia` | `TB` | Transferência bancária |
+| `outro` | `OU` | Outros meios |
+| `multicaixa` | Sem mapeamento automático | O rótulo actual não distingue referência Multicaixa (`MB`) de cartão de débito (`CD`) ou crédito (`CC`). |
+
+Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpretação de recibos históricos a partir da configuração actual.
+
+## Regras de segurança de dados
+
+- Nunca gerar `CustomerID`, `OriginatingON`, `InvoiceDate`, `PaymentDate`, meio de pagamento ou código fiscal por aproximação.
+- Um recibo sem documento de origem não pode ser associado ficticiamente a uma factura. O fluxo de adiantamento tem de identificar a factura de adiantamento correspondente.
+- Um recibo anulado exige a data/hora efectiva da anulação; a data de emissão não substitui esse instante.
+- As alocações devem reconciliar, em cêntimos, o valor líquido, imposto e bruto do recibo, respeitando as linhas e taxas do documento de origem.
+- Notas de crédito/débito e abatimentos exigem referências e sinais correctos; não podem ser tratados como simples pagamentos positivos.
+- Não assumir que a data de emissão coincide com a data de pagamento se o fluxo permitir retrodatação.
+- Não remover o bloqueio de exportação enquanto o snapshot não permitir reconstruir e reconciliar os dados acima sem consultar dados mutáveis.
+
+## Estado observado no código
+
+- O snapshot do recibo já conserva a data de pagamento, a referência e o snapshot fiscal da factura de origem.
+- O snapshot passou a conservar também `SourcePayment=P` e os códigos de meios de pagamento SAF-T.
+- O mapeamento `multicaixa` fica deliberadamente ausente até o produto recolher se foi referência, cartão de débito ou cartão de crédito.
+- As alocações por linha actualmente são construídas apenas no fluxo RG com AGT activa e têm restrições para várias taxas, rectificativos e abatimentos.
+- O exportador SAF-T ainda bloqueia globalmente a secção Payments. A próxima implementação deve substituir esse bloqueio por validação específica por recibo, alargando a serialização apenas aos casos cuja informação histórica esteja completa e reconciliada.
+
+## Critérios para concluir a implementação
+
+1. Capturar alocações fiscais por linha para os tipos de recibo suportados, no momento da emissão.
+2. Capturar a data efectiva de pagamento e os dados de anulação, sem inferências posteriores.
+3. Modelar a origem fiscal dos recibos de adiantamento e a regularização por nota de crédito.
+4. Implementar linhas e impostos no XML conforme a sequência do XSD, com totais reconciliados.
+5. Cobrir recibos parciais, totais, múltiplas facturas, taxas diferentes, notas de crédito/débito, anulados e adiantamentos.
+6. Validar o XML integralmente contra o XSD 1.01_01 e confirmar os cenários fiscais em homologação AGT antes de declarar conformidade.
