@@ -289,7 +289,7 @@ class SafTRecibosTest extends TestCase
     {
         config(['faturacao.motivos_isencao_confirmados' => true]);
 
-        $produto = \Modules\Faturacao\Models\Produto::create([
+        $produto = Produto::create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'ISENTO-'.uniqid(),
             'nome' => 'Serviço isento',
