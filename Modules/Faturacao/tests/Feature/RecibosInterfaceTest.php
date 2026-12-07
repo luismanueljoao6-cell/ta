@@ -408,6 +408,7 @@ class RecibosInterfaceTest extends TestCase
             ->get(route('faturacao.clientes.conta-corrente', $clienteAlheio->id))
             ->assertNotFound();
     }
+
     public function test_multicaixa_exige_mecanismo_especifico_no_formulario(): void
     {
         $fatura = $this->faturaEmitida();
@@ -435,5 +436,4 @@ class RecibosInterfaceTest extends TestCase
         $this->assertSame('MB', $recibo->saft_payment_mechanism);
         $this->assertSame('MB', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
-
 }
