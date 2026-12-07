@@ -28,7 +28,7 @@ O XSD admite `PaymentType` RC, RG e AR. `PaymentStatus` admite N (normal) e A (a
 | `outro` | `OU` | Outros meios |
 | `multicaixa` | Sem mapeamento automático | O rótulo actual não distingue referência Multicaixa (`MB`) de cartão de débito (`CD`) ou crédito (`CC`). |
 
-Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpretação de recibos históricos a partir da configuração actual.
+Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpretação de recibos históricos a partir da configuração actual. O enum completo do XSD é `CC`, `CD`, `CH`, `CI`, `CO`, `CS`, `DE`, `MB`, `NU`, `OU`, `PR` e `TB`; os códigos não associados a um meio interno inequívoco permanecem sem mapeamento.
 
 ## Regras de segurança de dados
 
