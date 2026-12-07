@@ -328,6 +328,9 @@ class SafTExportService
         if (! in_array($autofaturacao, [0, 1, false, true, '0', '1'], true)) {
             throw new \RuntimeException("Snapshot do cliente {$customerId}: indicador de autofaturação sem valor explícito.");
         }
+        if ((int) $autofaturacao === 1) {
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: autofaturação ainda não está suportada no fluxo fiscal; exportação interrompida.");
+        }
 
         $cliente = [
             'account_id' => trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido',
@@ -517,6 +520,12 @@ class SafTExportService
             if (! array_key_exists($indicador, $regimes) || ! in_array($regimes[$indicador], [0, 1, false, true, '0', '1'], true)) {
                 throw new \RuntimeException("Documento {$m->numero_documento}: regime especial {$indicador} não foi declarado explicitamente.");
             }
+        }
+        if ((int) $regimes['autofaturacao'] === 1
+            || (int) $regimes['iva_caixa'] === 1
+            || (int) $regimes['faturacao_terceiros'] === 1
+            || (int) $regimes['retencao_iva_terceiros'] === 1) {
+            throw new \RuntimeException("Documento {$m->numero_documento}: o regime especial declarado ainda não tem tratamento fiscal completo no exportador SAF-T.");
         }
         if (! $m->data_hora_sistema || ! $m->data_emissao || trim((string) $m->hash) === '' || $m->chave_versao === null) {
             throw new \RuntimeException("Documento {$m->numero_documento}: data de sistema, hash ou controlo de hash em falta.");
