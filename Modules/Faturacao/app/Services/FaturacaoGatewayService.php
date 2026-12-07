@@ -7,6 +7,7 @@ use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Models\Produto;
 
 /**
  * Fachada estável para os módulos consumidores da Faturação.
@@ -36,6 +37,26 @@ class FaturacaoGatewayService implements FaturacaoGateway
         ?string $observacoes = null,
     ): Fatura {
         return $this->faturas->criarRascunhoAdiantamento($empresa, $cliente, $linhas, $observacoes);
+    }
+
+    public function obterProdutoFiscal(int $empresaId, int $produtoId, string $tipoEsperado): Produto
+    {
+        if (! in_array($tipoEsperado, ['P', 'S', 'O', 'E', 'I'], true)) {
+            throw new \\InvalidArgumentException('Tipo de produto SAF-T inválido.');
+        }
+
+        $produto = Produto::withoutGlobalScopes()
+            ->where('empresa_id', $empresaId)
+            ->whereNull('deleted_at')
+            ->where('ativo', true)
+            ->findOrFail($produtoId);
+
+        if ($produto->saft_product_type !== $tipoEsperado
+            || trim((string) $produto->saft_product_number_code) === '') {
+            throw new \\DomainException("O produto {$produto->id} não tem a classificação SAF-T {$tipoEsperado} completa.");
+        }
+
+        return $produto;
     }
 
     public function emitirRegularizacao(
