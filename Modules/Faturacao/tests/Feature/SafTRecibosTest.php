@@ -479,7 +479,7 @@ class SafTRecibosTest extends TestCase
         $this->assertSame(75000, array_sum(array_column($alocacoes, 'valor_sem_iva_centimos')));
         $this->assertSame(7000, array_sum(array_column($alocacoes, 'valor_iva_centimos')));
         $this->assertSame(82000, array_sum(array_column($alocacoes, 'valor_total_centimos')));
-        $this->assertSame(14000, array_sum(array_column($segundo->alocacoes_fiscais, 'valor_iva_centimos')));
+        $this->assertSame(7000, array_sum(array_column($segundo->alocacoes_fiscais, 'valor_iva_centimos')));
         $this->assertSame(164000, array_sum(array_column($segundo->alocacoes_fiscais, 'valor_total_centimos'))
             + array_sum(array_column($primeiro->alocacoes_fiscais, 'valor_total_centimos')));
     }
