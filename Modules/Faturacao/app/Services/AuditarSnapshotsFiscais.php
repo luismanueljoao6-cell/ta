@@ -140,6 +140,17 @@ class AuditarSnapshotsFiscais
             }
         }
 
+        foreach (['codigos_taxa', 'descricoes_taxa', 'motivos_isencao'] as $mapaFiscal) {
+            if (! is_array($configuracaoFiscal[$mapaFiscal] ?? null)) {
+                $problemas[] = "O snapshot não congelou o mapa fiscal {$mapaFiscal}.";
+            }
+        }
+        if (($snapshot['tipo_documento_fiscal'] ?? null) === 'ND'
+            && (trim((string) ($configuracaoFiscal['nd_codigo_nao_sujeicao'] ?? '')) === ''
+                || trim((string) ($configuracaoFiscal['nd_mencao_nao_sujeicao'] ?? '')) === '')) {
+            $problemas[] = 'A nota de débito não congelou o código e a menção de não sujeição.';
+        }
+
         if ($tipo === 'recibo') {
             $dadosDocumento = is_array($snapshot['documento'] ?? null) ? $snapshot['documento'] : [];
             $campos = ['tipo', 'numero', 'data_emissao', 'estado', 'valor', 'moeda', 'meio_pagamento'];
