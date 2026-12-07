@@ -460,7 +460,7 @@ Os testes de cobertura foram acrescentados/actualizados, mas não foram executad
 As conclusões anteriores descrevem o estado encontrado na auditoria inicial. Na implementação da Fase 1 foram entretanto concluídas estas alterações:
 
 - `ReciboService` passou a congelar, por linha de origem, base tributável, IVA e total bruto em cêntimos.
-- O rateio usa separadamente os saldos remanescentes de base e IVA, com distribuição determinística dos cêntimos residuais. O IVA acumulado é calculado por excesso sobre o total bruto já recebido, para que os recibos parciais reconciliem com o imposto total da factura.
+- O rateio usa separadamente os saldos remanescentes de base e IVA, com distribuição determinística dos cêntimos residuais. O IVA de cada recibo é calculado por excesso sobre o seu próprio valor bruto, exactamente como na assinatura fiscal; se o arredondamento ultrapassar o IVA ainda disponível, a emissão é bloqueada.
 - Facturas com várias taxas de IVA já não são bloqueadas apenas por esse motivo. Rectificativos, abatimentos e recibos anteriores sem decomposição completa continuam bloqueados.
 - `AgtDocumentoBuilder::recibo()` valida agora os montantes por linha e reconcilia `netTotal`, `taxPayable` e `grossTotal` com as alocações e com o valor assinado. O payload `sourceDocuments` mantém a representação prevista pelo modelo AGT.
 - A pré-validação percorre todos os recibos emitidos da factura, incluindo os anteriores ao período, e detecta alocações acumuladas acima do saldo fiscal de qualquer linha.
