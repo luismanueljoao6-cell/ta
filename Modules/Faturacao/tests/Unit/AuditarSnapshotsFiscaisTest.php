@@ -100,10 +100,13 @@ class AuditarSnapshotsFiscaisTest extends TestCase
             'tipo' => 'RC',
             'numero' => 'RC A2026/1',
             'data_emissao' => '2026-12-03',
+            'data_pagamento' => '2026-12-03',
             'estado' => 'emitido',
             'valor' => '50.00',
             'moeda' => 'AOA',
             'meio_pagamento' => 'transferencia',
+            'saft_payment_mechanism' => 'TB',
+            'alocacoes_fiscais' => [],
         ];
 
         return $snapshot;
@@ -192,6 +195,8 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $recibo->tipo_documento = 'RC';
         $recibo->numero_documento = 'RC A2026/2';
         $recibo->data_emissao = '2026-12-04';
+        $recibo->data_pagamento = '2026-12-03';
+        $recibo->saft_payment_mechanism = 'TB';
         $recibo->estado = 'anulado';
         $recibo->valor = '75.00';
         $recibo->moeda = 'AOA';
