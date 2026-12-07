@@ -24,6 +24,12 @@
         </button>
         <textarea name="descricao" placeholder="Descrição (opcional)" rows="2"
                   class="rounded-md border-slate-300 text-sm sm:col-span-4 dark:border-zinc-700">{{ old('descricao') }}</textarea>
+        <select name="produto_faturacao_id" required class="rounded-md border-slate-300 text-sm sm:col-span-3 dark:border-zinc-700">
+            <option value="">Produto fiscal de serviço</option>
+            @foreach ($produtosServico as $produto)
+                <option value="{{ $produto->id }}" @selected(old('produto_faturacao_id') == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+            @endforeach
+        </select>
     </form>
 
     <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:bg-zinc-900 dark:border-zinc-800">
@@ -32,6 +38,7 @@
                 <tr>
                     <th class="px-4 py-2">Nome</th>
                     <th class="px-4 py-2">Preço/hora</th>
+                    <th class="px-4 py-2">Produto fiscal</th>
                     <th class="px-4 py-2">Estado</th>
                     <th class="px-4 py-2"></th>
                 </tr>
@@ -46,6 +53,7 @@
                             @endif
                         </td>
                         <td class="px-4 py-2 text-slate-600 dark:text-zinc-300">{{ number_format($sala->preco_hora, 2) }} Kz</td>
+                        <td class="px-4 py-2 text-xs text-slate-600 dark:text-zinc-300">{{ $sala->produtoFaturacao?->nome ?? 'Por associar' }}</td>
                         <td class="px-4 py-2">
                             <span class="rounded-full px-2 py-0.5 text-xs {{ $sala->ativa ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500' }}">
                                 {{ $sala->ativa ? 'Ativa' : 'Inativa' }}
@@ -61,6 +69,12 @@
                                         <input type="text" name="nome" value="{{ $sala->nome }}" required class="rounded-md border-slate-300 text-xs dark:border-zinc-700">
                                         <input type="number" step="0.01" min="0" max="99999999.99" name="preco_hora" value="{{ $sala->preco_hora }}" required class="rounded-md border-slate-300 text-xs dark:border-zinc-700">
                                         <textarea name="descricao" rows="2" placeholder="Descrição" class="rounded-md border-slate-300 text-xs sm:col-span-2 dark:border-zinc-700">{{ $sala->descricao }}</textarea>
+                                        <select name="produto_faturacao_id" required class="rounded-md border-slate-300 text-xs sm:col-span-2 dark:border-zinc-700">
+                                            <option value="">Produto fiscal de serviço</option>
+                                            @foreach ($produtosServico as $produto)
+                                                <option value="{{ $produto->id }}" @selected($sala->produto_faturacao_id == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                                            @endforeach
+                                        </select>
                                         <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-300">
                                             <input type="hidden" name="ativa" value="0">
                                             <input type="checkbox" name="ativa" value="1" @checked($sala->ativa) class="rounded border-slate-300 dark:border-zinc-700">
@@ -73,7 +87,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="4" class="px-4 py-6 text-center text-slate-500 dark:text-zinc-400">Ainda sem salas registadas.</td></tr>
+                    <tr><td colspan="5" class="px-4 py-6 text-center text-slate-500 dark:text-zinc-400">Ainda sem salas registadas.</td></tr>
                 @endforelse
             </tbody>
         </table>
