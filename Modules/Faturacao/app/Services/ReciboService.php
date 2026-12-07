@@ -11,6 +11,7 @@ use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\GuardaEmissao;
 use Modules\Faturacao\Support\SnapshotFiscalDocumento;
+use Modules\Faturacao\Support\SafTPaymentMechanism;
 use Throwable;
 
 /**
@@ -90,10 +91,8 @@ class ReciboService
             throw new \InvalidArgumentException("Meio de pagamento inválido: '{$meioPagamento}'.");
         }
 
-        $mecanismosXsd = ['CC', 'CD', 'CH', 'CI', 'CO', 'CS', 'DE', 'MB', 'NU', 'OU', 'PR', 'TB'];
-
         if ($saftPaymentMechanism !== null
-            && ($meioPagamento !== 'multicaixa' || ! in_array($saftPaymentMechanism, ['MB', 'CD', 'CC'], true))) {
+            && ($meioPagamento !== 'multicaixa' || ! SafTPaymentMechanism::permitidoParaMulticaixa($saftPaymentMechanism))) {
             throw new \InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
         }
 
@@ -102,7 +101,7 @@ class ReciboService
             ? $saftPaymentMechanism
             : ((array) config('faturacao.saft_meios_pagamento', []))[$meioPagamento] ?? null;
 
-        if ($mecanismoPagamento !== null && ! in_array($mecanismoPagamento, $mecanismosXsd, true)) {
+        if ($mecanismoPagamento !== null && ! SafTPaymentMechanism::permitido($mecanismoPagamento)) {
             throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
         }
 
