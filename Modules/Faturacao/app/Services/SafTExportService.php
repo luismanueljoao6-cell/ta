@@ -121,7 +121,7 @@ class SafTExportService
         $cab = $doc->createElement('Header');
 
         $campos = [
-            'AuditFileVersion' => '1.0',
+            'AuditFileVersion' => '1.01_01',
             'CompanyID' => $empresa->nif,
             'TaxRegistrationNumber' => $empresa->nif,
             'CompanyName' => $empresa->nome_legal ?: $empresa->nome_comercial,
