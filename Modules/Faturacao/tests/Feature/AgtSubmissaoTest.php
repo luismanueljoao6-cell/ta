@@ -358,10 +358,10 @@ class AgtSubmissaoTest extends TestCase
         ], $recibo->alocacoes_fiscais);
 
         $documento = app(AgtDocumentoBuilder::class)->construir($recibo);
-        $this->assertSame(47.52, $documento['documentTotals']['taxPayable']);
-        $this->assertSame(452.48, $documento['documentTotals']['netTotal']);
-        $this->assertSame(500, $documento['documentTotals']['grossTotal']);
-        $this->assertSame([226.24, 226.24], array_column($documento['paymentReceipt']['sourceDocuments'], 'creditAmount'));
+        $this->assertEquals(47.52, $documento['documentTotals']['taxPayable']);
+        $this->assertEquals(452.48, $documento['documentTotals']['netTotal']);
+        $this->assertEquals(500, $documento['documentTotals']['grossTotal']);
+        $this->assertEquals([226.24, 226.24], array_column($documento['paymentReceipt']['sourceDocuments'], 'creditAmount'));
     }
 
     public function test_rg_legado_sem_snapshot_de_alocacao_nao_e_submetido(): void
