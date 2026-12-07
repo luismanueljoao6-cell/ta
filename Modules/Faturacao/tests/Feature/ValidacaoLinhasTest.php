@@ -2,6 +2,7 @@
 
 namespace Modules\Faturacao\Tests\Feature;
 
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
@@ -9,7 +10,6 @@ use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Support\ValidacaoLinhas;
-use Carbon\Carbon;
 use Tests\TestCase;
 
 class ValidacaoLinhasTest extends TestCase
