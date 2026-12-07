@@ -53,8 +53,8 @@ Os códigos são congelados no snapshot fiscal do recibo. Não alterar a interpr
 
 1. Capturar alocações fiscais por linha para os tipos de recibo suportados, no momento da emissão.
 2. Propagar a recolha do mecanismo específico (`MB`/`CD`/`CC`) a todos os módulos que emitem recibos, sem converter o rótulo genérico `multicaixa`.
-2. Capturar a data efectiva de pagamento e os dados de anulação, sem inferências posteriores.
-3. Modelar a origem fiscal dos recibos de adiantamento e a regularização por nota de crédito.
-4. Implementar linhas e impostos no XML conforme a sequência do XSD, com totais reconciliados.
-5. Cobrir recibos parciais, totais, múltiplas facturas, taxas diferentes, notas de crédito/débito, anulados e adiantamentos.
-6. Validar o XML integralmente contra o XSD 1.01_01 e confirmar os cenários fiscais em homologação AGT antes de declarar conformidade.
+3. Capturar a data efectiva de pagamento e os dados de anulação, sem inferências posteriores.
+4. Modelar a origem fiscal dos recibos de adiantamento e a regularização por nota de crédito.
+5. Implementar linhas e impostos no XML conforme a sequência do XSD, com totais reconciliados.
+6. Cobrir recibos parciais, totais, múltiplas facturas, taxas diferentes, notas de crédito/débito, anulados e adiantamentos.
+7. Validar o XML integralmente contra o XSD 1.01_01 e confirmar os cenários fiscais em homologação AGT antes de declarar conformidade.
