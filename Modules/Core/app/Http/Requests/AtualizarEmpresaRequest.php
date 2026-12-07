@@ -41,6 +41,7 @@ class AtualizarEmpresaRequest extends FormRequest
             'configuracoes_fiscais.saft_autofaturacao' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.saft_iva_caixa' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.saft_faturacao_terceiros' => ['sometimes', 'boolean'],
+            'configuracoes_fiscais.saft_retencao_iva_terceiros' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.taxa_iva_padrao' => ['nullable', 'numeric', Rule::in(array_map(fn ($taxa) => (string) $taxa, (array) config('faturacao.taxas_iva_permitidas', [])))],
             'configuracoes_fiscais.motivos_isencao_ativos' => ['sometimes', 'array', 'max:50'],
             'configuracoes_fiscais.motivos_isencao_ativos.*' => ['required', 'string', Rule::in(array_keys(array_filter((array) config('faturacao.motivos_isencao', []), fn (array $m) => in_array($m['tipo'] ?? null, ['ISE', 'NS'], true))))],
