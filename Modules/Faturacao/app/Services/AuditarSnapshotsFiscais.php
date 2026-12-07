@@ -146,10 +146,17 @@ class AuditarSnapshotsFiscais
             $problemas[] = 'O adquirente estrangeiro não tem identificação fiscal; não pode usar o NIF genérico reservado a compradores domésticos.';
         }
 
-        foreach (['morada_detalhe', 'morada_cidade', 'pais', 'saft_self_billing_indicator'] as $campo) {
-            if (! array_key_exists($campo, $adquirente) || $adquirente[$campo] === null || trim((string) $adquirente[$campo]) === '') {
+        foreach (['morada_detalhe', 'morada_cidade', 'pais'] as $campo) {
+            if (! array_key_exists($campo, $adquirente)
+                || $adquirente[$campo] === null
+                || trim((string) $adquirente[$campo]) === '') {
                 $problemas[] = "O snapshot do adquirente não contém {$campo}, obrigatório no MasterFiles.Customer.";
             }
+        }
+
+        if (! array_key_exists('saft_self_billing_indicator', $adquirente)
+            || $adquirente['saft_self_billing_indicator'] === null) {
+            $problemas[] = 'O snapshot do adquirente não contém saft_self_billing_indicator, obrigatório no MasterFiles.Customer.';
         }
         $indicadorAutofaturacao = $adquirente['saft_self_billing_indicator'] ?? null;
         if (! in_array($indicadorAutofaturacao, [0, 1, false, true, '0', '1'], true)) {
