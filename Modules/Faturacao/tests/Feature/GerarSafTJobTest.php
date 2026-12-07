@@ -66,7 +66,7 @@ class GerarSafTJobTest extends TestCase
         try {
             $this->executar($empresa);
             $this->fail('O job devia falhar sem o XSD oficial.');
-        } catch (\\RuntimeException $e) {
+        } catch (\RuntimeException $e) {
             $this->assertStringContainsString('não foi validado pelo XSD oficial', $e->getMessage());
         }
 
@@ -88,7 +88,7 @@ class GerarSafTJobTest extends TestCase
         try {
             $this->executar($empresa);
             $this->fail('O job devia recusar um XSD diferente da referência 1.01_01 adoptada.');
-        } catch (\\RuntimeException $e) {
+        } catch (\RuntimeException $e) {
             $this->assertStringContainsString('não corresponde à referência 1.01_01', $e->getMessage());
         }
 
