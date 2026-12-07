@@ -9,6 +9,7 @@ use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Exceptions\DocumentoImutavelException;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Tests\TestCase;
@@ -124,6 +125,32 @@ class CadeiaFiscalTest extends TestCase
         $this->expectException(QueryException::class);
 
         Fatura::where('id', $fatura->id)->update(['observacoes' => 'tentativa de alteração em massa']);
+    }
+
+    public function test_recibo_anulado_nao_pode_ser_alterado(): void
+    {
+        $recibo = Recibo::newFromBuilder([
+            'id' => 999,
+            'estado' => 'anulado',
+            'valor' => '100.00',
+        ]);
+
+        $this->expectException(DocumentoImutavelException::class);
+
+        $recibo->update(['valor' => '90.00']);
+    }
+
+    public function test_recibo_anulado_nao_pode_ser_apagado(): void
+    {
+        $recibo = Recibo::newFromBuilder([
+            'id' => 999,
+            'estado' => 'anulado',
+            'valor' => '100.00',
+        ]);
+
+        $this->expectException(DocumentoImutavelException::class);
+
+        $recibo->delete();
     }
 
     public function test_rascunho_pode_ser_livremente_alterado_antes_de_emitido(): void
