@@ -5,8 +5,8 @@ namespace Modules\Faturacao\Contracts;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
-use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Recibo;
 
 /**
  * API pública de integração para módulos de negócio.
@@ -48,7 +48,7 @@ interface FaturacaoGateway
     /**
      * Obtém um produto fiscal activo da empresa, validando a classificação SAF-T.
      *
-     * @param 'P'|'S'|'O'|'E'|'I' $tipoEsperado
+     * @param  'P'|'S'|'O'|'E'|'I'  $tipoEsperado
      */
     public function obterProdutoFiscal(int $empresaId, int $produtoId, string $tipoEsperado): Produto;
 
