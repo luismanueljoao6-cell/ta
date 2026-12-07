@@ -4,6 +4,8 @@ namespace Modules\EstudioMusica\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Faturacao\Models\Produto;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Core\Traits\BelongsToTenant;
 
@@ -19,6 +21,7 @@ class SalaEstudio extends Model
         'nome',
         'descricao',
         'preco_hora',
+        'produto_faturacao_id',
         'ativa',
     ];
 
@@ -28,6 +31,11 @@ class SalaEstudio extends Model
             'preco_hora' => 'decimal:2',
             'ativa' => 'boolean',
         ];
+    }
+
+    public function produtoFaturacao(): BelongsTo
+    {
+        return $this->belongsTo(Produto::class, 'produto_faturacao_id');
     }
 
     public function sessoes(): HasMany
