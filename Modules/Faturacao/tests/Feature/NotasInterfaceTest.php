@@ -95,7 +95,7 @@ class NotasInterfaceTest extends TestCase
         $faturas = app(FaturaService::class);
 
         return $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço Alfa', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço Alfa', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
@@ -106,7 +106,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'credito',
             'fatura_id' => $fatura->id,
             'motivo' => 'Devolução parcial',
-            'linhas' => [array_merge(['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'quantidade', 'descricao' => 'Serviço Alfa', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14], $linha)],
+            'linhas' => [array_merge(['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'quantidade', 'descricao' => 'Serviço Alfa', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()], $linha)],
         ];
     }
 
@@ -132,7 +132,7 @@ class NotasInterfaceTest extends TestCase
             ->assertSessionHas('erro');
 
         $rascunho = app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Ainda rascunho', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 14],
+            ['descricao' => 'Ainda rascunho', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
 
         $this->actingAs($this->admin)->get(route('faturacao.notas.criar', ['tipo' => 'credito', 'fatura' => $rascunho->id]))
