@@ -271,8 +271,8 @@ class SafTPreValidacao
     }
 
     /**
-     * Confirma que a repartição congelada de um recibo coincide com as linhas
-     * e com o valor bruto do documento de origem, sem reconstruir dados fiscais.
+     * Confirma que a repartição congelada de um recibo coincide com as linhas,
+     * os valores e a classificação fiscal da factura de origem.
      *
      * @return list<string>
      */
