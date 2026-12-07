@@ -195,14 +195,44 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame($assinado['documentNo'], $documento['documentNo']);
     }
 
-    public function test_recibo_rc_nao_e_enviado_como_payment_receipt(): void
+    public function test_recibo_rc_exige_regime_de_iva_de_caixa(): void
     {
         $fatura = $this->emitirFatura();
 
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('tipo RG');
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('IVA de caixa');
 
         app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '500.00', 'dinheiro', $fatura->id);
+    }
+
+    public function test_recibo_rc_usa_payment_receipt_no_regime_de_iva_de_caixa(): void
+    {
+        $configuracoes = (array) $this->empresa->configuracoes;
+        $faturacao = (array) ($configuracoes['faturacao'] ?? []);
+        $faturacao['saft_iva_caixa'] = true;
+        $configuracoes['faturacao'] = $faturacao;
+        $this->empresa->update(['configuracoes' => $configuracoes]);
+
+        config(['faturacao.agt.rc_alocacao_homologada' => true]);
+
+        $fatura = $this->emitirFatura();
+        $recibo = app(ReciboService::class)->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '500.00',
+            'dinheiro',
+            $fatura->id,
+        );
+
+        $this->assertSame('RC', $recibo->tipoDocumentoFiscal());
+        $this->assertNotEmpty($recibo->alocacoes_fiscais);
+
+        $documento = app(AgtDocumentoBuilder::class)->construir($recibo);
+
+        $this->assertSame('RC', $documento['documentType']);
+        $this->assertArrayHasKey('paymentReceipt', $documento);
+        $this->assertArrayNotHasKey('lines', $documento);
+        $this->assertNotEmpty($documento['paymentReceipt']['sourceDocuments']);
     }
 
     public function test_rg_fica_bloqueado_ate_homologacao_da_alocacao(): void
