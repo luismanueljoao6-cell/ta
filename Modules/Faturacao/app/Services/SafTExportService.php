@@ -193,6 +193,9 @@ class SafTExportService
             $cab->appendChild($this->no($doc, $nomeCampo, $valor));
         }
 
+        if (trim((string) ($emitente['nome_comercial'] ?? '')) !== '' && mb_strlen((string) $emitente['nome_comercial']) > 60) {
+            throw new \\RuntimeException('Cabeçalho SAF-T: BusinessName excede o limite de 60 caracteres do XSD.');
+        }
         if (trim((string) ($emitente['nome_comercial'] ?? '')) !== '' && ($emitente['nome_comercial'] ?? null) !== $nome) {
             $cab->appendChild($this->no($doc, 'BusinessName', $emitente['nome_comercial']));
         }
@@ -350,9 +353,12 @@ class SafTExportService
             'tax_id' => [20, $cliente['tax_id']],
             'account_id' => [30, $cliente['account_id']],
         ];
+        if ($cliente['nome'] === '' || $cliente['morada_detalhe'] === '' || $cliente['cidade'] === '') {
+            throw new \RuntimeException("Snapshot do cliente {$customerId}: nome e morada estruturada são obrigatórios.");
+        }
         foreach ($comprimentosCliente as $campo => [$limite, $valor]) {
-            if ($valor === '' || mb_strlen($valor) > $limite) {
-                throw new \RuntimeException("Snapshot do cliente {$customerId}: campo {$campo} vazio ou acima do limite XSD ({$limite}).");
+            if (mb_strlen($valor) > $limite) {
+                throw new \RuntimeException("Snapshot do cliente {$customerId}: campo {$campo} excede o limite XSD ({$limite}).");
             }
         }
         if (! preg_match('~^(?:[0-9A-Za-z/._+*-]*|Desconhecido)$~', $cliente['account_id'])) {
@@ -379,6 +385,10 @@ class SafTExportService
             }
             if (mb_strlen($descricao) > 200 || mb_strlen($numeroCodigo) > 60) {
                 throw new \RuntimeException("Snapshot do produto {$productCode}: descrição ou ProductNumberCode excede o limite XSD.");
+            }
+            $unidade = trim((string) ($produto['unidade'] ?? ''));
+            if ($unidade === '' || mb_strlen($unidade) > 20) {
+                throw new \RuntimeException("Snapshot do produto {$productCode}: UnitOfMeasure ausente ou acima de 20 caracteres.");
             }
 
             $produtoMestre = ['tipo' => $tipo, 'descricao' => $descricao, 'numero_codigo' => $numeroCodigo];
