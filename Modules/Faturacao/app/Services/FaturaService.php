@@ -24,7 +24,7 @@ class FaturaService
     ) {}
 
     /**
-     * @param  array<int, array{produto_id?: int, descricao: string, quantidade: int|string, preco_unitario: int|string, preco_unitario_base?: int|string, taxa_iva: int|string, motivo_isencao?: string|null, operation_type?: string|null}>  $linhas
+     * @param  array<int, array{produto_id?: int, descricao: string, quantidade: int|string, preco_unitario: int|string, preco_unitario_base?: int|string, taxa_iva: int|string, motivo_isencao?: string|null, operation_type?: string|null, tax_point_date?: string|null}>  $linhas
      */
     public function criarRascunho(Empresa $empresa, Cliente $cliente, array $linhas, ?string $observacoes = null): Fatura
     {
@@ -206,7 +206,7 @@ class FaturaService
                 'operation_type' => strtoupper(trim((string) ($dadosLinha['operation_type'] ?? config('faturacao.agt.operation_type_padrao', 'SG')))),
                 'motivo_isencao' => ValidacaoLinhas::normalizarMotivo($dadosLinha['motivo_isencao'] ?? null),
                 'ordem' => $indice,
-                'tax_point_date' => $dadosLinha['tax_point_date'],
+                'tax_point_date' => $dadosLinha['tax_point_date'] ?? null,
             ]);
 
             $linha->calcularValores()->save();
