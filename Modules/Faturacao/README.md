@@ -440,12 +440,13 @@ no ambiente HML da AGT. Só depois dessa confirmação operacional deve ser
 definida como true.
 
 Mesmo com a flag activa, continuam bloqueados RG com notas de crédito/débito,
-abatimentos ou recibos anteriores sem snapshot completo. A alocação automática por
-linha só aceita facturas com uma classe fiscal uniforme; taxas, isenções ou classes
-mistas continuam bloqueadas até existir repartição fiscal por classe. RC permanece
-bloqueado com AGT activa: o Anexo I do Decreto 683/25 descreve `paymentReceipt`, mas
-o schema vivo 2.0 da AGT indica `lines` para RC. Não converter RC em RG nem activar
-um payload presumido antes de esclarecimento oficial ou homologação reproduzível.
+abatimentos ou recibos anteriores sem snapshot completo. A alocação distribui base
+e IVA separadamente pelos saldos de cada linha, preservando a classificação fiscal
+original, incluindo taxas diferentes; os testes de regressão correspondentes ainda
+aguardam execução. RC permanece bloqueado com AGT activa: o Anexo I do Decreto 683/25
+descreve `paymentReceipt`, mas o schema vivo 2.0 da AGT indica `lines` para RC. Não
+converter RC em RG nem activar um payload presumido antes de esclarecimento oficial
+ou homologação reproduzível.
 
 Esta flag não representa certificação do software pela AGT.
 
