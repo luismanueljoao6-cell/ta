@@ -167,16 +167,16 @@ class SafTExportService
             ];
             foreach ($obrigatorios as $campo => $valor) {
                 if ($valor === '') {
-                    throw new \\RuntimeException("Cliente {$cliente->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
+                    throw new \RuntimeException("Cliente {$cliente->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
                 }
             }
 
             if (! preg_match('/^[A-Z]{2}$/', $pais)) {
-                throw new \\RuntimeException("Cliente {$cliente->id}: país deve ser um código ISO 3166-1 alfa-2.");
+                throw new \RuntimeException("Cliente {$cliente->id}: país deve ser um código ISO 3166-1 alfa-2.");
             }
 
             if (! in_array($autofaturacao, [0, 1, false, true, '0', '1'], true)) {
-                throw new \\RuntimeException("Cliente {$cliente->id}: saft_self_billing_indicator deve ser explicitamente 0 ou 1.");
+                throw new \RuntimeException("Cliente {$cliente->id}: saft_self_billing_indicator deve ser explicitamente 0 ou 1.");
             }
 
             $c = $doc->createElement('Customer');
@@ -215,11 +215,11 @@ class SafTExportService
             $descricao = trim((string) $produto->nome);
 
             if (! in_array($tipoProduto, ['P', 'S', 'O', 'E', 'I'], true)) {
-                throw new \\RuntimeException("Produto {$produto->id}: saft_product_type deve ser P, S, O, E ou I.");
+                throw new \RuntimeException("Produto {$produto->id}: saft_product_type deve ser P, S, O, E ou I.");
             }
             foreach (['codigo' => $codigo, 'nome' => $descricao, 'saft_product_number_code' => $numeroCodigo] as $campo => $valor) {
                 if ($valor === '') {
-                    throw new \\RuntimeException("Produto {$produto->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
+                    throw new \RuntimeException("Produto {$produto->id}: campo {$campo} obrigatório para exportação SAF-T (AO).");
                 }
             }
 
