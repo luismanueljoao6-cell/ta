@@ -266,9 +266,9 @@
                                     <label for="saft_payment_mechanism" class="text-xs text-slate-600">Tipo Multicaixa (se aplicável)</label>
                                     <select name="saft_payment_mechanism" id="saft_payment_mechanism" class="w-full rounded-md border-slate-300 text-sm">
                                         <option value="">Não aplicável</option>
-                                        <option value="MB">Referência Multicaixa</option>
-                                        <option value="CD">Cartão de débito</option>
-                                        <option value="CC">Cartão de crédito</option>
+                                        <option value="MB" @selected(old('saft_payment_mechanism') === 'MB')>Referência Multicaixa</option>
+                                        <option value="CD" @selected(old('saft_payment_mechanism') === 'CD')>Cartão de débito</option>
+                                        <option value="CC" @selected(old('saft_payment_mechanism') === 'CC')>Cartão de crédito</option>
                                     </select>
                                     <button type="submit" class="w-full rounded-md bg-indigo-600 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">
                                         Registar pagamento e emitir recibo
