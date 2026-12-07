@@ -404,10 +404,9 @@ class SafTExportService
         }
     }
 
-    /** @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados  [tipo, código, taxa] por chave */
+    /** @param  array<string, array{0: string, 1: string, 2: string, 3: string}>  $impostosUsados  [tipo, código, taxa] por chave */
     protected function tabelaDeImpostos(DOMDocument $doc, array $impostosUsados): DOMElement
     {
-        $descricoes = ['NOR' => 'Taxa normal', 'INT' => 'Taxa intermédia', 'RED' => 'Taxa reduzida', 'ISE' => 'Isento', 'OUT' => 'Outra taxa', 'NS' => 'Não sujeito'];
         $tabela = $doc->createElement('TaxTable');
 
         ksort($impostosUsados);
@@ -425,7 +424,7 @@ class SafTExportService
         return $tabela;
     }
 
-    /** @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados */
+    /** @param  array<string, array{0: string, 1: string, 2: string, 3: string}>  $impostosUsados */
     protected function documentosFonte(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim, array &$impostosUsados, array &$dadosMestres): DOMElement
     {
         $fonte = $doc->createElement('SourceDocuments');
@@ -491,7 +490,7 @@ class SafTExportService
      * Serializa factura/nota exclusivamente com dados históricos congelados.
      *
      * @param  array<string, mixed>  $snapshot
-     * @param  array<string, array{0: string, 1: string, 2: string}>  $impostosUsados
+     * @param  array<string, array{0: string, 1: string, 2: string, 3: string}>  $impostosUsados
      */
     protected function documento(DOMDocument $doc, string $tipo, Fatura|NotaCreditoDebito $m, string $campoValor, array &$impostosUsados, array $snapshot): DOMElement
     {
