@@ -152,7 +152,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $this->submissaoRejeitada($original);
         Produto::withoutGlobalScopes()->findOrFail($original->linhas->firstOrFail()->produto_id)->delete();
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('produto fiscal');
 
         app(AgtCorrecaoService::class)->criarRascunhoDeCorrecao(
