@@ -40,12 +40,13 @@ class SafTExportService
         $raiz = $doc->createElement('AuditFile');
         $doc->appendChild($raiz);
 
-        // Os documentos geram-se primeiro: a TaxTable lista os impostos efetivamente usados no período.
+        // Os dados mestre são reconstruídos exclusivamente dos snapshots fiscais imutáveis.
         $impostosUsados = [];
-        $fonte = $this->documentosFonte($doc, $empresa, $inicio, $fim, $impostosUsados);
+        $dadosMestres = ['clientes' => [], 'produtos' => [], 'emitente' => null];
+        $fonte = $this->documentosFonte($doc, $empresa, $inicio, $fim, $impostosUsados, $dadosMestres);
 
-        $raiz->appendChild($this->cabecalho($doc, $empresa, $inicio, $fim));
-        $raiz->appendChild($this->tabelasMestras($doc, $empresa, $impostosUsados));
+        $raiz->appendChild($this->cabecalho($doc, $empresa, $inicio, $fim, $dadosMestres['emitente']));
+        $raiz->appendChild($this->tabelasMestras($doc, $dadosMestres['clientes'], $dadosMestres['produtos'], $impostosUsados));
         $raiz->appendChild($fonte);
 
         $xml = (string) $doc->saveXML();
