@@ -60,10 +60,11 @@ O RG implementado nesta fase só pode ser submetido quando:
 - não existem notas de crédito/débito nem abatimentos associados à factura;
 - todos os recibos anteriores da factura têm snapshots completos e consistentes.
 
-A repartição líquida é proporcional ao valor sem IVA das linhas ainda não regularizadas.
-Os cêntimos residuais são distribuídos pelo método dos maiores restos, com desempate
-pela ordem fiscal original. O snapshot é guardado no próprio recibo antes da emissão e
-fica protegido pela imutabilidade do documento.
+A base tributável e o IVA são distribuídos separadamente pelos saldos remanescentes
+de cada linha. Os cêntimos residuais são distribuídos pelo método dos maiores restos,
+com desempate pela ordem fiscal original. O IVA acumulado segue o arredondamento por
+excesso do total pago até ao momento. O snapshot é guardado no próprio recibo antes
+da emissão e fica protegido pela imutabilidade do documento.
 
 **Limites deliberados:** RC continua bloqueado com AGT activa até serem construídas as
 suas lines próprias. RG com rectificativos, abatimentos ou recibos anteriores sem
