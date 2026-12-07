@@ -9,8 +9,8 @@ use Modules\Atelier\Services\PedidoFaturacaoService;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Cliente;
-use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
 use Tests\TestCase;
 
