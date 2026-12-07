@@ -253,12 +253,16 @@ class AgtSubmissaoTest extends TestCase
                 'sourceDocumentNo' => $fatura->numero_documento,
                 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
                 'valor_sem_iva_centimos' => 43860,
+                'valor_iva_centimos' => 6141,
+                'valor_total_centimos' => 50001,
             ],
             [
                 'lineNo' => 2,
                 'sourceDocumentNo' => $fatura->numero_documento,
                 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
                 'valor_sem_iva_centimos' => 43859,
+                'valor_iva_centimos' => 6140,
+                'valor_total_centimos' => 49999,
             ],
         ], $recibo->alocacoes_fiscais);
 
@@ -324,7 +328,7 @@ class AgtSubmissaoTest extends TestCase
         $this->assertLessThanOrEqual(100000, $acumulado[2]);
     }
 
-    public function test_rg_com_taxas_de_iva_mistas_fica_bloqueado(): void
+    public function test_rg_com_taxas_de_iva_mistas_aloca_base_e_imposto_por_linha(): void
     {
         config([
             'faturacao.taxas_iva_permitidas' => [14.0, 7.0],
@@ -340,14 +344,24 @@ class AgtSubmissaoTest extends TestCase
             ['descricao' => 'Serviço reduzido', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 7, 'tax_point_date' => now()->toDateString()],
         ]));
 
-        try {
-            app(ReciboService::class)->emitirRegularizacao($this->empresa->id, $this->cliente->id, '500.00', 'transferencia', $fatura->id);
-            $this->fail('Uma factura com taxas de IVA diferentes não pode gerar RG AGT sem regra homologada de repartição fiscal.');
-        } catch (\DomainException $exception) {
-            $this->assertStringContainsString('várias taxas de IVA', $exception->getMessage());
-        }
+        $recibo = app(ReciboService::class)->emitirRegularizacao(
+            $this->empresa->id,
+            $this->cliente->id,
+            '500.00',
+            'transferencia',
+            $fatura->id,
+        );
 
-        $this->assertDatabaseMissing('recibos', ['fatura_id' => $fatura->id, 'tipo_documento' => 'RG']);
+        $this->assertSame([
+            ['lineNo' => 1, 'sourceDocumentNo' => $fatura->numero_documento, 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'), 'valor_sem_iva_centimos' => 22624, 'valor_iva_centimos' => 3168, 'valor_total_centimos' => 25792],
+            ['lineNo' => 2, 'sourceDocumentNo' => $fatura->numero_documento, 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'), 'valor_sem_iva_centimos' => 22624, 'valor_iva_centimos' => 1584, 'valor_total_centimos' => 24208],
+        ], $recibo->alocacoes_fiscais);
+
+        $documento = app(AgtDocumentoBuilder::class)->construir($recibo);
+        $this->assertSame(47.52, $documento['documentTotals']['taxPayable']);
+        $this->assertSame(452.48, $documento['documentTotals']['netTotal']);
+        $this->assertSame(500, $documento['documentTotals']['grossTotal']);
+        $this->assertSame([226.24, 226.24], array_column($documento['paymentReceipt']['sourceDocuments'], 'creditAmount'));
     }
 
     public function test_rg_legado_sem_snapshot_de_alocacao_nao_e_submetido(): void
