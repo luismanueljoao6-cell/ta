@@ -12,7 +12,7 @@ use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\SafTExportService;
 use Tests\TestCase;
 
-/** SAF-T: estrutura provisória com TaxTable, DocumentTotals e o imposto/isenção por linha. */
+/** SAF-T: estrutura XSD em evolução com TaxTable, DocumentTotals e imposto/isenção por linha. */
 class SafTEstruturaTest extends TestCase
 {
     use RefreshDatabase;
@@ -45,29 +45,99 @@ class SafTEstruturaTest extends TestCase
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
             'faturacao.agt.nd_codigo_nao_sujeicao' => 'M02',
+            'faturacao.agt.nd_mencao_nao_sujeicao' => 'Não sujeito ao IVA',
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '5001636863',
+            'faturacao.saft_software_validation_number' => '0',
         ]);
 
-        $this->empresa = Empresa::create(['nome_comercial' => 'Loja SAFT', 'nif' => '5001636863']);
-        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente', 'nif' => null]);
+        $this->empresa = Empresa::create([
+            'nome_comercial' => 'Loja SAFT',
+            'nif' => '5001636863',
+            'numero_registo_comercial' => 'RC-5001636863',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
+        $this->cliente = Cliente::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Cliente',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 2',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
     }
 
     protected function emitirDocumentos(): void
     {
+        $criarProduto = function (string $codigo, string $nome, string $tipo = 'S'): Produto {
+            return Produto::create([
+                'empresa_id' => $this->empresa->id,
+                'codigo' => $codigo,
+                'nome' => $nome,
+                'unidade' => 'UN',
+                'preco_unitario' => '100.00',
+                'taxa_iva' => '14',
+                'ativo' => true,
+                'controla_stock' => $tipo === 'P',
+                'saft_product_type' => $tipo,
+                'saft_product_number_code' => $codigo,
+            ]);
+        };
+
         $faturas = app(FaturaService::class);
-        $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-        ]));
-        $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Livro', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'motivo_isencao' => 'M13'],
-        ]));
-        $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Operação não sujeita', 'quantidade' => 1, 'preco_unitario' => '50.00', 'taxa_iva' => 0, 'motivo_isencao' => 'M02'],
-        ]));
+        $servico = $criarProduto('SERV-001', 'Serviço');
+        $livro = $criarProduto('LIV-001', 'Livro', 'P');
+        $naoSujeito = $criarProduto('NS-001', 'Operação não sujeita');
+
+        $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $servico->id,
+            'descricao' => 'Serviço',
+            'quantidade' => 1,
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => 14,
+            'tax_point_date' => now()->toDateString(),
+        ]]));
+        $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $livro->id,
+            'descricao' => 'Livro',
+            'quantidade' => 1,
+            'preco_unitario' => '100.00',
+            'taxa_iva' => 0,
+            'motivo_isencao' => 'M13',
+            'tax_point_date' => now()->toDateString(),
+        ]]));
+        $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $naoSujeito->id,
+            'descricao' => 'Operação não sujeita',
+            'quantidade' => 1,
+            'preco_unitario' => '50.00',
+            'taxa_iva' => 0,
+            'motivo_isencao' => 'M02',
+            'tax_point_date' => now()->toDateString(),
+        ]]));
 
         $notas = app(NotaCreditoDebitoService::class);
-        $notas->emitir($notas->criarRascunho($this->empresa->id, $this->cliente->id, 'debito', 'Repasse', [
-            ['descricao' => 'Repasse de despesas', 'quantidade' => 1, 'preco_unitario' => '25.00', 'taxa_iva' => 0],
-        ]));
+        $produtoRepasse = $criarProduto('REP-001', 'Repasse de despesas');
+        $notas->emitir($notas->criarRascunho($this->empresa->id, $this->cliente->id, 'debito', 'Repasse', [[
+            'produto_id' => $produtoRepasse->id,
+            'descricao' => 'Repasse de despesas',
+            'quantidade' => 1,
+            'preco_unitario' => '25.00',
+            'taxa_iva' => 0,
+            'tax_point_date' => now()->toDateString(),
+        ]]));
     }
 
     protected function xml(): string
