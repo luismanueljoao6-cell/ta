@@ -454,3 +454,16 @@ A implementação desta branch reforça duas fronteiras:
 A flag FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS permanece false por omissão. A sua activação exige evidência documental da representação fiscal e homologação AGT; não é uma configuração operacional para contornar o bloqueio.
 
 Os testes de cobertura foram acrescentados/actualizados, mas não foram executados nesta etapa, por decisão de sequência: a execução integral de testes e CI fica para depois da conclusão das correcções do passo 1.
+
+## Actualização técnica — alocações RG e builder AGT (2026-12-07)
+
+As conclusões anteriores descrevem o estado encontrado na auditoria inicial. Na implementação da Fase 1 foram entretanto concluídas estas alterações:
+
+- `ReciboService` passou a congelar, por linha de origem, base tributável, IVA e total bruto em cêntimos.
+- O rateio usa separadamente os saldos remanescentes de base e IVA, com distribuição determinística dos cêntimos residuais. O IVA acumulado é calculado por excesso sobre o total bruto já recebido, para que os recibos parciais reconciliem com o imposto total da factura.
+- Facturas com várias taxas de IVA já não são bloqueadas apenas por esse motivo. Rectificativos, abatimentos e recibos anteriores sem decomposição completa continuam bloqueados.
+- `AgtDocumentoBuilder::recibo()` valida agora os montantes por linha e reconcilia `netTotal`, `taxPayable` e `grossTotal` com as alocações e com o valor assinado. O payload `sourceDocuments` mantém a representação prevista pelo modelo AGT.
+- A pré-validação percorre todos os recibos emitidos da factura, incluindo os anteriores ao período, e detecta alocações acumuladas acima do saldo fiscal de qualquer linha.
+- Foram acrescentados testes para taxas mistas, pagamentos parciais, reconciliação dos totais e excesso acumulado por linha. Ainda não foram executados.
+
+Esta actualização não fecha a homologação. `FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA` deve continuar desactivada em produção até aos ensaios e confirmação da AGT em HML. O exportador SAF-T XML continua bloqueado globalmente para Payments, porque a serialização segundo o XSD é uma tarefa distinta do payload JSON da API AGT.
