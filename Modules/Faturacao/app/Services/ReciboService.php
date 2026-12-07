@@ -92,7 +92,7 @@ class ReciboService
 
         if ($saftPaymentMechanism !== null
             && ($meioPagamento !== 'multicaixa' || ! in_array($saftPaymentMechanism, ['MB', 'CD', 'CC'], true))) {
-            throw new \\InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
+            throw new \InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
         }
 
         if ($tipo === 'RG' && $faturaId === null) {
