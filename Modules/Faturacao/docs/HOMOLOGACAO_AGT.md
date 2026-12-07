@@ -77,7 +77,7 @@ Cenários adicionais obrigatórios em homologação:
 | # | Cenário | Resultado a confirmar |
 |---|---|---|
 | 15 | RG sobre factura com duas ou mais linhas e taxa única | cada linha surge uma vez em sourceDocuments, com lineNo correcto; soma de creditAmount igual ao netTotal |
-| 16 | Dois ou mais RG parciais para a mesma factura | as alocações acumuladas nunca excedem o líquido de cada linha |
+| 16 | Dois ou mais RG parciais para a mesma factura | as alocações acumuladas de base, IVA e bruto nunca excedem os saldos de cada linha |
 | 17 | RG sobre factura com taxas de IVA diferentes | base, IVA e bruto são repartidos por linha e reconciliados; confirmar em HML a aceitação do `paymentReceipt` com essas taxas |
 | 18 | RG sobre factura com NC, ND ou abatimento | emissão/submissão bloqueada até existir mapeamento por linha homologado |
 | 19 | RG legado sem snapshot ou snapshot adulterado/incompleto | submissão bloqueada localmente, sem chamada à AGT |
