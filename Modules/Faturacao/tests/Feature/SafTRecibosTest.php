@@ -518,7 +518,7 @@ class SafTRecibosTest extends TestCase
 
     public function test_pre_validacao_detecta_excesso_acumulado_na_mesma_linha_fiscal(): void
     {
-        $produto = \\Modules\\Faturacao\\Models\\Produto::create([
+        $produto = \Modules\Faturacao\Models\Produto::create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'SERV-ACUM-'.uniqid(),
             'nome' => 'Serviço para teste acumulado',
