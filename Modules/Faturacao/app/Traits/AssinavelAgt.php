@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Traits;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AssinaturaFiscalException;
+use Modules\Faturacao\Jobs\EnviarSubmissoesAgtJob;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Support\Jws;
