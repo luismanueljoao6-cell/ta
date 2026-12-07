@@ -130,7 +130,7 @@ class CadeiaFiscalTest extends TestCase
 
     public function test_recibo_anulado_nao_pode_ser_alterado(): void
     {
-        $recibo = Recibo::newFromBuilder([
+        $recibo = (new Recibo)->newFromBuilder([
             'id' => 999,
             'estado' => 'anulado',
             'valor' => '100.00',
@@ -143,7 +143,7 @@ class CadeiaFiscalTest extends TestCase
 
     public function test_recibo_anulado_nao_pode_ser_apagado(): void
     {
-        $recibo = Recibo::newFromBuilder([
+        $recibo = (new Recibo)->newFromBuilder([
             'id' => 999,
             'estado' => 'anulado',
             'valor' => '100.00',
@@ -156,7 +156,7 @@ class CadeiaFiscalTest extends TestCase
 
     public function test_recibo_rascunho_nao_pode_transitar_para_anulado_sem_processo_autorizado(): void
     {
-        $recibo = Recibo::newFromBuilder([
+        $recibo = (new Recibo)->newFromBuilder([
             'id' => 1000,
             'estado' => 'rascunho',
             'valor' => '100.00',
