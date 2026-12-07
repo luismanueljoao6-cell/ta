@@ -385,6 +385,7 @@ class ReciboService
                 count($linhasAnteriores) !== count($linhas)
                 || $somaBrutaAnterior !== $brutoAnterior
                 || $somaLiquidaAnterior + $somaImpostoAnterior !== $brutoAnterior
+                || $somaImpostoAnterior !== Dinheiro::multiplicarDividirPorExcesso($brutoAnterior, $totalImposto, $totalBruto)
                 || $brutoAnterior > $totalBruto - $brutoAcumulado
                 || $somaImpostoAnterior > $totalImposto - $impostoAcumulado
             ) {
@@ -399,14 +400,12 @@ class ReciboService
             throw new \DomainException('O recibo excede o saldo bruto ainda disponível na factura. A alocação foi bloqueada.');
         }
 
-        $brutoAcumuladoComNovo = $brutoAcumulado + $valorBrutoCentimos;
-        $impostoAcumuladoAlvo = Dinheiro::multiplicarDividirPorExcesso($brutoAcumuladoComNovo, $totalImposto, $totalBruto);
-        $impostoRecebido = $impostoAcumuladoAlvo - $impostoAcumulado;
+        // O IVA do recibo tem de coincidir com o valor que a assinatura fiscal calcula
+        // para este documento individual; nunca substituir o cálculo assinado por um
+        // arredondamento acumulado entre recibos.
+        $impostoRecebido = Dinheiro::multiplicarDividirPorExcesso($valorBrutoCentimos, $totalImposto, $totalBruto);
 
-        if (
-            $impostoRecebido < 0
-            || $impostoRecebido > array_sum($impostosRestantes)
-        ) {
+        if ($impostoRecebido > array_sum($impostosRestantes)) {
             throw new \DomainException('O recibo excede o saldo bruto ou o saldo de IVA ainda disponível na factura. A alocação foi bloqueada.');
         }
 
