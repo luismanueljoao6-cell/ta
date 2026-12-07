@@ -197,7 +197,7 @@ class SafTPreValidacao
 
                 if (! is_string($mecanismoEsperado)
                     || ! in_array($mecanismoEsperado, $mecanismosPermitidos, true)
-                    || $mecanismoPersistido !== null) {
+                    || $mecanismoPersistido !== $mecanismoEsperado) {
                     $erros[] = "{$ref}: meio de pagamento sem mapeamento SAF-T válido e congelado no snapshot.";
                 }
             }
