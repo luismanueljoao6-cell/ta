@@ -32,6 +32,9 @@ final class ConfiguracaoFiscalEmpresa
             'regime_iva' => $configuracao['regime_iva'] ?? 'geral',
             'taxa_iva_padrao' => (string) ($configuracao['taxa_iva_padrao'] ?? config('faturacao.taxa_iva_geral')),
             'motivos_isencao_ativos' => array_values($configuracao['motivos_isencao_ativos'] ?? $codigosElegiveis),
+            'saft_autofaturacao' => array_key_exists('saft_autofaturacao', $configuracao) ? (bool) $configuracao['saft_autofaturacao'] : null,
+            'saft_iva_caixa' => array_key_exists('saft_iva_caixa', $configuracao) ? (bool) $configuracao['saft_iva_caixa'] : null,
+            'saft_faturacao_terceiros' => array_key_exists('saft_faturacao_terceiros', $configuracao) ? (bool) $configuracao['saft_faturacao_terceiros'] : null,
         ];
     }
 
