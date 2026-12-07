@@ -47,7 +47,7 @@ class LimiteCreditoPorTaxaTest extends TestCase
     /** @return array<string, mixed> */
     protected function linha(float|int $preco, int $taxa): array
     {
-        return ['descricao' => "Serviço {$taxa}%", 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa];
+        return ['descricao' => "Serviço {$taxa}%", 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa, 'tax_point_date' => now()->toDateString()];
     }
 
     /** Fatura com 1000 a 14% (IVA 140) e 1000 a 7% (IVA 70): total 2210. */
