@@ -108,6 +108,11 @@
                         <p class="mt-1 text-xs text-slate-500">A taxa é uma preferência inicial; as taxas permitidas continuam limitadas pela configuração validada do sistema.</p>
                     </div>
                 </div>
+                <div class="mt-4">
+                    <label for="saft_tax_entity" class="block text-sm font-medium text-slate-700">Código da entidade fiscal (SAF-T)</label>
+                    <input id="saft_tax_entity" name="configuracoes_fiscais[saft_tax_entity]" value="{{ old('configuracoes_fiscais.saft_tax_entity', $fiscalEmpresa['saft_tax_entity'] ?? '') }}" maxlength="20"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                </div>
                 <fieldset class="mt-4">
                     <legend class="text-sm font-medium text-slate-700">Regimes especiais SAF-T</legend>
                     <p class="mb-2 text-xs text-slate-500">Declara explicitamente os indicadores aplicáveis à empresa. Não actives opções sem confirmação do enquadramento.</p>
