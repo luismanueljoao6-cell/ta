@@ -66,9 +66,10 @@ pela ordem fiscal original. O snapshot é guardado no próprio recibo antes da e
 fica protegido pela imutabilidade do documento.
 
 **Limites deliberados:** RC continua bloqueado com AGT activa até serem construídas as
-suas lines próprias. RG com taxas mistas, rectificativos, abatimentos ou recibos
-anteriores sem snapshot também fica bloqueado. Não se deve remover estes bloqueios
-apenas para aumentar a cobertura funcional.
+suas lines próprias. RG com rectificativos, abatimentos ou recibos anteriores sem
+snapshot completo também fica bloqueado. A alocação interna suporta taxas mistas,
+mas a submissão continua dependente da confirmação operacional em HML. Não se deve
+remover estes bloqueios apenas para aumentar a cobertura funcional.
 
 Cenários adicionais obrigatórios em homologação:
 
@@ -76,7 +77,7 @@ Cenários adicionais obrigatórios em homologação:
 |---|---|---|
 | 15 | RG sobre factura com duas ou mais linhas e taxa única | cada linha surge uma vez em sourceDocuments, com lineNo correcto; soma de creditAmount igual ao netTotal |
 | 16 | Dois ou mais RG parciais para a mesma factura | as alocações acumuladas nunca excedem o líquido de cada linha |
-| 17 | RG sobre factura com taxas de IVA diferentes | emissão/submissão bloqueada até validação da repartição fiscal |
+| 17 | RG sobre factura com taxas de IVA diferentes | base, IVA e bruto são repartidos por linha e reconciliados; confirmar em HML a aceitação do `paymentReceipt` com essas taxas |
 | 18 | RG sobre factura com NC, ND ou abatimento | emissão/submissão bloqueada até existir mapeamento por linha homologado |
 | 19 | RG legado sem snapshot ou snapshot adulterado/incompleto | submissão bloqueada localmente, sem chamada à AGT |
 | 20 | RC com AGT activa | emissão bloqueada enquanto não existirem lines próprias para RC |
