@@ -88,7 +88,7 @@ class FaturaController extends Controller
     {
         return view('faturacao::faturas.criar', [
             'clientes' => Cliente::orderBy('nome')->get(),
-            'produtos' => Produto::ativos()->orderBy('nome')->get(),
+            'produtos' => Produto::ativos()->whereNotNull('saft_product_type')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'taxaIvaGeral' => ConfiguracaoFiscalEmpresa::taxaPadrao((int) auth()->user()->empresa_id),
             'regimeIva' => ConfiguracaoFiscalEmpresa::regime((int) auth()->user()->empresa_id),
             'emissaoFiscalBloqueada' => ! ConfiguracaoFiscalEmpresa::regimeSuportadoParaEmissao((int) auth()->user()->empresa_id),
