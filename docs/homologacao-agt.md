@@ -55,3 +55,20 @@ homologação fiscal** e não devem ser apresentados como tal.
 - Antes da submissão à AGT e da publicação do SAF-T, o JWS é verificado com a chave pública arquivada para a empresa e a versão exacta do documento. O payload assinado também é comparado com os dados fiscais persistidos. Não se usa a chave actualmente instalada para validar automaticamente documentos antigos.
 - Documentos emitidos antes desta migração podem não ter chave pública arquivada. Esses documentos ficam bloqueados para submissão até a chave original ser recuperada e associada à versão correcta; não se deve preencher o histórico com a chave actual por conveniência.
 - **Pendente de confirmação externa:** o âmbito jurídico/técnico da chave (produtor do software vs. empresa emitente), a forma de comunicação à AGT e o processo de rotação têm de ser confirmados na documentação técnica vigente e em homologação. A implementação técnica não constitui prova de aceitação pela AGT. Os testes novos de assinatura e rotação aguardam a execução completa da CI.
+
+## 6. H11 — SAF-T AO / Payments (XSD 1.01_01)
+
+A sequência do elemento `Payments/Payment` no XSD adoptado exige, pela ordem definida no schema:
+
+1. `PaymentRefNo`, período/transacção quando aplicável, `TransactionDate` e `PaymentType` (RC, RG ou AR);
+2. `DocumentStatus`, com estado, data/hora, `SourceID` e `SourcePayment`;
+3. métodos de pagamento com `PaymentAmount` e `PaymentDate`;
+4. `SourceID`, `SystemEntryDate` e `CustomerID`;
+5. pelo menos uma linha, com `SourceDocumentID/OriginatingON/InvoiceDate`, valor e imposto quando aplicável;
+6. `DocumentTotals` com imposto, líquido e bruto.
+
+O modelo actual guarda o meio de pagamento e, nos casos RG suportados, a alocação fiscal por linha. A alocação é agora também copiada para o snapshot imutável do recibo, para que uma futura exportação não dependa do estado mutável da coluna operacional. Isto **não** significa que a estrutura `Payments` esteja implementada.
+
+Permanecem por fechar: correspondência validada dos meios internos (`dinheiro`, `transferencia`, `multicaixa`, `outro`) com os códigos XSD; data efectiva de cada pagamento; estados e motivos de anulação; origem e data de cada documento liquidado; reconciliação de imposto por linha; e os totais de pagamentos parciais/adiantamentos. Não inferir que “multicaixa” significa automaticamente cartão de débito ou referência MB, nem derivar a data do pagamento de outra data sem regra confirmada.
+
+**Salvaguarda:** `SafTExportService::pagamentos()` continua a interromper a exportação do período quando encontra recibos emitidos ou anulados. Não remover esse bloqueio até existir serializador completo, pré-validação, testes XSD com recibos reais anonimizados e confirmação HML/AGT. Os testes desta etapa foram apenas preparados; não foram executados.
