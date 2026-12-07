@@ -28,6 +28,7 @@ class Empresa extends Model
         'nome_comercial',
         'nome_legal',
         'nif',
+        'numero_registo_comercial',
         'regime_fiscal',
         'morada',
         'municipio',
