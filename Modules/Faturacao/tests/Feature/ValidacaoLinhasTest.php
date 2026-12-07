@@ -133,7 +133,7 @@ class ValidacaoLinhasTest extends TestCase
 
     public function test_emissao_exige_data_do_facto_tributario_persistida(): void
     {
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('TaxPointDate');
 
         ValidacaoLinhas::validarDatasFactoTributario([
