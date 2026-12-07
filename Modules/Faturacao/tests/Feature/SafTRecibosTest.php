@@ -13,6 +13,7 @@ use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Services\SafTExportService;
+use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
 use Modules\Faturacao\Services\SafTPreValidacao;
 use Tests\TestCase;
 
@@ -377,6 +378,53 @@ class SafTRecibosTest extends TestCase
             $erros,
             fn ($erro) => str_contains($erro, 'SourcePayment do recibo ausente ou incompatível'),
         ));
+    }
+
+    public function test_auditoria_de_snapshot_detecta_divergencias_de_data_mecanismo_e_alocacoes(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+        $snapshot = $recibo->snapshot_fiscal;
+
+        $snapshot['documento']['data_pagamento'] = '2026-01-01';
+        $snapshot['documento']['saft_payment_mechanism'] = 'NU';
+        $snapshot['documento']['alocacoes_fiscais'] = [['linha' => 'adulterada']];
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot(
+            $snapshot,
+            'recibo',
+            (int) $this->empresa->id,
+            (int) $this->cliente->id,
+            $recibo,
+        );
+
+        $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'data_pagamento')));
+        $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'saft_payment_mechanism')));
+        $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'alocações fiscais')));
+    }
+
+    public function test_auditoria_de_snapshot_exige_campos_temporais_e_fiscais_de_payments(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = $this->recibo($fatura, '100.00');
+        $snapshot = $recibo->snapshot_fiscal;
+        unset(
+            $snapshot['documento']['data_pagamento'],
+            $snapshot['documento']['saft_payment_mechanism'],
+            $snapshot['documento']['alocacoes_fiscais'],
+        );
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot(
+            $snapshot,
+            'recibo',
+            (int) $this->empresa->id,
+            (int) $this->cliente->id,
+            $recibo,
+        );
+
+        $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'data_pagamento')));
+        $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'saft_payment_mechanism')));
+        $this->assertNotEmpty(array_filter($problemas, fn ($p) => str_contains($p, 'alocacoes_fiscais')));
     }
 
 }
