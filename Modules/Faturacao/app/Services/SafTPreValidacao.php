@@ -13,6 +13,7 @@ use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
+use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Jws;
 use RuntimeException;
 
@@ -39,7 +40,7 @@ class SafTPreValidacao
     /** @return list<string> problemas encontrados; vazio quando nada impede a geração */
     public function validar(Empresa $empresa, Carbon $inicio, Carbon $fim): array
     {
-        $erros = $this->validarConfiguracao();
+        $erros = [...$this->validarConfiguracao(), ...$this->validarCabecalho($empresa)];
 
         if (trim((string) $empresa->nif) === '') {
             $erros[] = 'A empresa não tem NIF: o cabeçalho do SAF-T (AO) fica inválido.';
@@ -320,6 +321,59 @@ class SafTPreValidacao
             if (! is_string($codigo) || trim($codigo) === '') {
                 $erros[] = "A taxa de IVA {$chave}% é aceite na emissão mas não tem código SAF-T (AO) em faturacao.agt.codigos_taxa.";
             }
+            if (! preg_match('/^(?:NOR|ISE|OUT|[0-9.]+|NS|NA)$/', $codigo)) {
+                $erros[] = "O código {$codigo} da taxa {$chave}% não é permitido pelo XSD SAF-T AO 1.01_01.";
+            }
+        }
+
+        return $erros;
+    }
+
+    /**
+     * Valida antes da geração os identificadores que não podem ser inferidos
+     * nem substituídos por valores fictícios no cabeçalho SAF-T.
+     *
+     * @return list<string>
+     */
+    public function validarCabecalho(Empresa $empresa): array
+    {
+        $erros = [];
+        $fiscal = ConfiguracaoFiscalEmpresa::obter((int) $empresa->id);
+        $nif = trim((string) $empresa->nif);
+        $registo = trim((string) $empresa->numero_registo_comercial);
+        $morada = trim((string) $empresa->morada);
+        $municipio = trim((string) $empresa->municipio);
+        $productId = trim((string) config('faturacao.saft_product_id', ''));
+        $productCompanyTaxId = trim((string) config('faturacao.saft_product_company_tax_id', ''));
+        $validationNumber = trim((string) config('faturacao.saft_software_validation_number', ''));
+        $sourceId = trim((string) config('faturacao.saft_source_id', ''));
+
+        if (! preg_match('/^[0-9]{10,15}$/', $nif)) {
+            $erros[] = 'O NIF da empresa tem de ter 10 a 15 algarismos, sem espaços nem prefixo.';
+        }
+        if ($registo === '' || mb_strlen($registo) > 50) {
+            $erros[] = 'Falta o número de registo comercial (CompanyID) ou excede 50 caracteres.';
+        }
+        if ($morada === '' || mb_strlen($morada) > 200 || $municipio === '' || mb_strlen($municipio) > 50) {
+            $erros[] = 'A morada e o município da empresa são obrigatórios e têm limites definidos pelo XSD.';
+        }
+        if (trim((string) ($fiscal['saft_tax_entity'] ?? '')) === '' || mb_strlen((string) $fiscal['saft_tax_entity']) > 20) {
+            $erros[] = 'Falta o código TaxEntity da empresa ou excede 20 caracteres.';
+        }
+        if ($productCompanyTaxId === '' || mb_strlen($productCompanyTaxId) > 20) {
+            $erros[] = 'Falta ProductCompanyTaxID do produtor do software ou excede 20 caracteres.';
+        }
+        if (! preg_match('~^[^/]{1,}\/[^/]{1,}$~', $productId) || mb_strlen($productId) > 255) {
+            $erros[] = 'FATURACAO_SAFT_PRODUCT_ID tem de seguir Nome da aplicação/Nome da empresa produtora (máximo 255 caracteres).';
+        }
+        if (! preg_match('/^(?:[0-9]+\/AGT\/[0-9]{4}|0)$/', $validationNumber)) {
+            $erros[] = 'FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER tem de seguir NNN/AGT/AAAA ou 0.';
+        }
+        if ($sourceId === '' || mb_strlen($sourceId) > 30) {
+            $erros[] = 'Falta SourceID ou excede 30 caracteres.';
+        }
+        if (mb_strlen((string) config('faturacao.agt.software.product_version', '1.0.0')) > 30) {
+            $erros[] = 'ProductVersion excede 30 caracteres.';
         }
 
         return $erros;
@@ -419,6 +473,9 @@ class SafTPreValidacao
         if (trim((string) $documento->numero_documento) === '') {
             $erros[] = "{$referencia}: sem número de documento.";
         }
+        if ($documento instanceof Fatura && $documento->tipoDocumentoFiscal() === 'FA') {
+            $erros[] = "{$referencia}: FA não pertence ao enum InvoiceType do XSD 1.01_01; não pode ser exportada como factura.";
+        }
 
         if (trim((string) $documento->hash) === '') {
             $erros[] = "{$referencia}: sem hash (assinatura); não pode entrar no SAF-T.";
@@ -482,6 +539,13 @@ class SafTPreValidacao
             }
         } catch (RuntimeException $e) {
             $erros[] = "{$referencia} (linha {$numero}): {$e->getMessage()}";
+        }
+
+        if ($linha->produto_id === null) {
+            $erros[] = "{$referencia} (linha {$numero}): sem produto de catálogo associado; ProductCode obrigatório no SAF-T.";
+        }
+        if ($linha->tax_point_date === null) {
+            $erros[] = "{$referencia} (linha {$numero}): TaxPointDate em falta.";
         }
 
         // Os valores gravados têm de bater com o recálculo (quantidade × preço; IVA por excesso).
