@@ -118,27 +118,77 @@ class SafTExportService
 
     protected function cabecalho(DOMDocument $doc, Empresa $empresa, Carbon $inicio, Carbon $fim): DOMElement
     {
-        $cab = $doc->createElement('Header');
+        $registoComercial = trim((string) $empresa->numero_registo_comercial);
+        $nif = trim((string) $empresa->nif);
+        $nome = trim((string) ($empresa->nome_legal ?: $empresa->nome_comercial));
+        $morada = trim((string) $empresa->morada);
+        $municipio = trim((string) $empresa->municipio);
 
-        $campos = [
+        $identificadores = [
+            'numero_registo_comercial' => $registoComercial,
+            'NIF' => $nif,
+            'nome_legal/nome_comercial' => $nome,
+            'morada' => $morada,
+            'municipio' => $municipio,
+            'faturacao.saft_tax_entity' => trim((string) config('faturacao.saft_tax_entity')),
+            'faturacao.saft_product_company_tax_id' => trim((string) config('faturacao.saft_product_company_tax_id')),
+            'faturacao.saft_software_validation_number' => trim((string) config('faturacao.saft_software_validation_number')),
+        ];
+
+        foreach ($identificadores as $campo => $valor) {
+            if ($valor === '') {
+                throw new \\RuntimeException("Cabeçalho SAF-T: falta preencher {$campo}; exportação interrompida.");
+            }
+        }
+
+        $cab = $doc->createElement('Header');
+        $camposIniciais = [
             'AuditFileVersion' => '1.01_01',
-            'CompanyID' => $empresa->nif,
-            'TaxRegistrationNumber' => $empresa->nif,
-            'CompanyName' => $empresa->nome_legal ?: $empresa->nome_comercial,
-            'CompanyAddress' => $empresa->morada,
+            'CompanyID' => $registoComercial,
+            'TaxRegistrationNumber' => $nif,
+            'TaxAccountingBasis' => 'F',
+            'CompanyName' => $nome,
+        ];
+
+        foreach ($camposIniciais as $nomeCampo => $valor) {
+            $cab->appendChild($this->no($doc, $nomeCampo, $valor));
+        }
+
+        if (trim((string) $empresa->nome_comercial) !== '' && $empresa->nome_comercial !== $nome) {
+            $cab->appendChild($this->no($doc, 'BusinessName', $empresa->nome_comercial));
+        }
+
+        $moradaEmpresa = $doc->createElement('CompanyAddress');
+        $moradaEmpresa->appendChild($this->no($doc, 'AddressDetail', $morada));
+        $moradaEmpresa->appendChild($this->no($doc, 'City', $municipio));
+        if (trim((string) $empresa->provincia) !== '') {
+            $moradaEmpresa->appendChild($this->no($doc, 'Province', $empresa->provincia));
+        }
+        $moradaEmpresa->appendChild($this->no($doc, 'Country', 'AO'));
+        $cab->appendChild($moradaEmpresa);
+
+        $camposFinais = [
             'FiscalYear' => $inicio->year,
             'StartDate' => $inicio->format('Y-m-d'),
             'EndDate' => $fim->format('Y-m-d'),
             'CurrencyCode' => 'AOA',
             'DateCreated' => now()->format('Y-m-d'),
-            'TaxAccountingBasis' => 'F',
-            'SoftwareCertificateNumber' => config('faturacao.saft_numero_certificado', '0'),
+            'TaxEntity' => config('faturacao.saft_tax_entity'),
+            'ProductCompanyTaxID' => config('faturacao.saft_product_company_tax_id'),
+            'SoftwareValidationNumber' => config('faturacao.saft_software_validation_number'),
             'ProductID' => (string) config('faturacao.agt.software.product_id', 'Saas1'),
             'ProductVersion' => (string) config('faturacao.agt.software.product_version', '1.0.0'),
         ];
 
-        foreach ($campos as $nome => $valor) {
-            $cab->appendChild($this->no($doc, $nome, $valor));
+        foreach ($camposFinais as $nomeCampo => $valor) {
+            $cab->appendChild($this->no($doc, $nomeCampo, $valor));
+        }
+
+        if (trim((string) $empresa->telefone) !== '') {
+            $cab->appendChild($this->no($doc, 'Telephone', $empresa->telefone));
+        }
+        if (trim((string) $empresa->email) !== '') {
+            $cab->appendChild($this->no($doc, 'Email', $empresa->email));
         }
 
         return $cab;
