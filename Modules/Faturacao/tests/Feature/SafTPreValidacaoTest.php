@@ -3,7 +3,6 @@
 namespace Modules\Faturacao\Tests\Feature;
 
 use DOMDocument;
-use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
@@ -13,6 +12,7 @@ use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\FaturaLinha;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\SafTExportService;
@@ -147,7 +147,7 @@ class SafTPreValidacaoTest extends TestCase
     protected function emitir(string $descricao, bool $adiantamento = false): Fatura
     {
         $faturas = app(FaturaService::class);
-        $produto = \Modules\Faturacao\Models\Produto::create([
+        $produto = Produto::create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'SRV-'.uniqid(),
             'nome' => $descricao,
