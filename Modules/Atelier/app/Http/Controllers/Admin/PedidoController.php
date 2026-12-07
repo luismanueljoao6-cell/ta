@@ -285,7 +285,7 @@ class PedidoController extends Controller
         $this->garantirQuePodeEmitirFaturas($pedido->empresa);
 
         try {
-            $this->faturacaoService->registarPagamentoFinal($pedido, $request->validated('meio_pagamento'));
+            $this->faturacaoService->registarPagamentoFinal($pedido, $request->validated('meio_pagamento'), $request->validated('saft_payment_mechanism'));
         } catch (PedidoException|DomainException|InvalidArgumentException $e) {
             if (! $e instanceof PedidoException && ! $e instanceof DomainException) {
                 report($e);
