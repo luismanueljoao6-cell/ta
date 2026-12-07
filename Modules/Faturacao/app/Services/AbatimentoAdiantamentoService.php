@@ -56,7 +56,7 @@ class AbatimentoAdiantamentoService
         // regularização fiscal enquanto a representação e homologação não
         // estiverem confirmadas.
         if (config('faturacao.agt.ativo') && ! config('faturacao.agt.abatimentos_homologados', false)) {
-            throw new \\DomainException('O abatimento FA→FT ainda não está homologado como regularização fiscal AGT. A operação foi bloqueada; não basta o registo contabilístico interno.');
+            throw new \DomainException('O abatimento FA→FT ainda não está homologado como regularização fiscal AGT. A operação foi bloqueada; não basta o registo contabilístico interno.');
         }
 
         return DB::transaction(function () use ($empresaId, $faturaAdiantamentoId, $faturaFinalId, $centimos, $chave) {
