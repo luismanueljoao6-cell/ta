@@ -119,6 +119,19 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $this->assertSame([], app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11));
     }
 
+    public function test_detecta_indicador_de_autofaturacao_ausente_sem_rejeitar_false(): void
+    {
+        $snapshot = $this->snapshotCompleto();
+        unset($snapshot['adquirente']['saft_self_billing_indicator']);
+
+        $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'factura', 7, 11);
+
+        $this->assertContains(
+            'O snapshot do adquirente não contém saft_self_billing_indicator, obrigatório no MasterFiles.Customer.',
+            $problemas
+        );
+    }
+
     public function test_detecta_emitente_sem_nif_valido_no_snapshot_historico(): void
     {
         $snapshot = $this->snapshotCompleto();
