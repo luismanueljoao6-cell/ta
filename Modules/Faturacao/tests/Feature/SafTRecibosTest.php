@@ -516,4 +516,64 @@ class SafTRecibosTest extends TestCase
         ));
     }
 
+    public function test_pre_validacao_detecta_excesso_acumulado_na_mesma_linha_fiscal(): void
+    {
+        $produto = \\Modules\\Faturacao\\Models\\Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SERV-ACUM-'.uniqid(),
+            'nome' => 'Serviço para teste acumulado',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-ACUM-'.uniqid(),
+        ]);
+        $servico = app(FaturaService::class);
+        $rascunho = $servico->criarRascunho($this->empresa, $this->cliente, [
+            ['produto_id' => $produto->id, 'descricao' => 'Linha tributada', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Linha sem IVA', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()],
+        ]);
+        $servico->emitir($rascunho);
+        $fatura = Fatura::withoutGlobalScopes()->findOrFail($rascunho->id);
+        $primeiro = $this->recibo($fatura, '820.00');
+        $segundo = $this->recibo($fatura, '820.00');
+        $this->removerProtecoes();
+
+        foreach ([$primeiro, $segundo] as $recibo) {
+            $alocacoes = [
+                [
+                    'lineNo' => 1,
+                    'sourceDocumentNo' => (string) $fatura->numero_documento,
+                    'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+                    'valor_sem_iva_centimos' => 71929,
+                    'valor_iva_centimos' => 10071,
+                    'valor_total_centimos' => 82000,
+                ],
+                [
+                    'lineNo' => 2,
+                    'sourceDocumentNo' => (string) $fatura->numero_documento,
+                    'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+                    'valor_sem_iva_centimos' => 0,
+                    'valor_iva_centimos' => 0,
+                    'valor_total_centimos' => 0,
+                ],
+            ];
+            $snapshot = $recibo->snapshot_fiscal;
+            $snapshot['documento']['alocacoes_fiscais'] = $alocacoes;
+            DB::table('recibos')->where('id', $recibo->id)->update([
+                'alocacoes_fiscais' => json_encode($alocacoes, JSON_THROW_ON_ERROR),
+                'snapshot_fiscal' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+            ]);
+        }
+
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+
+        $this->assertNotEmpty(array_filter(
+            $erros,
+            fn ($erro) => str_contains($erro, 'excede o saldo fiscal da linha 1'),
+        ));
+    }
+
 }
