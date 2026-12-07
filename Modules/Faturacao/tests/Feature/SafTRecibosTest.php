@@ -198,8 +198,8 @@ class SafTRecibosTest extends TestCase
         $fatura = $this->faturaEmitida();
         $recibo = $this->recibo($fatura, '100.00');
 
-        $this->assertSame('NU', $recibo->saft_payment_mechanism);
-        $this->assertSame('NU', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
+        $this->assertSame('TB', $recibo->saft_payment_mechanism);
+        $this->assertSame('TB', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
 
         $this->assertSame(
             $recibo->data_pagamento->format('Y-m-d'),
@@ -337,11 +337,26 @@ class SafTRecibosTest extends TestCase
 
         $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
 
-        $this->assertSame('NU', $recibo->saft_payment_mechanism);
+        $this->assertSame('TB', $recibo->saft_payment_mechanism);
         $this->assertEmpty(array_filter(
             $erros,
             fn ($erro) => str_contains($erro, 'meio de pagamento sem mapeamento SAF-T válido e congelado'),
         ));
+    }
+
+    public function test_dinheiro_congela_codigo_nu_no_recibo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibo = app(ReciboService::class)->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '100.00',
+            'dinheiro',
+            $fatura->id,
+        );
+
+        $this->assertSame('NU', $recibo->saft_payment_mechanism);
+        $this->assertSame('NU', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
 
 }
