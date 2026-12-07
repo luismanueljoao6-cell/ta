@@ -153,7 +153,11 @@ class AuditarSnapshotsFiscais
 
         if ($tipo === 'recibo') {
             $dadosDocumento = is_array($snapshot['documento'] ?? null) ? $snapshot['documento'] : [];
-            $campos = ['tipo', 'numero', 'data_emissao', 'estado', 'valor', 'moeda', 'meio_pagamento'];
+            $campos = [
+                'tipo', 'numero', 'data_emissao', 'data_pagamento', 'estado',
+                'valor', 'moeda', 'meio_pagamento', 'saft_payment_mechanism',
+                'alocacoes_fiscais',
+            ];
             foreach ($campos as $campo) {
                 if (! array_key_exists($campo, $dadosDocumento)) {
                     $problemas[] = "O snapshot do recibo não contém o campo {$campo}.";
@@ -165,9 +169,11 @@ class AuditarSnapshotsFiscais
                     'tipo' => $documento->tipoDocumentoFiscal(),
                     'numero' => (string) $documento->numero_documento,
                     'data_emissao' => $documento->data_emissao?->format('Y-m-d'),
+                    'data_pagamento' => $documento->data_pagamento?->format('Y-m-d'),
                     'valor' => (string) $documento->valor,
                     'moeda' => (string) $documento->moeda,
                     'meio_pagamento' => $documento->meio_pagamento,
+                    'saft_payment_mechanism' => $documento->saft_payment_mechanism,
                 ];
 
                 foreach ($valoresAtuais as $campo => $valorActual) {
@@ -175,6 +181,10 @@ class AuditarSnapshotsFiscais
                         && (string) ($dadosDocumento[$campo] ?? '') !== (string) ($valorActual ?? '')) {
                         $problemas[] = "O campo {$campo} do snapshot do recibo difere do documento persistido.";
                     }
+                }
+
+                if (($dadosDocumento['alocacoes_fiscais'] ?? null) !== $documento->alocacoes_fiscais) {
+                    $problemas[] = 'As alocações fiscais do snapshot do recibo diferem das alocações persistidas.';
                 }
             }
         } else {
