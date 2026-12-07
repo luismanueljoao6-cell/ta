@@ -131,3 +131,9 @@ A implementação futura deve introduzir uma nova versão de snapshot sem reinte
 ## Limites e critério de saída
 
 A implementação já começou de forma fail-closed: data de pagamento, proveniência e mecanismo são persistidos/congelados; o serviço RG passou a distribuir e congelar base, IVA e bruto por linha, incluindo facturas com taxas diferentes e recibos parciais. A auditoria de snapshots compara as alocações com os dados persistidos. A classificação fiscal por linha e a serialização XML continuam pendentes; o exportador mantém o bloqueio global de Payments. A estrutura XML, estado/anulação, múltiplas parcelas, linhas de origem, impostos e totais continuam por implementar e validar. Este documento não declara conformidade SAF-T, homologação ou aceitação AGT.
+
+## Distinção crítica: PaymentTaxCode não é o TaxCode da factura
+
+O XSD define um tipo próprio `PaymentTaxCode` para o elemento `Payment/Line/Tax/TaxCode`, com padrão `NOR|ISE|OUT|([0-9.])*|NA|NS`. Este domínio é diferente do `TaxCode` usado nas linhas de facturas e na `TaxTable` (por exemplo, os códigos de taxa configurados para documentos de venda).
+
+Consequência: o serializador de Payments não pode copiar automaticamente `TaxCode` da factura de origem para `PaymentTax/TaxCode`. Para taxas positivas, a representação exacta do código numérico e a relação com `TaxPercentage`/`TaxAmount` têm de ser confirmadas na especificação operacional da AGT ou em homologação. Até existir essa decisão, a serialização XML de Payments mantém-se bloqueada, mesmo com base, IVA e bruto já alocados por linha.
