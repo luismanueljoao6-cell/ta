@@ -22,7 +22,7 @@ use Modules\Faturacao\Exceptions\DocumentoImutavelException;
  */
 trait Imutavel
 {
-    protected static array $estadosFinaisImutaveis = ['emitida', 'emitido'];
+    protected static array $estadosFinaisImutaveis = ['emitida', 'emitido', 'anulado'];
 
     public static function bootImutavel(): void
     {
