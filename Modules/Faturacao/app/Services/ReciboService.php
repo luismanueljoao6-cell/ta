@@ -338,6 +338,30 @@ class ReciboService
             throw new \DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão RG bloqueada.');
         }
 
+        // A alocação proporcional actual só é exacta para uma classe fiscal.
+        // Misturar taxas, isenções ou não sujeição pode atribuir IVA de uma linha
+        // a outra; bloquear até existir repartição por classe.
+        $classificacoesPorLinha = [];
+        $classesFiscais = [];
+
+        foreach ($linhas as $indice => $linha) {
+            [$tipoImposto, $codigoImposto, $codigoIsencao] = app(SafTExportService::class)
+                ->classificarImposto($fatura, $linha, $configuracaoFiscalOrigem);
+
+            $classificacao = [
+                'tax_type' => $classificacao['tax_type'],
+                'tax_code' => $classificacao['tax_code'],
+                'tax_exemption_code' => $classificacao['tax_exemption_code'],
+                'tax_percentage' => $classificacao['tax_percentage'],
+            ];
+            $classificacoesPorLinha[$indice] = $classificacao;
+            $classesFiscais[hash('sha256', json_encode($classificacao, JSON_THROW_ON_ERROR))] = true;
+        }
+
+        if (count($classesFiscais) > 1) {
+            throw new \DomainException('A alocação RG automática ainda não suporta facturas com taxas, isenções ou classes fiscais diferentes; emissão bloqueada para evitar repartir IVA entre linhas incorrectas.');
+        }
+
         // Recibos anteriores têm de possuir decomposição completa por linha.
         // Dados antigos só com base líquida não são suficientes para reconstruir IVA.
         $recibosAnteriores = Recibo::withoutGlobalScopes()
@@ -389,14 +413,13 @@ class ReciboService
                     throw new \DomainException('Existe um recibo anterior com alocação fiscal incompleta, inválida ou acima do saldo da linha.');
                 }
 
-                [$tipoImpostoAnterior, $codigoImpostoAnterior, $codigoIsencaoAnterior] = app(SafTExportService::class)
-                    ->classificarImposto($fatura, $linhas[$lineNo - 1], $configuracaoFiscalOrigem);
+                $classificacaoAnterior = $classificacoesPorLinha[$lineNo - 1];
 
                 if (
-                    ($alocacaoAnterior['tax_type'] ?? null) !== $tipoImpostoAnterior
-                    || ($alocacaoAnterior['tax_code'] ?? null) !== $codigoImpostoAnterior
-                    || ($alocacaoAnterior['tax_exemption_code'] ?? null) !== $codigoIsencaoAnterior
-                    || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== (string) $linhas[$lineNo - 1]->taxa_iva
+                    ($alocacaoAnterior['tax_type'] ?? null) !== $classificacaoAnterior['tax_type']
+                    || ($alocacaoAnterior['tax_code'] ?? null) !== $classificacaoAnterior['tax_code']
+                    || ($alocacaoAnterior['tax_exemption_code'] ?? null) !== $classificacaoAnterior['tax_exemption_code']
+                    || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== $classificacaoAnterior['tax_percentage']
                 ) {
                     throw new \DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão RG bloqueada.');
                 }
@@ -472,8 +495,7 @@ class ReciboService
 
             // Reutiliza a classificação fiscal central já usada no SAF-T de facturas;
             // não traduz códigos da API JSON para o domínio próprio de Payments.
-            [$tipoImposto, $codigoImposto, $codigoIsencao] = app(SafTExportService::class)
-                ->classificarImposto($fatura, $linha, $configuracaoFiscalOrigem);
+            $classificacao = $classificacoesPorLinha[$indice];
 
             $bruto = $liquido + $imposto;
             $liquidoAlocado += $liquido;
