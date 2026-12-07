@@ -162,7 +162,7 @@ class CadeiaFiscalTest extends TestCase
             'valor' => '100.00',
         ]);
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
 
         $recibo->update(['estado' => 'anulado']);
     }
