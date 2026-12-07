@@ -233,7 +233,7 @@ class SafTRecibosTest extends TestCase
     {
         $fatura = $this->faturaEmitida();
 
-        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectException(\InvalidArgumentException::class);
 
         app(ReciboService::class)->emitir(
             $this->empresa->id,
