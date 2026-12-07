@@ -92,6 +92,21 @@ class ProdutoController extends Controller
         return back()->with('sucesso', 'Produto adicionado.');
     }
 
+    public function atualizarDadosSafT(Request $request, int $produtoId): RedirectResponse
+    {
+        $produto = Produto::query()->findOrFail($produtoId);
+        abort_unless((int) $produto->empresa_id === (int) $request->user()->empresa_id, 404);
+
+        $dados = $request->validate([
+            'saft_product_type' => ['required', Rule::in(['P', 'S', 'O', 'E', 'I'])],
+            'saft_product_number_code' => ['required', 'string', 'max:60'],
+        ]);
+
+        $produto->update($dados);
+
+        return back()->with('sucesso', 'Classificação SAF-T do produto actualizada. Os documentos já emitidos mantêm os seus snapshots.');
+    }
+
     public function storeCategoria(Request $request): RedirectResponse
     {
         $empresaId = (int) $request->user()->empresa_id;
