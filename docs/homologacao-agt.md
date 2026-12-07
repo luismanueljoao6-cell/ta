@@ -32,6 +32,7 @@ Este documento separa a implementação e a cobertura de testes internos daquilo
 | H9 | Integridade entre empresas na BD | Hoje garantida pelo serviço; avaliar chave composta (empresa, fatura) nas FKs dos abatimentos | `adiantamento_abatimentos` |
 | H10 | Âmbito e ciclo de vida da chave de assinatura | Confirmar na especificação vigente se a chave é do produtor do software ou da empresa emitente; confirmar versão, comunicação e rotação. A implementação arquiva chaves públicas por empresa/versão, mas não presume que esse âmbito esteja homologado | `AssinaturaFiscalService`, `faturacao_chaves_publicas`, `FATURACAO_CHAVE_VERSAO` |
 | H11 | Serialização SAF-T `Payments` | Implementar `Payment`, linhas, métodos, estados, impostos e totais; validar contra o XSD adoptado e em HML. O bloqueio actual não pode ser removido antes disso | `SafTExportService::pagamentos`, `SafTPreValidacao`, `SAFT_PAYMENTS_MAPEAMENTO_XSD_1_01_01.md` |
+| H12 | Separação API JSON / SAF-T XML | Não reutilizar enumerações entre os canais. API AGT aceita FA e paymentReceipt para RC/RG/AR; o XSD SAF-T não aceita FA em InvoiceType, embora aceite RC em Payments. RC exige IVA de caixa e homologação própria da alocação | Decreto Executivo 683/25, Anexo I; XSD 1.01_01; `AgtDocumentoBuilder`, `ReciboService` |
 
 ## 3. Regra de comunicação
 
@@ -90,3 +91,19 @@ A revisão funcional deve respeitar, pelo menos, os seguintes pontos do Regime J
 **Distinção:** a comunicação SAF-T de facturas e recibos prevista no artigo 25.º não deve ser confundida com o SAF-T de contabilidade referido no artigo 24.º, n.º 1, alínea e). O comunicado da AGT relativo ao exercício de 2025 trata especificamente do SAF-T de contabilidade e não elimina, por si só, as obrigações de comunicação documental do artigo 25.º.
 
 **Fonte legal:** Decreto Presidencial n.º 71/25, de 20 de Março, publicado no Diário da República, I Série, n.º 52. A interpretação e a aplicação concreta de cada cenário fiscal devem ser confirmadas com a documentação técnica vigente e, quando necessário, com a AGT.
+
+
+## 8. Distinção entre API JSON da AGT e SAF-T AO XML
+
+O Decreto Executivo n.º 683/25, Anexo I, define a comunicação de facturação electrónica em JSON e possui enumeração própria de `documentType`. Essa enumeração inclui **FA — Factura de Adiantamento** e **RC — Recibo Emitido**. O mesmo Anexo determina que `lines` não seja preenchido para AR, RC e RG e que `paymentReceipt` seja preenchido para esses tipos.
+
+O XSD SAF-T AO 1.01_01 é outro contrato:
+- `InvoiceType` não contém `FA`.
+- `Payments/PaymentType` contém `RC`, `RG` e `AR`.
+- A enumeração do XML não pode ser usada para rejeitar um tipo que a API JSON oficial admite, nem a enumeração da API pode ser copiada para o XML.
+
+**RC e IVA de caixa:** a documentação técnica do Portal do Parceiro da AGT restringe o tipo RC aos contribuintes enquadrados no regime de IVA de caixa. O código passou a exigir que o snapshot fiscal da factura de origem declare explicitamente `regimes_especiais.iva_caixa=true`, que a alocação por linha esteja congelada e que a flag independente `FATURACAO_AGT_RC_ALOCACAO_HOMOLOGADA=true` tenha sido activada após homologação HML. A flag permanece `false` por omissão.
+
+**FA:** a API JSON pode comunicar FA como FA. Para SAF-T XML, o exportador mantém o bloqueio porque o XSD adoptado não admite esse valor. Não converter FA em FT/FR/AR sem instrução técnica oficial da AGT que confirme a regra para o ficheiro SAF-T. A ausência no XSD não impede a emissão/submissão FA pela API JSON.
+
+**Estado da alteração:** o construtor JSON e o serviço de recibos foram ajustados para reconhecer RC com `paymentReceipt`, condicionado ao regime de IVA de caixa, snapshot histórico e flag de homologação. Foram acrescentados testes de regressão, mas **não foram executados** nesta etapa. A aceitação operacional continua dependente de testes HML com a AGT.
