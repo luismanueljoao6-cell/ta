@@ -413,7 +413,7 @@ class SafTPreValidacaoTest extends TestCase
 
         $this->assertStringContainsString('FA não pertence ao enum InvoiceType', implode(' ', $erros));
 
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->xml();
     }
 
