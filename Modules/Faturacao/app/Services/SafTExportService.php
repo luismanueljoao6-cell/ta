@@ -80,13 +80,12 @@ class SafTExportService
         return $namespace;
     }
 
-    /** Em produção, o SAF-T fica bloqueado enquanto não houver número de certificação AGT. */
+    /** Em produção, o SAF-T fica bloqueado sem o número de validação atribuído ao software pela AGT. */
     public function exportacaoBloqueada(): bool
     {
-        $numeroCertificado = trim((string) config('faturacao.saft_numero_certificado', ''));
+        $numeroValidacao = trim((string) config('faturacao.saft_software_validation_number', ''));
 
-        return app()->isProduction()
-            && ($numeroCertificado === '' || $numeroCertificado === '0');
+        return app()->isProduction() && $numeroValidacao === '';
     }
 
     /** Devolve a mensagem de erro do período, ou null se for válido. */
@@ -137,7 +136,7 @@ class SafTExportService
 
         foreach ($identificadores as $campo => $valor) {
             if ($valor === '') {
-                throw new \\RuntimeException("Cabeçalho SAF-T: falta preencher {$campo}; exportação interrompida.");
+                throw new \RuntimeException("Cabeçalho SAF-T: falta preencher {$campo}; exportação interrompida.");
             }
         }
 
