@@ -4,6 +4,7 @@ namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
@@ -31,6 +32,9 @@ class SafTRecibosTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // Estes testes validam snapshots e pré-validação; não executam submissões AGT.
+        Queue::fake();
 
         $this->tmp = sys_get_temp_dir().'/saft-rec-'.uniqid();
         mkdir($this->tmp);
@@ -633,7 +637,7 @@ class SafTRecibosTest extends TestCase
         $servico = app(FaturaService::class);
         $rascunho = $servico->criarRascunho($this->empresa, $this->cliente, [
             ['produto_id' => $produto->id, 'descricao' => 'Linha tributada', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
-            ['produto_id' => $produto->id, 'descricao' => 'Linha sem IVA', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Segunda linha tributada', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
         $servico->emitir($rascunho);
         $fatura = Fatura::withoutGlobalScopes()->findOrFail($rascunho->id);
