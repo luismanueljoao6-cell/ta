@@ -54,7 +54,7 @@ class SafTRecibosTest extends TestCase
             'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
             'faturacao.saft_product_company_tax_id' => '5001636863',
             'faturacao.saft_software_validation_number' => '0',
-            'faturacao.agt.signature_version' => 1,
+            'faturacao.agt.software.signature_version' => 1,
         ]);
 
         $this->empresa = Empresa::create([
