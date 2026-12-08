@@ -179,6 +179,7 @@ final class SnapshotFiscalDocumento
                 ? $linha->linhaFatura
                 : $linha;
             $produtoId = $linhaOriginal?->produto_id;
+            $produtoOrigemSnapshot = null;
             $codigo = strtoupper(trim((string) $linha->motivo_isencao));
             $motivo = $codigo !== '' ? ($catalogo[$codigo] ?? null) : null;
 
