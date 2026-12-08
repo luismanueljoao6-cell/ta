@@ -158,7 +158,7 @@ class RascunhoFaturaTest extends TestCase
         $servico = app(FaturaService::class);
         $rascunho = $servico->criarRascunho($empresa, $cliente, [[
             'produto_id' => $produto->id, 'descricao' => 'Produto vendável', 'quantidade' => '2.500',
-            'preco_unitario' => '100.00', 'taxa_iva' => 14,
+            'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]]);
 
         $emitida = $servico->emitir($rascunho);
