@@ -218,11 +218,12 @@ class AuditarSnapshotsFiscaisTest extends TestCase
 
         $erros = app(AuditarSnapshotsFiscais::class)->validarSnapshot($this->snapshotRecibo(), 'recibo', 7, 11, $recibo);
 
-        $this->assertGreaterThanOrEqual(4, count($erros));
-        $this->assertStringContainsString('numero', $erros[0]);
+        $this->assertCount(5, $erros);
+        $this->assertStringContainsString('numero_documento', $erros[0]);
         $this->assertStringContainsString('data_emissao', $erros[1]);
         $this->assertStringContainsString('valor', $erros[2]);
         $this->assertStringContainsString('meio_pagamento', $erros[3]);
+        $this->assertStringContainsString('estado', $erros[4]);
     }
 
     public function test_detecta_campos_ausentes_na_estrutura_historica_da_linha(): void
