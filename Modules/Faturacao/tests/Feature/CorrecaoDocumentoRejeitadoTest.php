@@ -54,7 +54,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.software.chave_privada_path' => $privadaSoftware,
             'faturacao.agt.software.signature_version' => 1,
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
 
         Http::fake([
