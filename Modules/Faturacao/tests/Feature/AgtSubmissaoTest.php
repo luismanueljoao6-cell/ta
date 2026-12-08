@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AgtException;
@@ -57,7 +58,7 @@ class AgtSubmissaoTest extends TestCase
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.software.chave_privada_path' => $privadaSoftware,
-            'faturacao.agt.software.signature_version' => 1,
+            'faturacao.agt.signature_version' => 1,
             'faturacao.saft_software_validation_number' => 'C_134',
         ]);
 
@@ -417,7 +418,7 @@ class AgtSubmissaoTest extends TestCase
 
         // Simula a linha de um documento legado ainda em rascunho.
         // Nunca se altera uma linha depois de a fatura estar emitida.
-        \Illuminate\Support\Facades\DB::table('fatura_linhas')
+        DB::table('fatura_linhas')
             ->where('fatura_id', $fatura->id)
             ->update(['operation_type' => null]);
 
