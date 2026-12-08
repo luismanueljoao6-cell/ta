@@ -73,7 +73,7 @@ class AssinaturaJwsTest extends TestCase
     protected function emitir(Empresa $empresa, Cliente $cliente): Fatura
     {
         $servico = app(FaturaService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
 
         return $servico->emitir($servico->criarRascunho($empresa, $cliente, $linhas));
     }
