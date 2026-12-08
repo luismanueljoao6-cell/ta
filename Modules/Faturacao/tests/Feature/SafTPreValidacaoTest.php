@@ -271,7 +271,7 @@ class SafTPreValidacaoTest extends TestCase
         app(FaturaService::class)->criarRascunhoAdiantamento(
             $outraEmpresa,
             $outroCliente,
-            [['descricao' => 'Adiantamento', 'quantidade' => '1.000', 'preco_unitario' => '100.00', 'taxa_iva' => '14.00']],
+            [['descricao' => 'Adiantamento', 'quantidade' => '1.000', 'preco_unitario' => '100.00', 'taxa_iva' => '14.00', 'tax_point_date' => now()->toDateString()]],
         );
     }
 
