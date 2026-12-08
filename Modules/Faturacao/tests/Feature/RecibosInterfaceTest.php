@@ -159,7 +159,7 @@ class RecibosInterfaceTest extends TestCase
         $fatura = $this->faturaEmitida();
         $notas = app(NotaCreditoDebitoService::class);
         $notas->emitir($notas->criarRascunho($this->empresa->id, $this->cliente->id, 'credito', 'Devolução', [
-            ['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '500.00', 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14],
+            ['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '500.00', 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ], $fatura->id)); // crédito de 570: restam 570
 
         $this->actingAs($this->admin)->post(route('faturacao.recibos.guardar'), $this->pedido($fatura, '570.01'))
@@ -180,7 +180,7 @@ class RecibosInterfaceTest extends TestCase
             $this->cliente->id,
             'debito',
             'Acerto adicional',
-            [['descricao' => 'Serviço adicional', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0]],
+            [['descricao' => 'Serviço adicional', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()]],
             $fatura->id,
         ));
 
@@ -264,7 +264,7 @@ class RecibosInterfaceTest extends TestCase
                 (int) $this->cliente->id,
                 'debito',
                 'Teste de isolamento',
-                [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 0]],
+                [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()]],
             );
 
             $this->fail('O serviço devia rejeitar uma empresa diferente do tenant ativo.');
@@ -363,7 +363,7 @@ class RecibosInterfaceTest extends TestCase
         $adiantamento = $faturas->emitir($faturas->criarRascunhoAdiantamento(
             $this->empresa,
             $this->cliente,
-            [['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14]],
+            [['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
         ));
         $faturaFinal = $this->faturaEmitida();
 
