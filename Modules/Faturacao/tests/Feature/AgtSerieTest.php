@@ -41,7 +41,7 @@ class AgtSerieTest extends TestCase
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.ambiente' => 'homologacao',
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
     }
 
@@ -220,10 +220,10 @@ class AgtSerieTest extends TestCase
     public function test_producao_exige_numero_de_certificacao_do_software(): void
     {
         Http::fake();
-        config(['faturacao.agt.ambiente' => 'producao', 'faturacao.saft_numero_certificado' => '0']);
+        config(['faturacao.agt.ambiente' => 'producao', 'faturacao.saft_software_validation_number' => '0']);
 
         $this->expectException(AgtException::class);
-        $this->expectExceptionMessage('certificação');
+        $this->expectExceptionMessage('número de validação do software');
 
         try {
             app(AgtSerieService::class)->solicitar($this->empresa(), 'FT', 2026);
