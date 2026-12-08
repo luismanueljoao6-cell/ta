@@ -105,7 +105,7 @@ class NotaDebitoEIsencaoAgtTest extends TestCase
         $notas = app(NotaCreditoDebitoService::class);
 
         return $notas->emitir($notas->criarRascunho($this->empresa->id, $this->cliente->id, 'debito', 'Repasse de despesas', [
-            ['descricao' => 'Repasse de despesas', 'quantidade' => 1, 'preco_unitario' => '250.00', 'taxa_iva' => 0],
+            ['descricao' => 'Repasse de despesas', 'quantidade' => 1, 'preco_unitario' => '250.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
@@ -200,7 +200,7 @@ class NotaDebitoEIsencaoAgtTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $this->assertSame(
