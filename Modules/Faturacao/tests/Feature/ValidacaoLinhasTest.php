@@ -36,7 +36,7 @@ class ValidacaoLinhasTest extends TestCase
     /** @return array<int, array<string, mixed>> */
     protected function linha(array $extra = []): array
     {
-        return [array_merge(['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14], $extra)];
+        return [array_merge(['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()], $extra)];
     }
 
     protected function produtoDe(Empresa $empresa): Produto
