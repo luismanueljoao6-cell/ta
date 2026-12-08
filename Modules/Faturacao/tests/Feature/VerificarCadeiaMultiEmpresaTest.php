@@ -148,8 +148,8 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.software.chave_privada_path' => $software,
-            'faturacao.agt.software.signature_version' => null,
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.agt.software.signature_version' => 1,
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
 
         Http::fake([
