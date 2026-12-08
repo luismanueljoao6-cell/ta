@@ -47,6 +47,7 @@ class SafTRecibosTest extends TestCase
 
         config([
             'faturacao.chave_privada_path' => $this->tmp.'/chave.pem',
+            'faturacao.agt.software.chave_privada_path' => $this->tmp.'/chave.pem',
             'faturacao.chaves_dir' => $this->tmp,
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
