@@ -218,7 +218,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'debito',
             'cliente_id' => $this->cliente->id,
             'motivo' => 'Repasse de despesas',
-            'linhas' => [['descricao' => 'Despesas de deslocação', 'quantidade' => 1, 'preco_unitario' => '250.00']],
+            'linhas' => [['descricao' => 'Despesas de deslocação', 'quantidade' => 1, 'preco_unitario' => '250.00', 'tax_point_date' => now()->toDateString()]],
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $nota = NotaCreditoDebito::withoutGlobalScopes()->firstOrFail();
@@ -238,7 +238,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'debito',
             'cliente_id' => $this->cliente->id,
             'motivo' => 'Repasse',
-            'linhas' => [['descricao' => 'Despesa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14]],
+            'linhas' => [['descricao' => 'Despesa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('0.00', NotaCreditoDebito::withoutGlobalScopes()->firstOrFail()->valor_iva);
