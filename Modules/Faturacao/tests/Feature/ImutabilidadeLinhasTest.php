@@ -35,7 +35,7 @@ class ImutabilidadeLinhasTest extends TestCase
         $s = app(FaturaService::class);
 
         return $s->emitir($s->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14],
+            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
