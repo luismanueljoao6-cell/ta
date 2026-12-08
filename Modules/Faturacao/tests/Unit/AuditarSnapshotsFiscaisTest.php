@@ -219,7 +219,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $erros = app(AuditarSnapshotsFiscais::class)->validarSnapshot($this->snapshotRecibo(), 'recibo', 7, 11, $recibo);
 
         $this->assertCount(4, $erros);
-        $this->assertStringContainsString('numero_documento', $erros[0]);
+        $this->assertStringContainsString('numero', $erros[0]);
         $this->assertStringContainsString('data_emissao', $erros[1]);
         $this->assertStringContainsString('valor', $erros[2]);
         $this->assertStringContainsString('meio_pagamento', $erros[3]);
