@@ -41,7 +41,7 @@ class IsencaoIvaTest extends TestCase
     /** @return array<int, array<string, mixed>> */
     protected function linha(array $extra = []): array
     {
-        return [array_merge(['descricao' => 'Livro', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'motivo_isencao' => 'M13'], $extra)];
+        return [array_merge(['descricao' => 'Livro', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'motivo_isencao' => 'M13', 'tax_point_date' => now()->toDateString()], $extra)];
     }
 
     public function test_linha_isenta_sem_motivo_e_recusada(): void
