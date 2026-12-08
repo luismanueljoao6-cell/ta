@@ -91,7 +91,7 @@ class NotaDebitoEIsencaoAgtTest extends TestCase
     /** @return array<int, array<string, mixed>> */
     protected function linhaIsenta(string $motivo): array
     {
-        return [['descricao' => 'Livro', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'motivo_isencao' => $motivo, 'tax_point_date' => now()->toDateString()];
+        return [['descricao' => 'Livro', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'motivo_isencao' => $motivo, 'tax_point_date' => now()->toDateString()]];
     }
 
     /** @return array<string, mixed> */
