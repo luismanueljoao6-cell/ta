@@ -58,7 +58,7 @@ class RegistoReciboTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $this->fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Pacote', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14],
+            ['descricao' => 'Pacote', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $this->projeto->faturas()->attach($this->fatura->id, ['tipo' => 'avulso']); // total 1140
