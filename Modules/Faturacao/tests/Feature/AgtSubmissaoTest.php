@@ -402,7 +402,7 @@ class AgtSubmissaoTest extends TestCase
             'nome' => 'Produto legado',
             'unidade' => 'UN',
             'preco_unitario' => '1000.00',
-            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
+            'taxa_iva' => 14,
             'ativo' => true,
         ]);
 
