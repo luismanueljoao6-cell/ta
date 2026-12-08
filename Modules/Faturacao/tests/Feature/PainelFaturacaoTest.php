@@ -117,6 +117,7 @@ class PainelFaturacaoTest extends TestCase
                 'quantidade' => 1,
                 'preco_unitario' => '5000.00',
                 'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
             ]]));
         }
 
