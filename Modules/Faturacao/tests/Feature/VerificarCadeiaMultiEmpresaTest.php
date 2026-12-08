@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
@@ -140,6 +141,9 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
 
     protected function prepararAgt(Empresa $empresa): void
     {
+        // A auditoria só precisa do registo pendente; não deve executar jobs que contactem a AGT.
+        Queue::fake();
+
         $software = $this->gerarChave($this->dir.'/software.pem');
 
         config([
