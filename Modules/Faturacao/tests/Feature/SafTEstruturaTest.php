@@ -11,6 +11,7 @@ use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\SafTExportService;
+use Modules\Faturacao\Services\StockService;
 use Tests\TestCase;
 
 /** SAF-T: estrutura XSD em evolução com TaxTable, DocumentTotals e imposto/isenção por linha. */
@@ -100,6 +101,7 @@ class SafTEstruturaTest extends TestCase
         $faturas = app(FaturaService::class);
         $servico = $criarProduto('SERV-001', 'Serviço');
         $livro = $criarProduto('LIV-001', 'Livro', 'P');
+        app(StockService::class)->entrada($this->empresa, $livro, '10.000', 'Stock inicial de teste');
         $naoSujeito = $criarProduto('NS-001', 'Operação não sujeita');
 
         $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [[
