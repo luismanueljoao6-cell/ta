@@ -407,15 +407,21 @@ class AgtSubmissaoTest extends TestCase
         ]);
 
         $servico = app(FaturaService::class);
-        $fatura = $servico->emitir($servico->criarRascunho($this->empresa, $this->cliente, [[
+        $fatura = $servico->criarRascunho($this->empresa, $this->cliente, [[
             'produto_id' => $produto->id,
             'descricao' => 'Produto legado',
             'quantidade' => 1,
             'preco_unitario' => 1000,
             'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
-        ]]));
+        ]]);
 
-        $fatura->linhas()->update(['operation_type' => null]);
+        // Simula a linha de um documento legado ainda em rascunho.
+        // Nunca se altera uma linha depois de a fatura estar emitida.
+        \Illuminate\Support\Facades\DB::table('fatura_linhas')
+            ->where('fatura_id', $fatura->id)
+            ->update(['operation_type' => null]);
+
+        $fatura = $servico->emitir($fatura);
         config(['faturacao.agt.ativo' => true]);
 
         $this->expectException(AgtException::class);
