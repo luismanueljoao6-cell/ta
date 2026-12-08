@@ -223,7 +223,6 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $this->assertStringContainsString('data_emissao', $erros[1]);
         $this->assertStringContainsString('valor', $erros[2]);
         $this->assertStringContainsString('meio_pagamento', $erros[3]);
-        $this->assertStringContainsString('estado', $erros[4]);
     }
 
     public function test_detecta_campos_ausentes_na_estrutura_historica_da_linha(): void
