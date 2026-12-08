@@ -42,7 +42,7 @@ class RascunhoFaturaTest extends TestCase
 
     protected function linha(string|int $preco, string|int $taxa = 14): array
     {
-        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa]];
+        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa, 'tax_point_date' => now()->toDateString()]];
     }
 
     public function test_atualizar_rascunho_substitui_linhas_e_recalcula_totais(): void
