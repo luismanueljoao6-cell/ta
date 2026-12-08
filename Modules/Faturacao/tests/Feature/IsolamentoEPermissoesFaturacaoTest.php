@@ -87,7 +87,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
     protected function rascunhoDaEmpresaA(): Fatura
     {
         return app(FaturaService::class)->criarRascunho($this->empresaA, $this->clienteA, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
     }
 
