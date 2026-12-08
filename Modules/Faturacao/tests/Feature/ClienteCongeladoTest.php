@@ -267,7 +267,7 @@ class ClienteCongeladoTest extends TestCase
         $empresa = Empresa::create(['nome_comercial' => 'Loja', 'nif' => '330000005']);
         $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente Original']);
         $servico = app(FaturaService::class);
-        $rascunho = $servico->criarRascunho($empresa, $cliente, [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]]);
+        $rascunho = $servico->criarRascunho($empresa, $cliente, [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]]);
 
         $this->assertNull($rascunho->urlQrAgt());
     }
