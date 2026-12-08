@@ -45,9 +45,13 @@ class SafTRecibosTest extends TestCase
         openssl_pkey_export($recurso, $pem);
         file_put_contents($this->tmp.'/chave.pem', $pem);
 
+        $recursoSoftware = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($recursoSoftware, $pemSoftware);
+        file_put_contents($this->tmp.'/chave-software.pem', $pemSoftware);
+
         config([
             'faturacao.chave_privada_path' => $this->tmp.'/chave.pem',
-            'faturacao.agt.software.chave_privada_path' => $this->tmp.'/chave.pem',
+            'faturacao.agt.software.chave_privada_path' => $this->tmp.'/chave-software.pem',
             'faturacao.chaves_dir' => $this->tmp,
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
