@@ -37,7 +37,7 @@ class AgtSerieTest extends TestCase
             'faturacao.agt.software.chave_privada_path' => $privadaSoftware,
             'faturacao.agt.software.product_id' => 'Saas1 Teste',
             'faturacao.agt.software.product_version' => '1.0.0',
-            'faturacao.agt.software.signature_version' => null,
+            'faturacao.agt.software.signature_version' => 1,
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.ambiente' => 'homologacao',
