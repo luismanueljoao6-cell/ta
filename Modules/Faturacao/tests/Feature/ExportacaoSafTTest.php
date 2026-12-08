@@ -228,6 +228,7 @@ class ExportacaoSafTTest extends TestCase
                 'quantidade' => '1',
                 'preco_unitario' => '12.50',
                 'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
             ]],
             $fatura->id,
         ));
