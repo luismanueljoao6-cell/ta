@@ -130,7 +130,27 @@ class AgtSubmissaoTest extends TestCase
         }
 
         $servico = app(FaturaService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SERV-'.uniqid(),
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-'.uniqid(),
+        ]);
+        $linhas = [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Serviço',
+            'quantidade' => 1,
+            'preco_unitario' => 1000,
+            'taxa_iva' => 14,
+            'operation_type' => 'SG',
+            'tax_point_date' => now()->toDateString(),
+        ]];
 
         return $servico->emitir($servico->criarRascunho($this->empresa, $this->cliente, $linhas));
     }
