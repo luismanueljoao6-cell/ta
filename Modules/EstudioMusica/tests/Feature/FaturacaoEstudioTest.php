@@ -18,6 +18,7 @@ use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
 use Tests\TestCase;
@@ -393,7 +394,29 @@ class FaturacaoEstudioTest extends TestCase
 
     public function test_abatimento_de_adiantamento_fica_bloqueado_sem_homologacao(): void
     {
-        config(['faturacao.agt.ativo' => true, 'faturacao.agt.abatimentos_homologados' => false]);
+        config([
+            'faturacao.agt.ativo' => true,
+            'faturacao.agt.abatimentos_homologados' => false,
+            'faturacao.agt.estabelecimento_padrao' => 'SEDE',
+        ]);
+
+        // O teste verifica o bloqueio de homologação do abatimento, não a comunicação de criação de séries.
+        foreach (['FA', 'FT'] as $tipo) {
+            Serie::create([
+                'empresa_id' => $this->empresa->id,
+                'tipo_documento' => $tipo,
+                'ano' => now()->year,
+                'prefixo' => 'TESTE-'.$tipo,
+                'ultimo_numero' => 0,
+                'agt_codigo' => 'TESTE-'.$tipo,
+                'estabelecimento' => 'SEDE',
+                'contingencia' => 'N',
+                'quantidade_autorizada' => 100,
+                'ultimo_numero_autorizado' => 100,
+                'agt_criada_em' => now(),
+            ]);
+        }
+
         $produto = $this->produtoServico('EST-FA-FT');
         $gateway = app(FaturacaoGateway::class);
 
