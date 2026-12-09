@@ -394,6 +394,9 @@ class FaturacaoEstudioTest extends TestCase
 
     public function test_abatimento_de_adiantamento_fica_bloqueado_sem_homologacao(): void
     {
+        // Com a AGT ativa, a chave genérica de testes não é aceite: instalar a chave por NIF.
+        $this->prepararChaveFiscalDaEmpresa($this->empresa);
+
         config([
             'faturacao.agt.ativo' => true,
             'faturacao.agt.abatimentos_homologados' => false,
