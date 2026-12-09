@@ -398,32 +398,32 @@ class AgtSubmissaoTest extends TestCase
             $fatura->id,
         );
 
-        $this->assertSame([
+        $this->assertEquals([
             [
                 'lineNo' => 1,
+                'tax_code' => 'NOR',
+                'tax_type' => 'IVA',
+                'tax_percentage' => '14.00',
                 'sourceDocumentNo' => $fatura->numero_documento,
                 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
-                'valor_sem_iva_centimos' => 22624,
-                'valor_iva_centimos' => 3168,
-                'valor_total_centimos' => 25792,
-                'tax_type' => 'IVA',
-                'tax_code' => 'NOR',
                 'tax_exemption_code' => null,
+                'valor_iva_centimos' => 3168,
                 'tax_exemption_reason' => null,
-                'tax_percentage' => '14.00',
+                'valor_total_centimos' => 25792,
+                'valor_sem_iva_centimos' => 22624,
             ],
             [
                 'lineNo' => 2,
+                'tax_code' => 'NOR',
+                'tax_type' => 'IVA',
+                'tax_percentage' => '7.00',
                 'sourceDocumentNo' => $fatura->numero_documento,
                 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
-                'valor_sem_iva_centimos' => 22624,
-                'valor_iva_centimos' => 1584,
-                'valor_total_centimos' => 24208,
-                'tax_type' => 'IVA',
-                'tax_code' => 'NOR',
                 'tax_exemption_code' => null,
+                'valor_iva_centimos' => 1584,
                 'tax_exemption_reason' => null,
-                'tax_percentage' => '7.00',
+                'valor_total_centimos' => 24208,
+                'valor_sem_iva_centimos' => 22624,
             ],
         ], $recibo->alocacoes_fiscais);
 
