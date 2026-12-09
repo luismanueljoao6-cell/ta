@@ -354,10 +354,18 @@ class SafTRecibosTest extends TestCase
         ]);
         $fatura = $servico->emitir($rascunho);
 
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('classes fiscais diferentes');
+        $recibo = $this->reciboRegularizacao($fatura, '100.00');
+        $alocacoes = $recibo->alocacoes_fiscais;
 
-        $this->reciboRegularizacao($fatura, '100.00');
+        // A alocação é feita por linha; classes diferentes não podem ser fundidas,
+        // mas também não exigem bloquear um recibo que conserva cada classificação.
+        $this->assertCount(2, $alocacoes);
+        $this->assertSame('NOR', $alocacoes[0]['tax_code'] ?? null);
+        $this->assertSame('14', $alocacoes[0]['tax_percentage'] ?? null);
+        $this->assertSame('ISE', $alocacoes[1]['tax_code'] ?? null);
+        $this->assertSame('M10', $alocacoes[1]['tax_exemption_code'] ?? null);
+        $this->assertSame('0', $alocacoes[1]['tax_percentage'] ?? null);
+        $this->assertNotEmpty($alocacoes[1]['tax_exemption_reason'] ?? null);
     }
 
     public function test_pre_validacao_detecta_classificacao_fiscal_alterada_na_alocacao_rg(): void
