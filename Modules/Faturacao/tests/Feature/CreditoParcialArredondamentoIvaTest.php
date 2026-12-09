@@ -7,6 +7,7 @@ use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Tests\TestCase;
@@ -42,10 +43,23 @@ class CreditoParcialArredondamentoIvaTest extends TestCase
 
     protected function fatura(string $quantidade, string $preco): Fatura
     {
+        $codigo = 'ART-'.uniqid();
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo,
+            'nome' => 'Artigo',
+            'unidade' => 'UN',
+            'preco_unitario' => $preco,
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'P',
+            'saft_product_number_code' => $codigo,
+        ]);
         $servico = app(FaturaService::class);
 
         return $servico->emitir($servico->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Artigo', 'quantidade' => $quantidade, 'preco_unitario' => $preco, 'taxa_iva' => '14'],
+            ['produto_id' => $produto->id, 'descricao' => 'Artigo', 'quantidade' => $quantidade, 'preco_unitario' => $preco, 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
