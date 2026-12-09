@@ -8,6 +8,7 @@ use Modules\Core\Models\User;
 use Modules\Core\Support\Servico;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -20,6 +21,8 @@ class FormularioFaturaIsencaoTest extends TestCase
     protected User $admin;
 
     protected Cliente $cliente;
+
+    protected Empresa $empresa;
 
     protected function setUp(): void
     {
@@ -39,9 +42,9 @@ class FormularioFaturaIsencaoTest extends TestCase
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
         ]);
 
-        $empresa = Empresa::create(['nome_comercial' => 'Loja Formulário', 'nif' => '5001636863']);
-        $empresa->aderirServicos([Servico::Faturacao]);
-        $this->cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente', 'nif' => null]);
+        $this->empresa = Empresa::create(['nome_comercial' => 'Loja Formulário', 'nif' => '5001636863']);
+        $this->empresa->aderirServicos([Servico::Faturacao]);
+        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente', 'nif' => null]);
 
         $this->admin = User::create([
             'empresa_id' => $empresa->id,
@@ -56,9 +59,31 @@ class FormularioFaturaIsencaoTest extends TestCase
     /** @return array<string, mixed> */
     protected function pedido(array $linha): array
     {
+        $dadosLinha = array_merge([
+            'descricao' => 'Livro',
+            'quantidade' => 1,
+            'preco_unitario' => '100.00',
+            'taxa_iva' => 0,
+            'tax_point_date' => now()->toDateString(),
+        ], $linha);
+        $codigo = 'FORM-'.uniqid();
+
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo,
+            'nome' => $dadosLinha['descricao'],
+            'unidade' => 'UN',
+            'preco_unitario' => $dadosLinha['preco_unitario'],
+            'taxa_iva' => (string) $dadosLinha['taxa_iva'],
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo,
+        ]);
+
         return [
             'cliente_id' => $this->cliente->id,
-            'linhas' => [array_merge(['descricao' => 'Livro', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0], $linha)],
+            'linhas' => [array_merge($dadosLinha, ['produto_id' => $produto->id])],
         ];
     }
 
