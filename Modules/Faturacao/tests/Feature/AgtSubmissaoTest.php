@@ -374,6 +374,8 @@ class AgtSubmissaoTest extends TestCase
 
     public function test_rg_com_taxas_de_iva_mistas_aloca_base_e_imposto_por_linha(): void
     {
+        // No XSD 1.01_01, TaxCode de movimento tributável aceita NOR;
+        // a percentagem (incluindo 7%) é transportada separadamente em TaxPercentage.
         config([
             'faturacao.taxas_iva_permitidas' => [14.0, 7.0],
             'faturacao.agt.codigos_taxa' => ['14.00' => 'NOR', '7.00' => 'NOR'],
