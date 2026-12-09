@@ -651,8 +651,8 @@ class SafTRecibosTest extends TestCase
                     'lineNo' => 1,
                     'sourceDocumentNo' => (string) $fatura->numero_documento,
                     'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
-                    'valor_sem_iva_centimos' => 75000,
-                    'valor_iva_centimos' => 7000,
+                    'valor_sem_iva_centimos' => 71930,
+                    'valor_iva_centimos' => 10070,
                     'valor_total_centimos' => 82000,
                 ],
                 [
