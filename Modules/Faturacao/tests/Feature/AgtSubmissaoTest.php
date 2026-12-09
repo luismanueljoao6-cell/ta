@@ -291,7 +291,7 @@ class AgtSubmissaoTest extends TestCase
             $fatura->id,
         );
 
-        $this->assertSame([
+        $this->assertEquals([
             [
                 'lineNo' => 1,
                 'sourceDocumentNo' => $fatura->numero_documento,
@@ -428,10 +428,13 @@ class AgtSubmissaoTest extends TestCase
         ], $recibo->alocacoes_fiscais);
 
         $documento = app(AgtDocumentoBuilder::class)->construir($recibo);
-        $this->assertEquals(47.52, $documento['documentTotals']['taxPayable']);
-        $this->assertEquals(452.48, $documento['documentTotals']['netTotal']);
-        $this->assertEquals(500, $documento['documentTotals']['grossTotal']);
-        $this->assertEquals([226.24, 226.24], array_column($documento['paymentReceipt']['sourceDocuments'], 'creditAmount'));
+        $this->assertSame('47.52', $documento['documentTotals']['taxPayable']->literal);
+        $this->assertSame('452.48', $documento['documentTotals']['netTotal']->literal);
+        $this->assertSame('500', $documento['documentTotals']['grossTotal']->literal);
+        $this->assertSame(
+            ['226.24', '226.24'],
+            array_map(fn (NumeroJson $valor): string => $valor->literal, array_column($documento['paymentReceipt']['sourceDocuments'], 'creditAmount')),
+        );
     }
 
     public function test_rg_legado_sem_snapshot_de_alocacao_nao_e_submetido(): void
