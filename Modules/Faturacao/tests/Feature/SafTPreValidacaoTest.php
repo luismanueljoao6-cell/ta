@@ -419,11 +419,11 @@ class SafTPreValidacaoTest extends TestCase
 
     // --- Namespace -------------------------------------------------------
 
-    public function test_sem_namespace_configurado_o_ficheiro_fica_como_antes(): void
+    public function test_sem_namespace_explicito_usa_o_namespace_do_xsd_disponivel(): void
     {
         $this->emitir('Venda');
 
-        $this->assertStringContainsString('<AuditFile>', $this->xml());
+        $this->assertStringContainsString('<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:AO_1.01_01">', $this->xml());
     }
 
     public function test_namespace_configurado_aplica_se_a_todo_o_ficheiro(): void
