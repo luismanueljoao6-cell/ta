@@ -399,8 +399,32 @@ class AgtSubmissaoTest extends TestCase
         );
 
         $this->assertSame([
-            ['lineNo' => 1, 'sourceDocumentNo' => $fatura->numero_documento, 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'), 'valor_sem_iva_centimos' => 22624, 'valor_iva_centimos' => 3168, 'valor_total_centimos' => 25792],
-            ['lineNo' => 2, 'sourceDocumentNo' => $fatura->numero_documento, 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'), 'valor_sem_iva_centimos' => 22624, 'valor_iva_centimos' => 1584, 'valor_total_centimos' => 24208],
+            [
+                'lineNo' => 1,
+                'tax_type' => 'IVA',
+                'tax_code' => 'NOR',
+                'tax_percentage' => '14.00',
+                'sourceDocumentNo' => $fatura->numero_documento,
+                'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+                'tax_exemption_code' => null,
+                'valor_iva_centimos' => 3168,
+                'tax_exemption_reason' => null,
+                'valor_total_centimos' => 25792,
+                'valor_sem_iva_centimos' => 22624,
+            ],
+            [
+                'lineNo' => 2,
+                'tax_type' => 'IVA',
+                'tax_code' => 'NOR',
+                'tax_percentage' => '7.00',
+                'sourceDocumentNo' => $fatura->numero_documento,
+                'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+                'tax_exemption_code' => null,
+                'valor_iva_centimos' => 1584,
+                'tax_exemption_reason' => null,
+                'valor_total_centimos' => 24208,
+                'valor_sem_iva_centimos' => 22624,
+            ],
         ], $recibo->alocacoes_fiscais);
 
         $documento = app(AgtDocumentoBuilder::class)->construir($recibo);
