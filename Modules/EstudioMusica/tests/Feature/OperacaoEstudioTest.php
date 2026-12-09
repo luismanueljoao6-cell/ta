@@ -23,6 +23,7 @@ use Modules\EstudioMusica\Services\CampanhaMarketingService;
 use Modules\EstudioMusica\Services\NotificacaoEstudioService;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Models\Produto;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -87,7 +88,24 @@ class OperacaoEstudioTest extends TestCase
 
     public function test_sala_edita_se_e_desativa_se_pela_interface(): void
     {
-        $sala = SalaEstudio::create(['empresa_id' => $this->admin->empresa_id, 'nome' => 'Sala A', 'preco_hora' => 5000]);
+        $produto = Produto::create([
+            'empresa_id' => $this->admin->empresa_id,
+            'codigo' => 'SALA-OP-'.uniqid(),
+            'nome' => 'Serviço de sala',
+            'unidade' => 'UN',
+            'preco_unitario' => '5000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SALA-OP-'.uniqid(),
+        ]);
+        $sala = SalaEstudio::create([
+            'empresa_id' => $this->admin->empresa_id,
+            'nome' => 'Sala A',
+            'preco_hora' => 5000,
+            'produto_faturacao_id' => $produto->id,
+        ]);
 
         $this->actingAs($this->admin)->get(route('estudiomusica.salas.index'))
             ->assertOk()->assertSee('Editar')->assertSee('name="ativa"', false);
