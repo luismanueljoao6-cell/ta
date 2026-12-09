@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Tests\TestCase;
@@ -32,10 +33,23 @@ class ImutabilidadeLinhasTest extends TestCase
     {
         $empresa = Empresa::create(['nome_comercial' => 'Loja Imutável', 'nif' => '700000001']);
         $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente', 'nif' => null]);
+        $codigo = 'IMUT-'.uniqid();
+        $produto = Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => $codigo,
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo,
+        ]);
         $s = app(FaturaService::class);
 
         return $s->emitir($s->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
