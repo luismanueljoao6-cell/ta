@@ -49,12 +49,18 @@ trait CriaDocumentosFiscais
         $recurso = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         openssl_pkey_export($recurso, $pem);
         $ficheiro = $diretorio.'/'.$empresa->nif.'.pem';
+        $ficheiroSoftware = $diretorio.'/software.pem';
         file_put_contents($ficheiro, $pem);
+        file_put_contents($ficheiroSoftware, $pem);
 
-        config(['faturacao.chaves_dir' => $diretorio]);
+        config([
+            'faturacao.chaves_dir' => $diretorio,
+            'faturacao.agt.software.chave_privada_path' => $ficheiroSoftware,
+        ]);
 
-        $this->beforeApplicationDestroyed(static function () use ($ficheiro, $diretorio): void {
+        $this->beforeApplicationDestroyed(static function () use ($ficheiro, $ficheiroSoftware, $diretorio): void {
             @unlink($ficheiro);
+            @unlink($ficheiroSoftware);
             @rmdir($diretorio);
         });
     }
