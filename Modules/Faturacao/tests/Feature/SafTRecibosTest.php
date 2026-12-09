@@ -361,10 +361,10 @@ class SafTRecibosTest extends TestCase
         // mas também não exigem bloquear um recibo que conserva cada classificação.
         $this->assertCount(2, $alocacoes);
         $this->assertSame('NOR', $alocacoes[0]['tax_code'] ?? null);
-        $this->assertSame('14', $alocacoes[0]['tax_percentage'] ?? null);
+        $this->assertSame((string) $fatura->linhas->get(0)->taxa_iva, $alocacoes[0]['tax_percentage'] ?? null);
         $this->assertSame('ISE', $alocacoes[1]['tax_code'] ?? null);
         $this->assertSame('M10', $alocacoes[1]['tax_exemption_code'] ?? null);
-        $this->assertSame('0', $alocacoes[1]['tax_percentage'] ?? null);
+        $this->assertSame((string) $fatura->linhas->get(1)->taxa_iva, $alocacoes[1]['tax_percentage'] ?? null);
         $this->assertNotEmpty($alocacoes[1]['tax_exemption_reason'] ?? null);
     }
 
