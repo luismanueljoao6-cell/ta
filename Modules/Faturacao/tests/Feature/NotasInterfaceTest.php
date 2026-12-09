@@ -13,6 +13,7 @@ use Modules\Core\Support\Servico;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Support\PapeisFaturacao;
 use Spatie\Permission\Models\Role;
@@ -88,6 +89,24 @@ class NotasInterfaceTest extends TestCase
         PapeisFaturacao::provisionar($empresa->id);
 
         return $utilizador;
+    }
+
+    protected function produtoServico(): Produto
+    {
+        $codigo = 'NOTA-'.uniqid();
+
+        return Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo,
+            'nome' => 'Serviço de nota',
+            'unidade' => 'UN',
+            'preco_unitario' => '250.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo,
+        ]);
     }
 
     protected function faturaEmitida(): Fatura
@@ -218,7 +237,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'debito',
             'cliente_id' => $this->cliente->id,
             'motivo' => 'Repasse de despesas',
-            'linhas' => [['descricao' => 'Despesas de deslocação', 'quantidade' => 1, 'preco_unitario' => '250.00', 'tax_point_date' => now()->toDateString()]],
+            'linhas' => [['produto_id' => $this->produtoServico()->id, 'descricao' => 'Despesas de deslocação', 'quantidade' => 1, 'preco_unitario' => '250.00', 'tax_point_date' => now()->toDateString()]],
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $nota = NotaCreditoDebito::withoutGlobalScopes()->firstOrFail();
@@ -238,7 +257,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'debito',
             'cliente_id' => $this->cliente->id,
             'motivo' => 'Repasse',
-            'linhas' => [['descricao' => 'Despesa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
+            'linhas' => [['produto_id' => $this->produtoServico()->id, 'descricao' => 'Despesa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('0.00', NotaCreditoDebito::withoutGlobalScopes()->firstOrFail()->valor_iva);
