@@ -8,6 +8,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Models\AgtSubmissao;
@@ -45,6 +46,9 @@ class AgtSubmissaoTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        // O envio automático é assíncrono; estes testes exercitam o serviço manualmente.
+        Queue::fake();
 
         [$privadaEmpresa] = $this->gerarPar();
         [$privadaSoftware] = $this->gerarPar();
