@@ -406,6 +406,7 @@ class FaturacaoEstudioTest extends TestCase
                 'quantidade' => 1,
                 'preco_unitario' => '40000.00',
                 'taxa_iva' => '14',
+                'operation_type' => 'SG',
                 'tax_point_date' => now()->toDateString(),
             ]],
         ));
