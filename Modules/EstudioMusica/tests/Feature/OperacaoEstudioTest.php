@@ -112,7 +112,7 @@ class OperacaoEstudioTest extends TestCase
 
         // Um formulário que não envia 'ativa' não pode desativar a sala por engano.
         $this->actingAs($this->admin)
-            ->put(route('estudiomusica.salas.update', $sala->id), ['nome' => 'Sala A2', 'preco_hora' => 6000])
+            ->put(route('estudiomusica.salas.update', $sala->id), ['nome' => 'Sala A2', 'preco_hora' => 6000, 'produto_faturacao_id' => $sala->produto_faturacao_id])
             ->assertSessionHas('sucesso');
 
         $this->noTenantDe($this->admin);
