@@ -40,6 +40,25 @@ trait CriaDocumentosFiscais
         config(['faturacao.chave_privada_path' => $caminho]);
     }
 
+    /** Instala uma chave de teste associada ao NIF, necessária quando a AGT está ativa. */
+    protected function prepararChaveFiscalDaEmpresa(Empresa $empresa): void
+    {
+        $diretorio = sys_get_temp_dir().'/estudiomusica-chaves-'.uniqid();
+        mkdir($diretorio);
+
+        $recurso = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($recurso, $pem);
+        $ficheiro = $diretorio.'/'.$empresa->nif.'.pem';
+        file_put_contents($ficheiro, $pem);
+
+        config(['faturacao.chaves_dir' => $diretorio]);
+
+        $this->beforeApplicationDestroyed(static function () use ($ficheiro, $diretorio): void {
+            @unlink($ficheiro);
+            @rmdir($diretorio);
+        });
+    }
+
     /** Limite 'max_faturas_mes' do plano (null = sem limite) — a emissão recusa-o com EmissaoNaoPermitidaException. */
     protected function limitarFaturasPorMes(?int $limite): void
     {
