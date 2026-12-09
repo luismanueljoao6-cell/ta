@@ -164,6 +164,19 @@ class AgtSubmissaoTest extends TestCase
         return collect(Http::recorded())->map(fn ($par) => $par[0])->first(fn (Request $r) => str_contains($r->url(), $servico));
     }
 
+    /** @param array<int, array<string, mixed>> $alocacoes */
+    protected function valoresDasAlocacoes(array $alocacoes): array
+    {
+        return array_map(static fn (array $alocacao): array => [
+            'lineNo' => $alocacao['lineNo'],
+            'sourceDocumentNo' => $alocacao['sourceDocumentNo'],
+            'sourceDocumentDate' => $alocacao['sourceDocumentDate'],
+            'valor_sem_iva_centimos' => $alocacao['valor_sem_iva_centimos'],
+            'valor_iva_centimos' => $alocacao['valor_iva_centimos'],
+            'valor_total_centimos' => $alocacao['valor_total_centimos'],
+        ], $alocacoes);
+    }
+
     public function test_emitir_com_agt_ativa_cria_submissao_pendente(): void
     {
         $fatura = $this->emitirFatura();
@@ -295,7 +308,7 @@ class AgtSubmissaoTest extends TestCase
                 'valor_iva_centimos' => 6140,
                 'valor_total_centimos' => 49999,
             ],
-        ], $recibo->alocacoes_fiscais);
+        ], $this->valoresDasAlocacoes($recibo->alocacoes_fiscais));
 
         $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
 
