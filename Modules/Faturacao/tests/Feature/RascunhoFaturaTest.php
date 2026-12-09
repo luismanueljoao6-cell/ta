@@ -181,7 +181,7 @@ class RascunhoFaturaTest extends TestCase
         $servico = app(FaturaService::class);
         $servico->emitir($servico->criarRascunhoAdiantamento($empresa, $cliente, [[
             'produto_id' => $produto->id, 'descricao' => 'Adiantamento', 'quantidade' => '2.000',
-            'preco_unitario' => '100.00', 'taxa_iva' => 14,
+            'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]]));
 
         $this->assertSame('5.000', StockSaldo::withoutGlobalScopes()->where('produto_id', $produto->id)->value('quantidade'));
