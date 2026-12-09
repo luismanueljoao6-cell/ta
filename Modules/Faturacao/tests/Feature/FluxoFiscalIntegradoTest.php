@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
@@ -58,9 +59,45 @@ class FluxoFiscalIntegradoTest extends TestCase
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
         ]);
 
-        $this->empresa = Empresa::create(['nome_comercial' => 'Loja A', 'nif' => '5001636863']);
+        $this->empresa = Empresa::create([
+            'nome_comercial' => 'Loja A',
+            'nif' => '5001636863',
+            'numero_registo_comercial' => 'RC-5001636863',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'provincia' => 'Luanda',
+            'configuracoes' => ['faturacao' => ['saft_tax_entity' => '1']],
+        ]);
         file_put_contents($this->tmp.'/'.$this->empresa->nif.'.pem', $pem);
-        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente A', 'nif' => null]);
+        $this->cliente = Cliente::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Cliente A',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 2',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
+    }
+
+    protected function produtoFiscal(string $nome): Produto
+    {
+        $codigo = 'FLUXO-'.uniqid();
+
+        return Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo,
+            'nome' => $nome,
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo,
+        ]);
     }
 
     protected function garantirChaveDaEmpresa(Empresa $empresa): void
@@ -80,8 +117,9 @@ class FluxoFiscalIntegradoTest extends TestCase
         $this->garantirChaveDaEmpresa($empresa);
 
         $faturas = app(FaturaService::class);
+        $produto = $this->produtoFiscal('Adiantamento');
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($empresa, $cliente, [
-            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         app(ReciboService::class)->emitir($empresa->id, $cliente->id, '1140.00', 'dinheiro', $fa->id);
@@ -97,8 +135,9 @@ class FluxoFiscalIntegradoTest extends TestCase
         $this->garantirChaveDaEmpresa($empresa);
 
         $faturas = app(FaturaService::class);
+        $produto = $this->produtoFiscal('Venda final');
         $ft = $faturas->emitir($faturas->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $produto->id, 'descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
