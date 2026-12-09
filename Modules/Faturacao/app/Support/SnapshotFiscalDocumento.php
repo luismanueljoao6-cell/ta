@@ -221,7 +221,7 @@ final class SnapshotFiscalDocumento
                 && array_key_exists('codigo', $produtoSnapshot)
                 && array_key_exists('descricao', $produtoSnapshot)
                 && array_key_exists('unidade', $produtoSnapshot)
-                && ($documento instanceof NotaCreditoDebito ? $produtoOrigemSnapshot !== null : true)) {
+                && (! ($documento instanceof NotaCreditoDebito && $documento->tipo === 'credito') || $produtoOrigemSnapshot !== null)) {
                 $productCode = IdentificadorHistoricoSafT::productCode((int) $documento->empresa_id, $produtoSnapshot);
             }
 
