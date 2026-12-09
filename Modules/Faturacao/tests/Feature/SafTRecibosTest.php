@@ -662,6 +662,11 @@ class SafTRecibosTest extends TestCase
                     'valor_sem_iva_centimos' => 71930,
                     'valor_iva_centimos' => 10070,
                     'valor_total_centimos' => 82000,
+                    'tax_type' => 'IVA',
+                    'tax_code' => 'NOR',
+                    'tax_exemption_code' => null,
+                    'tax_exemption_reason' => null,
+                    'tax_percentage' => (string) $fatura->linhas->get(0)->taxa_iva,
                 ],
                 [
                     'lineNo' => 2,
@@ -670,6 +675,11 @@ class SafTRecibosTest extends TestCase
                     'valor_sem_iva_centimos' => 0,
                     'valor_iva_centimos' => 0,
                     'valor_total_centimos' => 0,
+                    'tax_type' => 'IVA',
+                    'tax_code' => 'NOR',
+                    'tax_exemption_code' => null,
+                    'tax_exemption_reason' => null,
+                    'tax_percentage' => (string) $fatura->linhas->get(1)->taxa_iva,
                 ],
             ];
             $snapshot = $recibo->snapshot_fiscal;
