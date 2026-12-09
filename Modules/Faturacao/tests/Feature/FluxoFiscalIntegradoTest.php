@@ -2,8 +2,6 @@
 
 namespace Modules\Faturacao\Tests\Feature;
 
-use DOMDocument;
-use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
@@ -14,16 +12,15 @@ use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
-use Modules\Faturacao\Services\SafTExportService;
 use Modules\Faturacao\Services\SafTPreValidacao;
 use Tests\TestCase;
 
 /**
  * Fase 11 da PR #33 — integração fiscal ponta a ponta.
  *
- * Prova a COERÊNCIA INTERNA entre documentos, saldos e SAF-T gerado. Não prova
- * conformidade com a AGT: isso exige o XSD oficial, a especificação do adiantamento
- * e a certificação (ver docs/homologacao-agt.md).
+ * Prova a coerência interna entre adiantamentos, abatimentos, faturas, notas e recibos.
+ * A exportação SAF-T permanece bloqueada enquanto a representação de FA/Payments
+ * e os dados do produtor não estiverem homologados.
  */
 class FluxoFiscalIntegradoTest extends TestCase
 {
@@ -143,32 +140,7 @@ class FluxoFiscalIntegradoTest extends TestCase
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
     }
 
-    protected function xpath(string $xml): DOMXPath
-    {
-        $dom = new DOMDocument;
-        $dom->loadXML(preg_replace('/ xmlns="[^"]*"/', '', $xml, 1));
-
-        return new DOMXPath($dom);
-    }
-
-    protected function saft(Empresa $empresa): DOMXPath
-    {
-        return $this->xpath(app(SafTExportService::class)->gerar($empresa, now()->startOfYear(), now()->endOfYear()));
-    }
-
-    /** @return list<string> */
-    protected function valores(DOMXPath $x, string $consulta): array
-    {
-        $valores = [];
-        foreach ($x->query($consulta) as $no) {
-            $valores[] = trim($no->nodeValue);
-        }
-        sort($valores);
-
-        return $valores;
-    }
-
-    public function test_ciclo_completo_adiantamento_abatimento_fatura_final_e_saft_reconciliam(): void
+    public function test_ciclo_completo_adiantamento_abatimento_fatura_final_reconcilia_e_bloqueia_saft_nao_homologado(): void
     {
         $recibos = app(ReciboService::class);
         $notas = app(NotaCreditoDebitoService::class);
@@ -197,30 +169,16 @@ class FluxoFiscalIntegradoTest extends TestCase
         ));
         $this->assertSame('emitida', $nota->estado);
 
-        // A coerência interna tem de passar antes de qualquer exportação.
-        $this->assertSame([], app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear()));
-
-        $x = $this->saft($this->empresa);
-
-        // Documentos de venda: FA + FT (crédito, valores líquidos) e NC (débito).
-        $this->assertSame('3', $x->evaluate('string(//SalesInvoices/NumberOfEntries)'));
-        $this->assertSame('2000.00', $x->evaluate('string(//SalesInvoices/TotalCredit)'));
-        $this->assertSame('100.00', $x->evaluate('string(//SalesInvoices/TotalDebit)'));
-
-        // Recibos: 1140.00 (FA) + 640.00 (FT), cada um ligado ao documento de origem.
-        $this->assertSame('2', $x->evaluate('string(//Payments/NumberOfEntries)'));
-        $this->assertSame('1780.00', $x->evaluate('string(//Payments/TotalCredit)'));
-
-        $esperados = [$fa->numero_documento, $ft->numero_documento];
-        sort($esperados);
-        $this->assertSame($esperados, $this->valores($x, '//Payment/Line/SourceDocumentID/OriginatingON'));
-
-        // Os totais do ficheiro batem com a soma dos próprios documentos exportados.
-        $somaGross = 0;
-        foreach ($x->query('//Payment/DocumentTotals/GrossTotal') as $no) {
-            $somaGross += (int) round(((float) $no->nodeValue) * 100);
-        }
-        $this->assertSame(178000, $somaGross);
+        // A reconciliação interna é válida, mas a exportação não pode fingir
+        // que FA e Payments já têm representação SAF-T homologada.
+        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $this->assertNotEmpty($erros);
+        $this->assertTrue(collect($erros)->contains(
+            fn (string $erro): bool => str_contains($erro, 'FA ') && str_contains($erro, 'InvoiceType'),
+        ));
+        $this->assertTrue(collect($erros)->contains(
+            fn (string $erro): bool => str_contains($erro, 'serializador SAF-T de Payments'),
+        ));
     }
 
     public function test_abatimento_repetido_com_a_mesma_chave_devolve_o_original_sem_duplicar(): void
@@ -241,7 +199,7 @@ class FluxoFiscalIntegradoTest extends TestCase
         $servico->abater($this->empresa->id, $fa->id, $ft->id, '400.00', 'chave-idem-0001');
     }
 
-    public function test_saft_e_abatimentos_ficam_isolados_por_empresa(): void
+    public function test_documentos_e_abatimentos_ficam_isolados_por_empresa(): void
     {
         $empresaB = Empresa::create(['nome_comercial' => 'Loja B', 'nif' => '5001636864']);
         $clienteB = Cliente::create(['empresa_id' => $empresaB->id, 'nome' => 'Cliente B', 'nif' => null]);
@@ -250,17 +208,22 @@ class FluxoFiscalIntegradoTest extends TestCase
         $this->faturaFinal($empresaB, $clienteB);
         $this->faturaFinal($empresaB, $clienteB);
 
-        $a = $this->saft($this->empresa);
-        $b = $this->saft($empresaB);
+        // A empresa A só tem o seu adiantamento e recibo; B só tem as duas FT.
+        $this->assertSame(1, Fatura::withoutGlobalScopes()->where('empresa_id', $this->empresa->id)->where('numero_documento', 'like', 'FA %')->count());
+        $this->assertSame(0, Fatura::withoutGlobalScopes()->where('empresa_id', $this->empresa->id)->where('numero_documento', 'like', 'FT %')->count());
+        $this->assertSame(0, Fatura::withoutGlobalScopes()->where('empresa_id', $empresaB->id)->where('numero_documento', 'like', 'FA %')->count());
+        $this->assertSame(2, Fatura::withoutGlobalScopes()->where('empresa_id', $empresaB->id)->where('numero_documento', 'like', 'FT %')->count());
+        $this->assertSame(1, DB::table('recibos')->where('empresa_id', $this->empresa->id)->count());
+        $this->assertSame(0, DB::table('recibos')->where('empresa_id', $empresaB->id)->count());
 
-        // A empresa A tem só o FA; a B tem só as suas duas FT. Nada atravessa a fronteira.
-        $this->assertSame('5001636863', $a->evaluate('string(//Header/TaxRegistrationNumber)'));
-        $this->assertSame('1', $a->evaluate('string(//SalesInvoices/NumberOfEntries)'));
-        $this->assertSame('1', $a->evaluate('string(//Payments/NumberOfEntries)'));
-
-        $this->assertSame('5001636864', $b->evaluate('string(//Header/TaxRegistrationNumber)'));
-        $this->assertSame('2', $b->evaluate('string(//SalesInvoices/NumberOfEntries)'));
-        $this->assertSame('0', $b->evaluate('string(//Payments/NumberOfEntries)'));
+        // A pré-validação identifica o bloqueio de FA/Payments só na empresa que os possui.
+        $validacao = app(SafTPreValidacao::class);
+        $errosA = $validacao->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $errosB = $validacao->validar($empresaB, now()->startOfYear(), now()->endOfYear());
+        $this->assertTrue(collect($errosA)->contains(fn (string $erro): bool => str_contains($erro, 'FA ') && str_contains($erro, 'InvoiceType')));
+        $this->assertTrue(collect($errosA)->contains(fn (string $erro): bool => str_contains($erro, 'serializador SAF-T de Payments')));
+        $this->assertFalse(collect($errosB)->contains(fn (string $erro): bool => str_contains($erro, 'FA ') && str_contains($erro, 'InvoiceType')));
+        $this->assertFalse(collect($errosB)->contains(fn (string $erro): bool => str_contains($erro, 'serializador SAF-T de Payments')));
 
         // Um abatimento nunca liga documentos de empresas diferentes.
         $ftB = Fatura::withoutGlobalScopes()->where('empresa_id', $empresaB->id)->firstOrFail();
