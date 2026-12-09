@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Support\ValidacaoLinhas;
@@ -119,7 +120,23 @@ class ValidacaoLinhasTest extends TestCase
 
     public function test_com_agt_ativa_produto_com_tipo_de_operacao_explicito_e_aceite(): void
     {
-        config(['faturacao.agt.ativo' => true]);
+        config([
+            'faturacao.agt.ativo' => true,
+            'faturacao.agt.estabelecimento_padrao' => 'SEDE',
+        ]);
+        Serie::create([
+            'empresa_id' => $this->empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => now()->year,
+            'prefixo' => 'TESTE',
+            'ultimo_numero' => 0,
+            'agt_codigo' => 'TESTE-FT',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 100,
+            'ultimo_numero_autorizado' => 100,
+            'agt_criada_em' => now(),
+        ]);
         $produto = $this->produtoDe($this->empresa);
 
         $fatura = app(FaturaService::class)->criarRascunho(
