@@ -376,7 +376,7 @@ class AgtSubmissaoTest extends TestCase
     {
         config([
             'faturacao.taxas_iva_permitidas' => [14.0, 7.0],
-            'faturacao.agt.codigos_taxa' => ['14.00' => 'NOR', '7.00' => 'RED'],
+            'faturacao.agt.codigos_taxa' => ['14.00' => 'NOR', '7.00' => 'NOR'],
         ]);
 
         app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
