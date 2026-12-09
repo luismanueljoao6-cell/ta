@@ -46,7 +46,11 @@ class FaturacaoEstudioTest extends TestCase
         parent::setUp();
 
         $this->prepararChaveFiscal();
-        config(['faturacao.taxa_iva_geral' => 14.0, 'faturacao.agt.ativo' => false]);
+        config([
+            'faturacao.taxa_iva_geral' => 14.0,
+            'faturacao.agt.ativo' => false,
+            'faturacao.agt.software.signature_version' => 1,
+        ]);
 
         $this->empresa = Empresa::create(['nome_comercial' => 'Estúdio Faturação', 'nif' => '400000031']);
         app(TenantManager::class)->set($this->empresa->id);
