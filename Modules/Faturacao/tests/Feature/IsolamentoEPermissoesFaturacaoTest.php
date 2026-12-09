@@ -13,6 +13,7 @@ use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Jobs\GerarSafTJob;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Support\PapeisFaturacao;
 use Spatie\Permission\Models\Permission;
@@ -141,6 +142,14 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         Storage::fake('local');
         $nome = 'SAFT_2026-01-01_2026-01-31.xml';
         Storage::disk('local')->put("faturacao/saft/{$this->empresaA->id}/{$nome}", '<AuditFile/>');
+        $base = pathinfo($nome, PATHINFO_FILENAME);
+        Storage::disk('local')->put(
+            "faturacao/saft/{$this->empresaA->id}/meta/{$base}.json",
+            json_encode([
+                'estado' => GerarSafTJob::ESTADO_VALIDADO,
+                'xsd_referencia_1_01_01_verificada' => true,
+            ], JSON_THROW_ON_ERROR),
+        );
 
         $this->actingAs($this->adminB)->get(route('faturacao.saft.descarregar', $nome))->assertNotFound();
         $this->actingAs($this->adminA)->get(route('faturacao.saft.descarregar', $nome))->assertOk();
