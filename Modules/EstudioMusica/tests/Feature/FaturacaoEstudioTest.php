@@ -402,7 +402,7 @@ class FaturacaoEstudioTest extends TestCase
         $this->prepararChaveFiscalDaEmpresa($this->empresa);
 
         config([
-            'faturacao.agt.ativo' => true,
+            'faturacao.agt.ativo' => false,
             'faturacao.agt.abatimentos_homologados' => false,
             'faturacao.agt.estabelecimento_padrao' => 'SEDE',
         ]);
@@ -453,6 +453,9 @@ class FaturacaoEstudioTest extends TestCase
                 'tax_point_date' => now()->toDateString(),
             ]],
         ));
+
+        // Activar a guarda apenas no instante testado: emitir os documentos é local.
+        config(['faturacao.agt.ativo' => true]);
 
         $this->expectException(\DomainException::class);
         $gateway->abaterAdiantamento($this->empresa->id, $fa->id, $ft->id, '45600.00', 'estudio-fa-ft-0001');
