@@ -47,13 +47,13 @@ class FormularioFaturaIsencaoTest extends TestCase
         $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente', 'nif' => null]);
 
         $this->admin = User::create([
-            'empresa_id' => $empresa->id,
+            'empresa_id' => $this->empresa->id,
             'name' => 'Administrador',
             'email' => 'admin@formulario.ao',
             'password' => 'Senha-Forte-123!',
         ]);
-        app(PermissionRegistrar::class)->setPermissionsTeamId($empresa->id);
-        $this->admin->assignRole(Role::firstOrCreate(['name' => 'Administrador', 'guard_name' => 'web', 'empresa_id' => $empresa->id]));
+        app(PermissionRegistrar::class)->setPermissionsTeamId($this->empresa->id);
+        $this->admin->assignRole(Role::firstOrCreate(['name' => 'Administrador', 'guard_name' => 'web', 'empresa_id' => $this->empresa->id]));
     }
 
     /** @return array<string, mixed> */
