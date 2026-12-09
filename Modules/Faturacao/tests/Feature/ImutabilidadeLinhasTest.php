@@ -83,6 +83,17 @@ class ImutabilidadeLinhasTest extends TestCase
         $servico = app(NotaCreditoDebitoService::class);
         $nota = $servico->emitir($servico->criarParaAnularFatura($f, 'Erro'));
 
+        $this->assertSame('emitida', DB::table('notas_credito_debito')->where('id', $nota->id)->value('estado'));
+        $this->assertSame(1, DB::table('notas_credito_debito_linhas')->where('nota_credito_debito_id', $nota->id)->count());
+
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $trigger = DB::selectOne(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = ?",
+                ['notas_credito_debito_linhas_impedir_alteracao'],
+            );
+            $this->assertNotNull($trigger, 'O trigger SQLite de imutabilidade das linhas de notas tem de existir após as migrations.');
+        }
+
         $this->expectException(QueryException::class);
         DB::table('notas_credito_debito_linhas')->where('nota_credito_debito_id', $nota->id)->update(['descricao' => 'x']);
     }
