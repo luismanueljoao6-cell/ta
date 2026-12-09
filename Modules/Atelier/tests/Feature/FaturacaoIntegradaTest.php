@@ -15,6 +15,7 @@ use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
+use Modules\Faturacao\Services\StockService;
 use Tests\TestCase;
 
 /**
@@ -94,6 +95,13 @@ class FaturacaoIntegradaTest extends TestCase
                 'saft_product_type' => 'P',
                 'saft_product_number_code' => 'AT-MAT-'.uniqid(),
             ]);
+
+            app(StockService::class)->entrada(
+                Empresa::findOrFail($empresaId),
+                $produtoMaterial,
+                (string) $dados['quantidade'],
+                'Stock inicial da fixture de faturação do Atelier',
+            );
 
             (new PedidoMaterial([
                 'pedido_id' => $pedido->id,
