@@ -82,12 +82,12 @@ class FluxoFiscalIntegradoTest extends TestCase
         ]);
     }
 
-    protected function produtoFiscal(string $nome): Produto
+    protected function produtoFiscal(Empresa $empresa, string $nome): Produto
     {
         $codigo = 'FLUXO-'.uniqid();
 
         return Produto::create([
-            'empresa_id' => $this->empresa->id,
+            'empresa_id' => $empresa->id,
             'codigo' => $codigo,
             'nome' => $nome,
             'unidade' => 'UN',
@@ -117,7 +117,7 @@ class FluxoFiscalIntegradoTest extends TestCase
         $this->garantirChaveDaEmpresa($empresa);
 
         $faturas = app(FaturaService::class);
-        $produto = $this->produtoFiscal('Adiantamento');
+        $produto = $this->produtoFiscal($empresa, 'Adiantamento');
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($empresa, $cliente, [
             ['produto_id' => $produto->id, 'descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
@@ -135,7 +135,7 @@ class FluxoFiscalIntegradoTest extends TestCase
         $this->garantirChaveDaEmpresa($empresa);
 
         $faturas = app(FaturaService::class);
-        $produto = $this->produtoFiscal('Venda final');
+        $produto = $this->produtoFiscal($empresa, 'Venda final');
         $ft = $faturas->emitir($faturas->criarRascunho($empresa, $cliente, [
             ['produto_id' => $produto->id, 'descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
