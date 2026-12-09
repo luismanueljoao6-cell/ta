@@ -120,7 +120,7 @@ class OperacaoEstudioTest extends TestCase
         $this->assertSame('6000.00', $sala->fresh()->preco_hora);
 
         $this->actingAs($this->admin)
-            ->put(route('estudiomusica.salas.update', $sala->id), ['nome' => 'Sala A2', 'preco_hora' => 6000, 'ativa' => 0])
+            ->put(route('estudiomusica.salas.update', $sala->id), ['nome' => 'Sala A2', 'preco_hora' => 6000, 'ativa' => 0, 'produto_faturacao_id' => $sala->produto_faturacao_id])
             ->assertSessionHas('sucesso');
 
         $this->noTenantDe($this->admin);
