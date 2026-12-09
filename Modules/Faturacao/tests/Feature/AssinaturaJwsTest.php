@@ -155,7 +155,7 @@ class AssinaturaJwsTest extends TestCase
         config(['faturacao.agt.ativo' => true]);
 
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('tipo RG');
+        $this->expectExceptionMessage('A comunicação AGT de recibos RC permanece bloqueada');
 
         app(ReciboService::class)->emitir(1, 1, '100.00', 'dinheiro');
     }
