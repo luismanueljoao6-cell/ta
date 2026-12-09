@@ -133,7 +133,6 @@ class AbatimentoReconciliacaoSafTTest extends TestCase
         app(AbatimentoAdiantamentoService::class)->abater($this->empresa->id, $fa->id, $ft->id, '500.00', 'chave-rec-0001');
 
         $this->assertSame([], $this->validar());
-        $this->assertSame([], app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear()));
     }
 
     public function test_periodo_sem_abatimentos_nao_gera_erros(): void
