@@ -151,7 +151,8 @@ class SafTEstruturaTest extends TestCase
     protected function xpath(string $xml): DOMXPath
     {
         $dom = new DOMDocument;
-        $dom->loadXML($xml);
+        // Os testes estruturais usam XPath sem prefixos; o namespace é verificado separadamente.
+        $dom->loadXML(preg_replace('/ xmlns="[^"]*"/', '', $xml, 1));
 
         return new DOMXPath($dom);
     }
