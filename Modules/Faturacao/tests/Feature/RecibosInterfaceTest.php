@@ -331,7 +331,12 @@ class RecibosInterfaceTest extends TestCase
     public function test_lista_de_recibos(): void
     {
         $fatura = $this->faturaEmitida();
-        $this->actingAs($this->admin)->post(route('faturacao.recibos.guardar'), $this->pedido($fatura, '100.00', 'multicaixa'));
+        $this->actingAs($this->admin)
+            ->post(route('faturacao.recibos.guardar'), [
+                ...$this->pedido($fatura, '100.00', 'multicaixa'),
+                'saft_payment_mechanism' => 'MB',
+            ])
+            ->assertSessionHasNoErrors();
 
         $this->actingAs($this->admin)->get(route('faturacao.recibos.index'))
             ->assertOk()->assertSee('Cliente Recibos')->assertSee('Multicaixa');
