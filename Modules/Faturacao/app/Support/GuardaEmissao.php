@@ -56,21 +56,23 @@ final class GuardaEmissao
 
         $limite = now()->subDays($dias);
 
-        $emFalta = AgtSubmissao::query()
+        $pendenteAntigo = AgtSubmissao::query()
             ->where('empresa_id', $empresaId)
-            ->where(function ($query) use ($limite) {
-                $query->where(function ($pendentes) use ($limite) {
-                    $pendentes->where('estado', AgtSubmissao::PENDENTE)
-                        ->where('updated_at', '<', $limite);
-                })->orWhere(function ($rede) use ($limite) {
-                    $rede->where('estado', AgtSubmissao::ERRO)
-                        ->where('erros->0->codigo', 'REDE')
-                        ->where('updated_at', '<', $limite);
-                });
-            })
+            ->where('estado', AgtSubmissao::PENDENTE)
+            ->where('updated_at', '<', $limite)
             ->exists();
 
-        if ($emFalta) {
+        // A coluna erros é um array JSON. Ler os códigos pelo cast evita diferenças
+        // de sintaxe de índices JSON entre MySQL e SQLite e considera todos os erros.
+        $falhaRedeAntiga = AgtSubmissao::query()
+            ->where('empresa_id', $empresaId)
+            ->where('estado', AgtSubmissao::ERRO)
+            ->where('updated_at', '<', $limite)
+            ->get(['erros'])
+            ->contains(fn (AgtSubmissao $submissao): bool => collect($submissao->erros ?? [])
+                ->contains(fn ($erro): bool => data_get($erro, 'codigo') === 'REDE'));
+
+        if ($pendenteAntigo || $falhaRedeAntiga) {
             throw EmissaoNaoPermitidaException::comunicacaoAgtEmFalta($dias);
         }
     }
