@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -16,6 +17,28 @@ return new class extends Migration
             $table->foreignId('produto_id')->nullable()->constrained('produtos')->nullOnDelete();
             $table->date('tax_point_date')->nullable();
         });
+
+        // SQLite reconstrói a tabela durante ALTER TABLE e elimina os triggers.
+        // Repor a protecção depois de acrescentar as colunas fiscais.
+        $this->recriarTriggersImutabilidadeNotasSqlite();
+    }
+
+    private function recriarTriggersImutabilidadeNotasSqlite(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            return;
+        }
+
+        $tabela = 'notas_credito_debito_linhas';
+        $mensagem = 'Documento fiscal ja emitido - as linhas nao podem ser alteradas';
+
+        foreach (['insercao', 'alteracao', 'exclusao'] as $operacao) {
+            DB::unprepared("DROP TRIGGER IF EXISTS {$tabela}_impedir_{$operacao}");
+        }
+
+        DB::unprepared("CREATE TRIGGER {$tabela}_impedir_insercao BEFORE INSERT ON {$tabela} BEGIN SELECT RAISE(ABORT, '{$mensagem}') WHERE (SELECT estado FROM notas_credito_debito WHERE id = NEW.nota_credito_debito_id) = 'emitida'; END");
+        DB::unprepared("CREATE TRIGGER {$tabela}_impedir_alteracao BEFORE UPDATE ON {$tabela} BEGIN SELECT RAISE(ABORT, '{$mensagem}') WHERE (SELECT estado FROM notas_credito_debito WHERE id = OLD.nota_credito_debito_id) = 'emitida' OR (SELECT estado FROM notas_credito_debito WHERE id = NEW.nota_credito_debito_id) = 'emitida'; END");
+        DB::unprepared("CREATE TRIGGER {$tabela}_impedir_exclusao BEFORE DELETE ON {$tabela} BEGIN SELECT RAISE(ABORT, '{$mensagem}') WHERE (SELECT estado FROM notas_credito_debito WHERE id = OLD.nota_credito_debito_id) = 'emitida'; END");
     }
 
     public function down(): void
