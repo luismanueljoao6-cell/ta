@@ -51,5 +51,8 @@ return new class extends Migration
         Schema::table('fatura_linhas', function (Blueprint $table): void {
             $table->dropColumn('tax_point_date');
         });
+
+        // O SQLite reconstrói as tabelas durante o rollback e também remove os triggers.
+        $this->recriarTriggersImutabilidadeNotasSqlite();
     }
 };
