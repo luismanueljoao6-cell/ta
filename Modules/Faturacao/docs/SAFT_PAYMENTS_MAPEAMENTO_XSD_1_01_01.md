@@ -322,7 +322,7 @@ A aritmética de saldos e os controlos principais de FA→FT estão centralizado
 - A NC só pode referenciar factura emitida da mesma empresa e cliente. As linhas são reconstruídas a partir das linhas originais, preservando taxa, tipo de operação, fundamento de isenção e TaxPointDate.
 - O total das NC emitidas é limitado ao total original, com tolerância técnica documentada para arredondamento do IVA; há ainda limites por base líquida/taxa e por linha/quantidade.
 - O cálculo do saldo inclui todas as NC e ND emitidas, independentemente de a factura já ter recibos. Os recibos contam apenas no estado emitido.
-- A imutabilidade Eloquent protege a nota emitida/anulada; triggers protegem as linhas de uma nota emitida contra INSERT/UPDATE/DELETE directos. Não foi identificado neste percurso um fluxo de reembolso associado à emissão de NC.
+- A imutabilidade Eloquent protege a nota emitida/anulada. A migração 2026_03_01_000009_criar_triggers_imutabilidade também cria triggers de UPDATE e DELETE no cabeçalho de notas_credito_debito, em MySQL e SQLite, bloqueando operações quando OLD.estado = emitida. A migração 2026_12_03_000001_endurecer_linhas_notas_credito protege por triggers INSERT/UPDATE/DELETE nas linhas de notas emitidas. Não foi localizado neste percurso um teste específico de SQL directo para os triggers do cabeçalho; a cobertura desse caminho deve ser acrescentada. Não foi identificado um fluxo de reembolso associado à emissão de NC.
 - Para FA, a anulação total é recusada quando já houve abatimentos; uma NC parcial só pode consumir a parte ainda não abatida. Os testes existentes cobrem estes cenários e a redução do disponível da FA.
 
 ### Cenário de factura totalmente recebida e posteriormente creditada
