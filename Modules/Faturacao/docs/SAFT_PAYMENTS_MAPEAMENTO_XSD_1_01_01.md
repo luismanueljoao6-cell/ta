@@ -245,3 +245,8 @@ Isto prova que existe uma data de pagamento de nível do recibo, mas **não prov
 ### Decisão
 
 Não alterar o modelo, a tabela, o estado, os snapshots nem os contratos de emissão nesta etapa. Os recibos legados incompletos permanecem bloqueados; a anulação continua indisponível; e as datas de transacção, estado e parcelas continuam por definir. A próxima implementação só deve começar depois de fechar estas decisões e documentar a fonte de evidência para cada campo obrigatório do XSD.
+
+
+### Ajuste de auditoria de consistência do estado — 2026-12-11
+
+A revisão dos testes unitários encontrou uma lacuna: o snapshot do recibo já exigia e congelava `documento.estado`, mas `AuditarSnapshotsFiscais::validarSnapshot()` não comparava esse valor com o estado persistido. A auditoria agora compara também o estado, e o teste de divergências foi actualizado para exigir a detecção dessa inconsistência. Esta alteração é apenas de leitura/auditoria: não cria anulação, não altera recibos emitidos, não muda os triggers e não define `PaymentStatusDate`.
