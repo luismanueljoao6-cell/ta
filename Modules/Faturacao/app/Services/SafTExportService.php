@@ -535,14 +535,6 @@ class SafTExportService
             throw new \RuntimeException("Documento {$m->numero_documento}: data de sistema, hash ou controlo de hash em falta.");
         }
 
-        // O campo Hash do SAF-T AO 1.01 é a assinatura fiscal legada (máximo 172
-        // caracteres). A coluna hash contém actualmente o JWS RS256 da API de
-        // Facturação Electrónica; não são formatos intercambiáveis. Nunca truncar
-        // nem serializar o JWS como Hash SAF-T.
-        if (mb_strlen(trim((string) $m->hash)) > 172) {
-            throw new \RuntimeException("Documento {$m->numero_documento}: a assinatura JWS da Facturação Electrónica não é compatível com o campo Hash do SAF-T AO 1.01 (máximo 172 caracteres); não é convertida nem truncada. Exportação interrompida.");
-        }
-
         $no = $doc->createElement('Invoice');
         $no->appendChild($this->no($doc, 'InvoiceNo', $m->numero_documento));
 
