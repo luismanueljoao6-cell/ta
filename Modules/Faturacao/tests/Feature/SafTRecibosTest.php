@@ -177,6 +177,25 @@ class SafTRecibosTest extends TestCase
         }
     }
 
+
+    public function test_xml_de_factura_e_validado_contra_o_xsd_de_referencia(): void
+    {
+        $this->faturaEmitida();
+
+        config([
+            'faturacao.saft_xsd_path' => base_path('Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd'),
+            'faturacao.saft_namespace' => '',
+        ]);
+
+        $inicio = now()->startOfYear();
+        $fim = now()->endOfYear();
+        $xml = app(SafTExportService::class)->gerar($this->empresa, $inicio, $fim);
+        $erros = app(SafTValidadorXsd::class)->validar($xml);
+
+        $this->assertSame([], $erros, implode("\n", $erros));
+    }
+
+
     public function test_exportador_bloqueia_periodo_com_recibos_ate_payments_ficar_completo(): void
     {
         $fatura = $this->faturaEmitida();
