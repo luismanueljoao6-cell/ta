@@ -51,7 +51,7 @@ class ReciboMeioPagamentoServicoTest extends TestCase
             $this->assertStringContainsString('bitcoin', $e->getMessage());
         }
 
-        $recibo = app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '50.00', 'multicaixa', $fatura->id);
+        $recibo = app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '50.00', 'multicaixa', $fatura->id, 'CC');
 
         $this->assertSame(1, (int) $recibo->numero_sequencial);
     }
@@ -69,6 +69,7 @@ class ReciboMeioPagamentoServicoTest extends TestCase
             '50.00',
             'multicaixa',
             $fatura->id,
+            'CC',
         );
 
         $snapshot = $recibo->fresh()->snapshot_fiscal;
