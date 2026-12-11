@@ -182,7 +182,7 @@ class SafTRecibosTest extends TestCase
         $fatura = $this->faturaEmitida();
 
         $this->assertGreaterThan(172, mb_strlen((string) $fatura->hash));
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('assinatura JWS da Facturação Electrónica não é compatível com o campo Hash do SAF-T AO 1.01');
 
         app(SafTExportService::class)->gerar($this->empresa, now()->startOfYear(), now()->endOfYear());
