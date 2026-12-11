@@ -275,7 +275,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
         $nota = new NotaCreditoDebito;
         $nota->tipo = 'credito';
         $nota->tipo_correcao = 'rectificacao';
-        $nota->setRelation('linhas', new \Illuminate\Database\Eloquent\Collection([$linha]));
+        $nota->setRelation('linhas', new Collection([$linha]));
 
         $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'nota', 7, 11, $nota);
 
@@ -324,7 +324,7 @@ class AuditarSnapshotsFiscaisTest extends TestCase
             $nota = new NotaCreditoDebito;
             $nota->tipo = $caso['tipo'];
             $nota->tipo_correcao = $caso['correcao'];
-            $nota->setRelation('linhas', new \Illuminate\Database\Eloquent\Collection([$linha]));
+            $nota->setRelation('linhas', new Collection([$linha]));
 
             $problemas = app(AuditarSnapshotsFiscais::class)->validarSnapshot($snapshot, 'nota', 7, 11, $nota);
 
