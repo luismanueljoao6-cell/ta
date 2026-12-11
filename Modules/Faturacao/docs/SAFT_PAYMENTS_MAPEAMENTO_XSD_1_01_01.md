@@ -312,3 +312,38 @@ Não alterar a fórmula nem bloquear genericamente notas de crédito com base ap
 ### Decisão desta auditoria
 
 A aritmética de saldos e os controlos principais de FA→FT estão centralizados e cobertos por testes específicos. Não foi encontrada base suficiente para alterar regras fiscais ou criar um fluxo de reembolso nesta etapa. Manter o bloqueio de SAF-T Payments e de abatimentos em produção até confirmação normativa/homologação; a próxima correcção deve começar por fechar a semântica dos créditos sobre facturas já pagas e dos movimentos de devolução, sem reescrever documentos emitidos.
+
+
+## Auditoria do ciclo de vida das notas de crédito/débito após recebimento — 2026-12-11
+
+### Comportamento confirmado no código
+
+- A emissão da nota relê e bloqueia a nota em transacção; para NC, relê e bloqueia também a factura de origem antes de reconstruir as linhas, recalcular totais e verificar limites.
+- A NC só pode referenciar factura emitida da mesma empresa e cliente. As linhas são reconstruídas a partir das linhas originais, preservando taxa, tipo de operação, fundamento de isenção e TaxPointDate.
+- O total das NC emitidas é limitado ao total original, com tolerância técnica documentada para arredondamento do IVA; há ainda limites por base líquida/taxa e por linha/quantidade.
+- O cálculo do saldo inclui todas as NC e ND emitidas, independentemente de a factura já ter recibos. Os recibos contam apenas no estado emitido.
+- A imutabilidade Eloquent protege a nota emitida/anulada; triggers protegem as linhas de uma nota emitida contra INSERT/UPDATE/DELETE directos. Não foi identificado neste percurso um fluxo de reembolso associado à emissão de NC.
+- Para FA, a anulação total é recusada quando já houve abatimentos; uma NC parcial só pode consumir a parte ainda não abatida. Os testes existentes cobrem estes cenários e a redução do disponível da FA.
+
+### Cenário de factura totalmente recebida e posteriormente creditada
+
+A emissão de uma NC sobre uma factura já totalmente recebida não é recusada apenas por existir recibo. O limite da NC é comparado com o valor original e com créditos anteriores, não com o total recebido. Consequentemente, o resumo da factura pode passar a apresentar saldo negativo depois da NC.
+
+Esse saldo negativo não prova que houve devolução ao cliente. O modelo actual não regista, no mesmo fluxo, o movimento de reembolso, a data efectiva, o meio utilizado, a evidência, nem a reconciliação do reembolso com a NC e os recibos anteriores. Não converter automaticamente esse saldo em recibo negativo, anulação de recibo ou pagamento de saída.
+
+### Lacuna de cobertura de testes
+
+Os testes encontrados cobrem limites de crédito por linha/taxa, herança da classificação fiscal, adiantamentos abatidos e limites de saldo para emissão de recibos. Não foi encontrado um teste de integração que cubra conjuntamente:
+1. factura emitida e integralmente recebida;
+2. emissão posterior de NC parcial ou total;
+3. saldo resultante e estado dos recibos originais;
+4. ausência de reembolso automático ou de alteração dos documentos assinados;
+5. eventual fluxo de devolução apenas quando existir contrato próprio aprovado.
+
+Também falta o cenário simétrico de ND posterior a pagamentos anteriores, confirmando que o novo saldo em dívida é calculado sem alterar os recibos existentes.
+
+### Decisão
+
+Não bloquear NC só por a factura estar paga: uma rectificação fiscal pode exigir crédito mesmo quando o dinheiro já foi recebido, e o procedimento de regularização financeira tem de ser definido com base normativa. Não criar agora um movimento de reembolso, nem alterar recibos assinados. Manter a reconciliação actual e registar como bloqueio funcional a ausência de fluxo comprovável de devolução/regularização de saldo credor.
+
+Antes de implementar esse fluxo, fechar: documento ou movimento permitido, relação com a NC e os recibos de origem, valor máximo devolvível, data e meio de pagamento de saída, evidência obrigatória, tratamento de devoluções parciais, multiempresa, idempotência, imutabilidade e representação SAF-T/API. Acrescentar os testes de integração acima quando o contrato estiver aprovado.
