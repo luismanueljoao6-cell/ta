@@ -423,20 +423,23 @@ class SafTRecibosTest extends TestCase
     public function test_servico_recusa_emitir_multicaixa_sem_mecanismo_especifico(): void
     {
         $fatura = $this->faturaEmitida();
-        $recibosAntes = Recibo::count();
+        $recibosAntes = Recibo::withoutGlobalScopes()->count();
 
-        $this->expectException(\\InvalidArgumentException::class);
-        $this->expectExceptionMessage('selecciona explicitamente MB, CD ou CC');
+        try {
+            app(ReciboService::class)->emitir(
+                $this->empresa->id,
+                $this->cliente->id,
+                '100.00',
+                'multicaixa',
+                $fatura->id,
+            );
 
-        app(ReciboService::class)->emitir(
-            $this->empresa->id,
-            $this->cliente->id,
-            '100.00',
-            'multicaixa',
-            $fatura->id,
-        );
+            $this->fail('A emissão não devia aceitar Multicaixa sem mecanismo SAF-T específico.');
+        } catch (\\InvalidArgumentException $exception) {
+            $this->assertStringContainsString('selecciona explicitamente MB, CD ou CC', $exception->getMessage());
+        }
 
-        $this->assertSame($recibosAntes, Recibo::count());
+        $this->assertSame($recibosAntes, Recibo::withoutGlobalScopes()->count());
     }
 
     public function test_pre_validacao_confirma_mecanismo_multicaixa_congelado(): void
