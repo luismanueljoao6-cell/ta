@@ -232,6 +232,7 @@ class AuditarSnapshotsFiscais
                     'numero' => (string) $documento->numero_documento,
                     'data_emissao' => $documento->data_emissao?->format('Y-m-d'),
                     'data_pagamento' => $documento->data_pagamento?->format('Y-m-d'),
+                    'estado' => $documento->estado,
                     'valor' => (string) $documento->valor,
                     'moeda' => (string) $documento->moeda,
                     'meio_pagamento' => $documento->meio_pagamento,
