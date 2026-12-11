@@ -106,7 +106,7 @@ class ReciboService
         }
 
         if ($meioPagamento === 'multicaixa' && $mecanismoPagamento === null) {
-            throw new \\InvalidArgumentException('Para pagamentos Multicaixa, selecciona explicitamente MB, CD ou CC.');
+            throw new \InvalidArgumentException('Para pagamentos Multicaixa, selecciona explicitamente MB, CD ou CC.');
         }
 
         if ($meioPagamento !== 'multicaixa' && $mecanismoPagamento === null) {
