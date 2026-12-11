@@ -2,6 +2,8 @@
 
 namespace Modules\Faturacao\Tests\Unit;
 
+use Modules\Faturacao\Models\NotaCreditoDebito;
+use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
 use Modules\Faturacao\Support\IdentificadorHistoricoSafT;
