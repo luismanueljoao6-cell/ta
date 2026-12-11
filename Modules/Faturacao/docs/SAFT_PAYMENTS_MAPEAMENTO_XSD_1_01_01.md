@@ -73,7 +73,7 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 | PaymentType | Usa `tipoDocumentoFiscal()`; o XSD enumera RC/RG/AR | RC exige IVA de caixa; a divergência API JSON (Anexo I vs schema vivo 2.0) não altera o XSD, mas o serializador XML continua bloqueado até fechar os restantes campos |
 | DocumentStatus | Não é serializado; `SourceID` e `SourcePayment=P` são congelados e verificados | Falta o fluxo central de anulação, data/hora de estado e motivo; o contentor XML ainda não existe |
 | PaymentMethod | O código SAF-T é persistido e congelado (`NU`, `TB`, `OU`, `MB`, `CD`, `CC`) | Falta serializar montantes/datas por parcela e suportar vários meios no mesmo recibo |
-| SourceID / SystemEntryDate | Não demonstrados no Payment actual | Ambos obrigatórios; origem e timestamp têm de ser comprovados |
+| SourceID / SystemEntryDate | `source_id` e `source_payment` são congelados na configuração fiscal do snapshot; `data_hora_sistema` é persistida no recibo. A pré-validação exige SourceID não vazio e data/hora de sistema. | Ambos ainda não são serializados no XML; o exportador tem de consumir os valores congelados e pré-validados, sem constantes nem reconstrução. |
 | CustomerID | Usa `cliente_id` | Deve referenciar CustomerID SAF-T histórico, não chave interna sem mapeamento |
 | Line | O serviço RC/RG congela base, IVA, total e classificação fiscal (TaxType, TaxCode, código de isenção e percentagem) por linha da factura de origem; reutiliza `SafTExportService::classificarImposto()` | Falta serializar os dados e fechar a representação das facturas FA como documento de origem; recibos AGT sem factura de origem são bloqueados |
 | SourceDocumentID | O snapshot de alocação conserva número e data da factura de origem | Falta serializar e validar as referências dentro de cada linha XML |
@@ -86,9 +86,9 @@ Ficheiro analisado: `Modules/Faturacao/app/Services/SafTExportService.php`, mét
 O snapshot próprio do recibo foi introduzido em FATURAÇÃO-07 e contém dados do emitente, adquirente, documento, valor, moeda, meio de pagamento e factura de origem quando aplicável.
 
 A versão 2 do snapshot do recibo conserva proveniência, identificadores e alocações fiscais por linha. As alocações RG mais recentes também congelam a classificação de imposto reutilizando o classificador central da facturação. Ainda não demonstra a captura completa de:
-- PaymentRefNo SAF-T final e versão da regra de composição;
-- data/hora e motivo da alteração de estado;
-- SourceID e SourcePayment (`P` para recibos produzidos pelo motor central);
+- PaymentRefNo SAF-T como campo autónomo do snapshot: actualmente é derivado de `numero_documento`, que é imutável, e a pré-validação verifica formato, tipo, série/sequência e unicidade; o serializador deve reutilizar exactamente esse valor;
+- PaymentStatusDate e motivo de alteração de estado: não existe ainda fluxo autorizado de anulação nem data de estado autónoma congelada; não inferir estes campos silenciosamente;
+- SourceID e SourcePayment (`P`): já são congelados em `configuracao_fiscal` e verificados pela pré-validação; falta apenas serializá-los na posição XSD correcta;
 - código SAF-T do mecanismo para dinheiro (`NU`), transferência (`TB`) e outros (`OU`), ou a escolha específica Multicaixa (`MB`/`CD`/`CC`);
 - lista de parcelas por meio, com montante e data individual;
 - CustomerID histórico SAF-T;
