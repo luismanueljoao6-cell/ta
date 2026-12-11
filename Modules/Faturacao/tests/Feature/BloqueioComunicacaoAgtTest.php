@@ -74,6 +74,18 @@ class BloqueioComunicacaoAgtTest extends TestCase
         GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
     }
 
+    public function test_falha_de_rede_em_qualquer_posicao_dos_erros_bloqueia(): void
+    {
+        $this->submissao(AgtSubmissao::ERRO, 90, null, 1, [
+            ['codigo' => 'LOCAL', 'descricao' => 'Erro local anterior'],
+            ['codigo' => 'REDE', 'descricao' => 'Falha de transporte'],
+        ]);
+
+        $this->expectException(EmissaoNaoPermitidaException::class);
+
+        GuardaEmissao::garantirComunicacaoAgtEmDia((int) $this->empresa->id);
+    }
+
     public function test_erro_local_e_payload_divergente_nao_contam_como_falha_de_comunicacao(): void
     {
         $this->submissao(AgtSubmissao::ERRO, 90, null, 1, [
