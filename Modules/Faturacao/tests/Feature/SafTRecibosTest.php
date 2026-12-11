@@ -61,6 +61,7 @@ class SafTRecibosTest extends TestCase
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
             'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_xsd_path' => base_path('Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd'),
             'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
             'faturacao.saft_product_company_tax_id' => '5001636863',
             'faturacao.saft_software_validation_number' => '0',
