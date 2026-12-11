@@ -177,7 +177,6 @@ class SafTRecibosTest extends TestCase
         }
     }
 
-
     public function test_xml_de_factura_e_validado_contra_o_xsd_de_referencia(): void
     {
         $this->faturaEmitida();
@@ -194,7 +193,6 @@ class SafTRecibosTest extends TestCase
 
         $this->assertSame([], $erros, implode("\n", $erros));
     }
-
 
     public function test_exportador_bloqueia_periodo_com_recibos_ate_payments_ficar_completo(): void
     {
