@@ -420,9 +420,14 @@ class SafTRecibosTest extends TestCase
         );
     }
 
-    public function test_pre_validacao_bloqueia_multicaixa_sem_mecanismo_especifico(): void
+    public function test_servico_recusa_emitir_multicaixa_sem_mecanismo_especifico(): void
     {
         $fatura = $this->faturaEmitida();
+        $recibosAntes = Recibo::count();
+
+        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectExceptionMessage('selecciona explicitamente MB, CD ou CC');
+
         app(ReciboService::class)->emitir(
             $this->empresa->id,
             $this->cliente->id,
@@ -431,12 +436,7 @@ class SafTRecibosTest extends TestCase
             $fatura->id,
         );
 
-        $erros = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
-
-        $this->assertNotEmpty(array_filter(
-            $erros,
-            fn ($erro) => str_contains($erro, 'pagamento Multicaixa sem mecanismo SAF-T específico'),
-        ));
+        $this->assertSame($recibosAntes, Recibo::count());
     }
 
     public function test_pre_validacao_confirma_mecanismo_multicaixa_congelado(): void
