@@ -488,3 +488,10 @@ php artisan core:provisionar-servicos
 O comando percorre os provisionadores dos serviços ativos. Não altera
 documentos, séries, numeração, assinaturas, configurações fiscais ou dados
 financeiros.
+
+
+## SAF-T AO 1.01: Hash legado e assinatura JWS
+
+O campo `Hash` do XSD SAF-T AO 1.01 tem limite de 172 caracteres e pertence ao formato de assinatura legado definido para o ficheiro SAF-T. A API de Facturação Electrónica regulada pelo Decreto Executivo n.º 683/25 usa o campo distinto `jwsDocumentSignature` (JWS/RS256). O JWS completo guardado actualmente na coluna `hash` não pode ser exportado directamente como `Hash` SAF-T.
+
+O exportador bloqueia documentos cujo JWS exceda o limite do XSD. Não trunca, não extrai segmentos e não converte assinaturas. A coluna `hash_anterior` é a cadeia interna da assinatura JWS e também não constitui uma assinatura SAF-T legada. Até existir uma especificação e persistência separadas para o formato SAF-T aplicável, estes documentos não são exportáveis pelo SAF-T de facturação 1.01. Esta limitação não altera a assinatura nem a comunicação de Facturação Electrónica à AGT.
