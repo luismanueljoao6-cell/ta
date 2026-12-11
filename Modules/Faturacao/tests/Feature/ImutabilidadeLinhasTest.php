@@ -98,6 +98,30 @@ class ImutabilidadeLinhasTest extends TestCase
         DB::table('notas_credito_debito_linhas')->where('nota_credito_debito_id', $nota->id)->update(['descricao' => 'x']);
     }
 
+    public function test_cabecalho_de_nota_emitida_nao_pode_ser_alterado_por_sql_direto(): void
+    {
+        $f = $this->faturaEmitida();
+        $servico = app(NotaCreditoDebitoService::class);
+        $nota = $servico->emitir($servico->criarParaAnularFatura($f, 'Erro'));
+
+        $this->assertSame('emitida', DB::table('notas_credito_debito')->where('id', $nota->id)->value('estado'));
+
+        $this->expectException(QueryException::class);
+        DB::table('notas_credito_debito')->where('id', $nota->id)->update(['motivo' => 'Alteração SQL direta']);
+    }
+
+    public function test_cabecalho_de_nota_emitida_nao_pode_ser_apagado_por_sql_direto(): void
+    {
+        $f = $this->faturaEmitida();
+        $servico = app(NotaCreditoDebitoService::class);
+        $nota = $servico->emitir($servico->criarParaAnularFatura($f, 'Erro'));
+
+        $this->assertSame('emitida', DB::table('notas_credito_debito')->where('id', $nota->id)->value('estado'));
+
+        $this->expectException(QueryException::class);
+        DB::table('notas_credito_debito')->where('id', $nota->id)->delete();
+    }
+
     public function test_numeracao_da_serie_nao_pode_retroceder(): void
     {
         $f = $this->faturaEmitida();
