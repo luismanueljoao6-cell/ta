@@ -250,3 +250,29 @@ Não alterar o modelo, a tabela, o estado, os snapshots nem os contratos de emis
 ### Ajuste de auditoria de consistência do estado — 2026-12-11
 
 A revisão dos testes unitários encontrou uma lacuna: o snapshot do recibo já exigia e congelava `documento.estado`, mas `AuditarSnapshotsFiscais::validarSnapshot()` não comparava esse valor com o estado persistido. A auditoria agora compara também o estado, e o teste de divergências foi actualizado para exigir a detecção dessa inconsistência. Esta alteração é apenas de leitura/auditoria: não cria anulação, não altera recibos emitidos, não muda os triggers e não define `PaymentStatusDate`.
+
+
+## Auditoria da ligação do recibo ao documento de origem — 2026-12-11
+
+### Modelo actual confirmado
+
+- A tabela `recibos` tem uma única coluna nullable `fatura_id`. Não existe uma relação de detalhe que permita associar o mesmo recibo a várias facturas.
+- `GuardarReciboRequest` exige uma única `fatura_id` para o fluxo normal da interface; o serviço central também aceita `null` para recibos sem factura associada.
+- O serviço exige factura emitida, mesma empresa e mesmo cliente quando `fatura_id` é fornecido. Para RG, a factura é obrigatória. Para RC, o serviço ainda admite ausência de factura, representando o caso histórico de adiantamento/recibo sem factura.
+- `SnapshotFiscalDocumento::capturarRecibo()` congela no máximo um objecto `documento_origem`, com um `fatura_id`, tipo, número, data e snapshot da factura. Quando não há factura, congela `documento_origem = null`.
+- A pré-validação confirma a existência e o cliente da factura ligada quando `fatura_id` está preenchido. Não há actualmente uma colecção de documentos de origem nem uma validação equivalente para múltiplas origens.
+- O código do Atelier bloqueia actualmente o registo de sinal até existir um fluxo FA/recebimento/abatimento validado. O Estúdio também bloqueia a emissão de factura de sinal até haver suporte explícito de FA. Isto evita tratar o antigo RC sem factura como solução fiscal activa nesses fluxos.
+
+### Risco para Payments
+
+O XSD não pode ser alimentado com uma lista de documentos de origem reconstruída a partir de relações actuais: o snapshot só prova zero ou uma factura. Também não se pode transformar um recibo sem factura num pagamento de uma factura escolhida posteriormente, nem inferir que um recibo ligado a uma factura cobre todas as linhas/documentos possíveis. A associação singular actual é uma limitação real do domínio, não apenas do serializador.
+
+### Decisão e critérios antes de implementar
+
+1. Manter o bloqueio de SAF-T Payments enquanto a semântica de origem exigida pelo XSD e pelos cenários RC/RG/AR não estiver confirmada.
+2. Não tornar `fatura_id` obrigatório globalmente: isso apagaria a distinção histórica dos adiantamentos e não resolveria FA→FT.
+3. Antes de uma futura tabela de ligações, fechar os tipos de documento permitidos como origem, cardinalidade, valor alocado por origem, regras de saldo, abatimentos e relação com as linhas fiscais.
+4. Se houver múltiplas origens, congelar cada referência documental e a respectiva alocação no snapshot imutável; não depender de relações Eloquent ou dados vivos na exportação.
+5. Acrescentar testes para recibo sem factura, recibo ligado a uma factura, tentativa de origem de outra empresa/cliente, e múltiplas origens apenas depois de existir contrato aprovado.
+
+**Conclusão:** o sistema actual suporta zero ou uma factura de origem por recibo. Não suporta múltiplas facturas no mesmo recibo, nem uma ligação fiscal FA→FT concluída. O modelo de origem não deve ser ampliado por suposição; manter o bloqueio e preservar os fluxos de adiantamento actualmente desactivados.
