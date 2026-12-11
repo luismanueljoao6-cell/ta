@@ -276,3 +276,39 @@ O XSD não pode ser alimentado com uma lista de documentos de origem reconstruí
 5. Acrescentar testes para recibo sem factura, recibo ligado a uma factura, tentativa de origem de outra empresa/cliente, e múltiplas origens apenas depois de existir contrato aprovado.
 
 **Conclusão:** o sistema actual suporta zero ou uma factura de origem por recibo. Não suporta múltiplas facturas no mesmo recibo, nem uma ligação fiscal FA→FT concluída. O modelo de origem não deve ser ampliado por suposição; manter o bloqueio e preservar os fluxos de adiantamento actualmente desactivados.
+
+
+## Auditoria da reconciliação de recibos, notas e abatimentos — 2026-12-11
+
+### Fórmula actual confirmada
+
+O serviço central relê a factura dentro da empresa proprietária e calcula o saldo em cêntimos a partir de documentos emitidos:
+
+`saldo = total da FT + notas de débito - recibos emitidos - notas de crédito - abatimentos recebidos`.
+
+As notas de crédito e débito consideradas são apenas as associadas à factura e no estado `emitida`. Os recibos são filtrados por empresa, factura e estado `emitido`. Os abatimentos são filtrados por empresa e factura final. O serviço também expõe separadamente recebido, creditado, debitado e abatido.
+
+Para uma FA, o montante disponível para novo abatimento é calculado como:
+
+`recebido na FA - notas de crédito emitidas sobre a FA - abatimentos anteriores da FA`.
+
+O abatimento exige FA e FT emitidas, mesma empresa, mesmo cliente, valor positivo, chave de idempotência e saldo suficiente na FA e na FT. As duas facturas são bloqueadas por ordem de ID na mesma transacção. A tabela é append-only e a pré-validação verifica a coerência entre empresa, tipo de documento, cliente e limites agregados.
+
+### Salvaguardas e testes encontrados
+
+- A emissão de recibos bloqueia valores que excedam o saldo da factura depois de notas de débito, notas de crédito e abatimentos.
+- A emissão de notas de crédito revalida a factura e as linhas originais, limita o total creditado e verifica limites por taxa e por linha.
+- Para FA com abatimentos, a nota de crédito não pode consumir a parte já abatida; a anulação total da FA com qualquer abatimento é recusada.
+- A disponibilidade da FA é reduzida por notas de crédito e abatimentos anteriores.
+- Existem testes para abatimentos acima do recebido/total da FT, clientes diferentes, empresas diferentes, tipo de documento incorrecto, idempotência e bloqueio em produção enquanto a representação fiscal não estiver confirmada.
+- A pré-validação mantém o bloqueio SAF-T em produção quando a representação fiscal dos abatimentos não está confirmada.
+
+### Limite funcional ainda não fechado
+
+A reconciliação actual calcula saldos, mas não define por si só o tratamento financeiro de uma nota de crédito emitida depois de a factura já ter sido integralmente recebida. Nesse cenário, a fórmula pode produzir saldo negativo; o serviço de resumo não cria, por esse facto, um movimento autónomo de reembolso nem prova que o valor foi devolvido ao cliente.
+
+Não alterar a fórmula nem bloquear genericamente notas de crédito com base apenas neste resultado: primeiro é necessário confirmar o procedimento fiscal e operacional aplicável (incluindo se há documento/movimento próprio, evidência, data, meio de devolução e ligação ao documento original). Até essa decisão, não tratar saldo negativo como reembolso efectuado nem como prova de liquidação. O mesmo cuidado aplica-se a notas de débito emitidas depois de pagamentos anteriores.
+
+### Decisão desta auditoria
+
+A aritmética de saldos e os controlos principais de FA→FT estão centralizados e cobertos por testes específicos. Não foi encontrada base suficiente para alterar regras fiscais ou criar um fluxo de reembolso nesta etapa. Manter o bloqueio de SAF-T Payments e de abatimentos em produção até confirmação normativa/homologação; a próxima correcção deve começar por fechar a semântica dos créditos sobre facturas já pagas e dos movimentos de devolução, sem reescrever documentos emitidos.
