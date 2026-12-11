@@ -151,10 +151,12 @@ class SafTEstruturaTest extends TestCase
     protected function xpath(string $xml): DOMXPath
     {
         $dom = new DOMDocument;
-        // Os testes estruturais usam XPath sem prefixos; o namespace é verificado separadamente.
-        $dom->loadXML(preg_replace('/ xmlns="[^"]*"/', '', $xml, 1));
+        $dom->loadXML($xml);
 
-        return new DOMXPath($dom);
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('saft', 'urn:OECD:StandardAuditFile-Tax:AO_1.01_01');
+
+        return $xpath;
     }
 
     public function test_tem_taxtable_com_os_impostos_usados_e_documenttotals_em_cada_documento(): void
@@ -162,18 +164,18 @@ class SafTEstruturaTest extends TestCase
         $this->emitirDocumentos();
         $xp = $this->xpath($this->xml());
 
-        $entradas = collect($xp->query('//MasterFiles/TaxTable/TaxTableEntry'))
-            ->map(fn ($e) => $xp->evaluate('string(TaxType)', $e).'/'.$xp->evaluate('string(TaxCode)', $e).'/'.$xp->evaluate('string(TaxPercentage)', $e))
+        $entradas = collect($xp->query('//saft:MasterFiles/saft:TaxTable/saft:TaxTableEntry'))
+            ->map(fn ($e) => $xp->evaluate('string(saft:TaxType)', $e).'/'.$xp->evaluate('string(saft:TaxCode)', $e).'/'.$xp->evaluate('string(saft:TaxPercentage)', $e))
             ->sort()->values()->all();
 
         $this->assertSame(['IVA/ISE/0.00', 'IVA/NOR/14.00', 'NS/NS/0.00'], $entradas);
 
-        $this->assertSame('1.01_01', $xp->evaluate('string(/AuditFile/Header/AuditFileVersion)'));
+        $this->assertSame('1.01_01', $xp->evaluate('string(/saft:AuditFile/saft:Header/saft:AuditFileVersion)'));
 
-        $this->assertSame(4, (int) $xp->evaluate('count(//Invoice/DocumentTotals)'));
-        $this->assertSame(0, (int) $xp->evaluate('count(//Invoice/GrossTotal)'), 'Os totais já não ficam soltos na fatura.');
-        $this->assertSame('1140.00', $xp->evaluate('string((//Invoice/DocumentTotals/GrossTotal)[1])'));
-        $this->assertSame('140.00', $xp->evaluate('string((//Invoice/DocumentTotals/TaxPayable)[1])'));
+        $this->assertSame(4, (int) $xp->evaluate('count(//saft:Invoice/saft:DocumentTotals)'));
+        $this->assertSame(0, (int) $xp->evaluate('count(//saft:Invoice/saft:GrossTotal)'), 'Os totais já não ficam soltos na fatura.');
+        $this->assertSame('1140.00', $xp->evaluate('string((//saft:Invoice/saft:DocumentTotals/saft:GrossTotal)[1])'));
+        $this->assertSame('140.00', $xp->evaluate('string((//saft:Invoice/saft:DocumentTotals/saft:TaxPayable)[1])'));
     }
 
     public function test_linhas_isentas_nao_sujeitas_e_notas_de_debito_levam_o_codigo_de_isencao(): void
@@ -181,17 +183,17 @@ class SafTEstruturaTest extends TestCase
         $this->emitirDocumentos();
         $xp = $this->xpath($this->xml());
 
-        $this->assertSame('ISE', $xp->evaluate('string(//Invoice[Line/Description="Livro"]/Line/Tax/TaxCode)'));
-        $this->assertSame('M13', $xp->evaluate('string(//Invoice[Line/Description="Livro"]/Line/TaxExemptionCode)'));
+        $this->assertSame('ISE', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Livro"]/saft:Line/saft:Tax/saft:TaxCode)'));
+        $this->assertSame('M13', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Livro"]/saft:Line/saft:TaxExemptionCode)'));
 
-        $this->assertSame('NS', $xp->evaluate('string(//Invoice[Line/Description="Operação não sujeita"]/Line/Tax/TaxType)'));
-        $this->assertSame('M02', $xp->evaluate('string(//Invoice[Line/Description="Operação não sujeita"]/Line/TaxExemptionCode)'));
+        $this->assertSame('NS', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Operação não sujeita"]/saft:Line/saft:Tax/saft:TaxType)'));
+        $this->assertSame('M02', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Operação não sujeita"]/saft:Line/saft:TaxExemptionCode)'));
 
-        $this->assertSame('ND', $xp->evaluate('string(//Invoice[Line/Description="Repasse de despesas"]/InvoiceType)'));
-        $this->assertSame('NS', $xp->evaluate('string(//Invoice[Line/Description="Repasse de despesas"]/Line/Tax/TaxType)'));
-        $this->assertSame('0.00', $xp->evaluate('string(//Invoice[Line/Description="Repasse de despesas"]/DocumentTotals/TaxPayable)'));
+        $this->assertSame('ND', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Repasse de despesas"]/saft:InvoiceType)'));
+        $this->assertSame('NS', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Repasse de despesas"]/saft:Line/saft:Tax/saft:TaxType)'));
+        $this->assertSame('0.00', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Repasse de despesas"]/saft:DocumentTotals/saft:TaxPayable)'));
 
-        $this->assertSame('', $xp->evaluate('string(//Invoice[Line/Description="Serviço"]/Line/TaxExemptionCode)'));
+        $this->assertSame('', $xp->evaluate('string(//saft:Invoice[saft:Line/saft:Description="Serviço"]/saft:Line/saft:TaxExemptionCode)'));
     }
 
     public function test_o_ficheiro_leva_a_marca_de_estrutura_provisoria(): void
