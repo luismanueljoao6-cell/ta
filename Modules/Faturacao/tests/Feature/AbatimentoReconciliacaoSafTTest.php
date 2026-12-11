@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
@@ -27,6 +28,8 @@ class AbatimentoReconciliacaoSafTTest extends TestCase
     protected Empresa $empresa;
 
     protected Cliente $cliente;
+
+    protected Produto $produto;
 
     protected string $tmp;
 
@@ -52,18 +55,58 @@ class AbatimentoReconciliacaoSafTTest extends TestCase
             'faturacao.chave_privada_path' => $this->tmp.'/chave.pem',
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0],
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '5001636863',
+            'faturacao.saft_software_validation_number' => '0',
         ]);
 
-        $this->empresa = Empresa::create(['nome_comercial' => 'Loja A', 'nif' => '5001636863']);
+        $this->empresa = Empresa::create([
+            'nome_comercial' => 'Loja A',
+            'nif' => '5001636863',
+            'numero_registo_comercial' => 'RC-5001636863',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'provincia' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
         file_put_contents($this->tmp.'/'.$this->empresa->nif.'.pem', $pem);
-        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente A', 'nif' => null]);
+        $this->cliente = Cliente::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Cliente A',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 2',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
+        $this->produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'ADIANT-FT-TESTE',
+            'nome' => 'Serviço de teste',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'ADIANT-FT-TESTE',
+        ]);
     }
 
     protected function adiantamentoRecebido(): Fatura
     {
         $faturas = app(FaturaService::class);
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($this->empresa, $this->cliente, [
-            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['produto_id' => $this->produto->id, 'descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'dinheiro', $fa->id);
@@ -73,9 +116,26 @@ class AbatimentoReconciliacaoSafTTest extends TestCase
 
     protected function faturaFinal(?Empresa $empresa = null, ?Cliente $cliente = null): Fatura
     {
+        $empresaDestino = $empresa ?? $this->empresa;
+        $clienteDestino = $cliente ?? $this->cliente;
+        $produto = (int) $empresaDestino->id === (int) $this->empresa->id
+            ? $this->produto
+            : Produto::create([
+                'empresa_id' => $empresaDestino->id,
+                'codigo' => 'ADIANT-FT-'.uniqid(),
+                'nome' => 'Serviço de teste',
+                'unidade' => 'UN',
+                'preco_unitario' => '1000.00',
+                'taxa_iva' => '14',
+                'ativo' => true,
+                'controla_stock' => false,
+                'saft_product_type' => 'S',
+                'saft_product_number_code' => 'ADIANT-FT-'.uniqid(),
+            ]);
+
         $faturas = app(FaturaService::class);
-        $ft = $faturas->emitir($faturas->criarRascunho($empresa ?? $this->empresa, $cliente ?? $this->cliente, [
-            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+        $ft = $faturas->emitir($faturas->criarRascunho($empresaDestino, $clienteDestino, [
+            ['produto_id' => $produto->id, 'descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
@@ -133,6 +193,13 @@ class AbatimentoReconciliacaoSafTTest extends TestCase
         app(AbatimentoAdiantamentoService::class)->abater($this->empresa->id, $fa->id, $ft->id, '500.00', 'chave-rec-0001');
 
         $this->assertSame([], $this->validar());
+
+        // A reconciliação interna está correta, mas FA e Payments continuam bloqueados
+        // na exportação até existir representação fiscal validada contra a AGT.
+        $errosSafT = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $textoSafT = implode("\n", $errosSafT);
+        $this->assertStringContainsString('FA não pertence ao enum InvoiceType', $textoSafT);
+        $this->assertStringContainsString('serializador SAF-T de Payments está bloqueado', $textoSafT);
     }
 
     public function test_periodo_sem_abatimentos_nao_gera_erros(): void
