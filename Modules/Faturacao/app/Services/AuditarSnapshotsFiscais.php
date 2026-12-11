@@ -7,6 +7,7 @@ use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\IdentificadorHistoricoSafT;
 
 /**
@@ -341,6 +342,121 @@ class AuditarSnapshotsFiscais
             }
         }
 
+        if ($tipo === 'nota' && $documento instanceof NotaCreditoDebito) {
+            $problemas = array_merge($problemas, $this->validarNotaPersistida($snapshot, $documento));
+        }
+
         return array_values(array_unique($problemas));
+    }
+
+    /**
+     * Compara apenas os dados efectivamente congelados no snapshot da nota.
+     * Não consulta cadastros actuais nem tenta reconstruir campos históricos.
+     *
+     * @return list<string>
+     */
+    private function validarNotaPersistida(array $snapshot, NotaCreditoDebito $nota): array
+    {
+        $problemas = [];
+
+        if (($snapshot['tipo_documento_fiscal'] ?? null) !== $nota->tipoDocumentoFiscal()) {
+            $problemas[] = 'O tipo documental do snapshot da nota difere do documento persistido.';
+        }
+
+        if (($snapshot['tipo_correcao'] ?? null) !== $nota->tipo_correcao) {
+            $problemas[] = 'A intenção fiscal do snapshot da nota difere de tipo_correcao persistido.';
+        }
+
+        $linhasSnapshot = $snapshot['linhas'] ?? null;
+        if (! is_array($linhasSnapshot)) {
+            return $problemas;
+        }
+
+        if (! $nota->relationLoaded('linhas')) {
+            $nota->load(['linhas']);
+        }
+
+        $linhasPersistidas = $nota->linhas->values();
+
+        if (count($linhasSnapshot) !== $linhasPersistidas->count()) {
+            $problemas[] = 'A quantidade de linhas do snapshot da nota difere das linhas persistidas.';
+
+            return $problemas;
+        }
+
+        foreach ($linhasPersistidas as $indice => $linha) {
+            $congelada = $linhasSnapshot[$indice] ?? null;
+            if (! is_array($congelada)) {
+                $problemas[] = "A linha {$indice} do snapshot da nota não tem uma estrutura válida.";
+
+                continue;
+            }
+
+            $identificadorLinha = $nota->tipo === 'credito'
+                ? $linha->fatura_linha_id
+                : $linha->id;
+
+            if ((string) ($congelada['linha_id'] ?? '') !== (string) ($identificadorLinha ?? '')) {
+                $problemas[] = "A identidade da linha {$indice} do snapshot da nota difere da linha persistida.";
+            }
+
+            if ((string) ($congelada['fatura_linha_id'] ?? '') !== (string) ($linha->fatura_linha_id ?? '')) {
+                $problemas[] = "A linha {$indice} do snapshot da nota referencia uma linha de factura diferente.";
+            }
+
+            if (($congelada['tipo_ajuste'] ?? null) !== $linha->tipo_ajuste) {
+                $problemas[] = "O tipo de ajuste da linha {$indice} do snapshot difere do registo persistido.";
+            }
+
+            if ((string) ($congelada['produto']['id'] ?? '') !== (string) ($linha->produto_id ?? '')) {
+                $problemas[] = "O produto da linha {$indice} do snapshot da nota difere do registo persistido.";
+            }
+
+            foreach (['descricao' => 'descricao', 'operation_type' => 'operation_type'] as $campoSnapshot => $campoModelo) {
+                if ((string) ($congelada[$campoSnapshot] ?? '') !== (string) ($linha->{$campoModelo} ?? '')) {
+                    $problemas[] = "O campo {$campoSnapshot} da linha {$indice} do snapshot da nota difere do registo persistido.";
+                }
+            }
+
+            foreach ([
+                'quantidade' => 'milesimos',
+                'preco_unitario' => 'centimos',
+                'preco_unitario_base' => 'centimos',
+                'taxa_iva' => 'pontosBase',
+                'valor_sem_iva' => 'centimos',
+                'valor_iva' => 'centimos',
+                'valor_total' => 'centimos',
+            ] as $campo => $conversor) {
+                try {
+                    $valorSnapshot = Dinheiro::$conversor($congelada[$campo] ?? null);
+                    $valorPersistido = Dinheiro::$conversor(
+                        $campo === 'preco_unitario_base'
+                            ? ($linha->preco_unitario_base ?? $linha->preco_unitario)
+                            : $linha->{$campo}
+                    );
+                } catch (\\InvalidArgumentException) {
+                    $problemas[] = "O campo {$campo} da linha {$indice} não pode ser comparado com segurança.";
+
+                    continue;
+                }
+
+                if ($valorSnapshot !== $valorPersistido) {
+                    $problemas[] = "O campo {$campo} da linha {$indice} do snapshot da nota difere do registo persistido.";
+                }
+            }
+
+            $dataPersistida = $linha->tax_point_date?->format('Y-m-d');
+            if ((string) ($congelada['tax_point_date'] ?? '') !== (string) ($dataPersistida ?? '')) {
+                $problemas[] = "A TaxPointDate da linha {$indice} do snapshot da nota difere do registo persistido.";
+            }
+
+            $motivoSnapshot = strtoupper(trim((string) ($congelada['motivo_isencao']['codigo'] ?? '')));
+            $motivoPersistido = strtoupper(trim((string) ($linha->motivo_isencao ?? '')));
+            if ($motivoSnapshot !== $motivoPersistido) {
+                $problemas[] = "O motivo de isenção da linha {$indice} do snapshot da nota difere do registo persistido.";
+            }
+        }
+
+        return $problemas;
     }
 }
