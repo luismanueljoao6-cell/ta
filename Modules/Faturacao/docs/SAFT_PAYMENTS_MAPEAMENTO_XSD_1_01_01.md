@@ -150,3 +150,66 @@ A API JSON e o XML SAF-T são contratos diferentes. Não converter `RED`/`INT` e
 ## Nota de enquadramento RC
 
 O XSD admite `RC` em `Payments/PaymentType`. No canal JSON da facturação electrónica, o Anexo I do Decreto Executivo n.º 683/25 prevê `paymentReceipt` para RC, RG e AR, sem `lines` nesses tipos. A documentação técnica do Portal do Parceiro da AGT restringe RC ao regime de IVA de caixa. O schema vivo 2.0 diverge do Anexo I do DP 683/25 quanto ao uso de `lines`/`paymentReceipt` em RC; o módulo mantém a comunicação RC bloqueada até esclarecimento. Isto não significa que o serializador XML de `Payments` esteja concluído: a exportação SAF-T continua bloqueada.
+
+
+## Auditoria estrutural dos pagamentos repartidos — 2026-12-11
+
+### Estrutura confirmada no XSD
+
+O XSD distingue duas camadas que não devem ser confundidas:
+
+- **Payment**: documento/recebimento identificado por `PaymentRefNo`, com `TransactionDate`, `PaymentType`, `DocumentStatus`, `SourceID`, `SystemEntryDate`, `CustomerID` e uma ou mais linhas de origem.
+- **PaymentMethod**: elemento repetível dentro de um Payment (`minOccurs="0"`, `maxOccurs="unbounded"`), com `PaymentMechanism` opcional, `PaymentAmount` obrigatório e `PaymentDate` obrigatória.
+
+O tipo XSD `PaymentMethod` não representa um novo recibo. Representa uma parcela/meio de pagamento dentro do mesmo Payment. A soma dos montantes das parcelas tem de reconciliar com o valor do recebimento representado, sem arredondamentos ou diferenças ocultas.
+
+### Estado real do SaaS1 confirmado no código
+
+- A tabela `recibos` guarda um único `valor`, `data_pagamento`, `meio_pagamento` e `saft_payment_mechanism`.
+- `ReciboService::emitirTipo()` recebe um único meio e um único mecanismo; valida-os, persiste-os e congela-os no snapshot.
+- `SnapshotFiscalDocumento::capturarRecibo()` congela os campos singulares, a proveniência e as alocações fiscais.
+- `SafTPreValidacao` valida a data única, o meio/mecanismo contra o snapshot e os campos de proveniência. Não existe ainda uma relação de parcelas para validar.
+- `GuardarReciboRequest` e o formulário central aceitam um único meio de pagamento.
+- O Atelier e o Estúdio chamam o contrato público `FaturacaoGateway`; o Estúdio pode emitir vários recibos separados contra uma factura, mas cada chamada continua a conter apenas um meio.
+- Os recibos emitidos estão protegidos por triggers de imutabilidade na tabela `recibos`. Essa protecção não cria automaticamente protecção para uma futura tabela filha.
+
+### Decisão de arquitectura para a implementação futura
+
+A representação adequada é uma relação filha de parcelas (proposta: `recibo_pagamentos`), com uma linha por cada elemento `PaymentMethod`, e não transformar cada parcela num recibo fiscal independente.
+
+Cada parcela deverá preservar, no mínimo:
+
+- empresa e recibo de origem;
+- montante decimal exacto em AOA;
+- data efectiva do pagamento;
+- meio interno seleccionado;
+- mecanismo SAF-T explícito e validado, quando aplicável;
+- posição/ordem estável para serialização determinística.
+
+A emissão deverá receber uma lista validada de parcelas, exigir montantes positivos e exigir que a soma em cêntimos seja exactamente igual ao valor do recibo. A operação deverá bloquear a factura/saldo relevante, validar o total dentro da mesma transacção, criar o recibo e as parcelas, construir o snapshot a partir dos dados persistidos e só então assinar e emitir. O contrato público `FaturacaoGateway` deve transportar a lista tipada; Atelier, Estúdio e restantes consumidores não devem escrever directamente na tabela filha.
+
+A futura migração terá de preservar recibos históricos: para os recibos existentes, uma parcela legada só poderá ser criada quando valor, data e mecanismo estiverem comprovados pelos campos persistidos e pelo snapshot original. Registos incompletos ou divergentes devem ficar identificados como não exportáveis; não reconstruir parcelas a partir da configuração actual da empresa. A migração não pode actualizar recibos já emitidos, porque os triggers de imutabilidade os protegem.
+
+A nova tabela deverá ter integridade referencial e isolamento por empresa, índices adequados e protecção de UPDATE/DELETE após emissão. A imutabilidade da relação filha deve ser aplicada por triggers na base de dados (SQLite e MySQL, como na tabela principal) e também na camada de domínio. Não basta confiar apenas em eventos Eloquent.
+
+### Bloqueios que impedem ainda a migração funcional
+
+1. `TransactionDate` e `PaymentMethod/PaymentDate` são campos distintos no XSD. O modelo actual só possui uma data de pagamento; não há base para inventar datas de parcelas ou assumir equivalência sem decisão documentada.
+2. `PaymentStatusDate` é obrigatório dentro de `DocumentStatus`; o snapshot actual não contém um campo autónomo com essa semântica. O estado de anulação também não tem fluxo autorizado.
+3. `PaymentTaxCode`, `PaymentTax`, origem por linha, débitos/créditos e totais continuam sem mapeamento XML aprovado.
+4. A relação entre um recebimento e múltiplas facturas/documentos de origem ainda precisa de um contrato explícito; não presumir que `fatura_id` singular cobre todos os casos.
+5. O comportamento para recibos legados sem dados suficientes tem de ser fail-closed, sem reescrita de snapshots nem alteração de documentos assinados.
+
+### Critérios de aceitação antes de activar Payments
+
+- Um recibo com uma parcela e outro com várias parcelas, incluindo mecanismos diferentes e datas diferentes.
+- Soma exacta das parcelas igual ao valor do recibo; rejeição de soma inferior, superior, zero, negativa e valores com precisão superior a cêntimos.
+- Rejeição de mecanismo ausente/inválido quando a classificação o exige; sem inferência de Multicaixa genérico.
+- Isolamento multiempresa e impossibilidade de associar uma parcela a recibo de outra empresa.
+- Imutabilidade comprovada por Eloquent e por SQL directo em MySQL e SQLite.
+- Snapshot reproduzível, incluindo ordem das parcelas e todos os valores necessários à serialização.
+- Compatibilidade de leitura dos recibos antigos sem alteração do seu conteúdo fiscal assinado.
+- Pré-validação que bloqueia recibos legados incompletos e detecta divergência entre parcelas, snapshot e valor total.
+- Serialização integral e validação do XML contra o XSD 1.01_01, incluindo reconciliação de `NumberOfEntries`, `TotalDebit`, `TotalCredit`, linhas e impostos.
+
+**Decisão nesta etapa:** não criar ainda a tabela nem alterar o contrato de emissão. A auditoria confirmou a necessidade da relação filha, mas os campos de estado, datas e origem fiscal continuam por definir. Implementar já apenas a tabela de parcelas permitiria guardar dados que ainda não podem ser serializados ou auditados correctamente. O bloqueio de exportação SAF-T Payments mantém-se.
