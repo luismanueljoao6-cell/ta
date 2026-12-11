@@ -330,7 +330,7 @@ class SafTRecibosTest extends TestCase
         $this->assertSame($mencaoOrigem, $alocacao['tax_exemption_reason'] ?? null);
     }
 
-    public function test_emissao_rg_bloqueia_factura_com_classes_fiscais_diferentes(): void
+    public function test_emissao_rg_preserva_classes_fiscais_diferentes_por_linha(): void
     {
         config(['faturacao.motivos_isencao_confirmados' => true]);
 
