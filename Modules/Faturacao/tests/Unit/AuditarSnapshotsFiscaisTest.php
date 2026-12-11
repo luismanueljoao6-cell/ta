@@ -2,6 +2,7 @@
 
 namespace Modules\Faturacao\Tests\Unit;
 
+use Illuminate\Database\Eloquent\Collection;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
 use Modules\Faturacao\Models\Recibo;
