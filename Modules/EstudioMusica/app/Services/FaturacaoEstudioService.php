@@ -99,6 +99,7 @@ class FaturacaoEstudioService
                 'quantidade' => 1,
                 'preco_unitario' => Dinheiro::formatar($restante),
                 'taxa_iva' => (string) $produtoPacote->taxa_iva,
+                'operation_type' => 'SG',
                 'tax_point_date' => $projeto->concluido_em->toDateString(),
             ]]);
 
@@ -200,6 +201,7 @@ class FaturacaoEstudioService
             'preco_unitario' => Dinheiro::formatar($total),
             'preco_unitario_base' => Dinheiro::formatar($precoUnitarioBase),
             'taxa_iva' => (string) $produtoSessao->taxa_iva,
+            'operation_type' => 'SG',
             'tax_point_date' => $dataFactoTributario,
         ]]);
 
