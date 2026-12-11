@@ -347,3 +347,32 @@ Também falta o cenário simétrico de ND posterior a pagamentos anteriores, con
 Não bloquear NC só por a factura estar paga: uma rectificação fiscal pode exigir crédito mesmo quando o dinheiro já foi recebido, e o procedimento de regularização financeira tem de ser definido com base normativa. Não criar agora um movimento de reembolso, nem alterar recibos assinados. Manter a reconciliação actual e registar como bloqueio funcional a ausência de fluxo comprovável de devolução/regularização de saldo credor.
 
 Antes de implementar esse fluxo, fechar: documento ou movimento permitido, relação com a NC e os recibos de origem, valor máximo devolvível, data e meio de pagamento de saída, evidência obrigatória, tratamento de devoluções parciais, multiempresa, idempotência, imutabilidade e representação SAF-T/API. Acrescentar os testes de integração acima quando o contrato estiver aprovado.
+
+
+## Auditoria de correspondência do snapshot das notas com o documento persistido — 2026-12-11
+
+### O que o snapshot congela na emissão
+
+A captura de notas (SnapshotFiscalDocumento::capturar) guarda a intenção fiscal (tipo_correcao), o tipo documental fiscal, emitente, adquirente, configuração fiscal, linhas e o snapshot da factura de origem. Nas linhas são congelados, entre outros campos, a referência à linha original, tipo de ajuste, descrição, quantidades, preços, taxa, base, IVA, total, operação, TaxPointDate e motivo de isenção.
+
+A emissão da nota relê e bloqueia o documento, reconstrói as linhas de NC a partir da factura original, recalcula os totais, valida limites e captura o snapshot antes da assinatura/emissão. Esta sequência reduz o risco de um rascunho adulterado ser emitido.
+
+### Lacuna encontrada na auditoria posterior
+
+AuditarSnapshotsFiscais::validarSnapshot() valida a estrutura e os campos fiscais do snapshot de factura/nota. Porém, ao contrário do ramo dos recibos, não recebe/compara os valores persistidos da nota e das suas linhas. A rotina de auditoria chama a validação com o modelo do documento, mas o ramo de factura/nota não reconcilia de forma explícita:
+
+- tipo documental, tipo de nota e tipo_correcao;
+- número, data de emissão, estado, moeda, totais e referência à factura de origem;
+- número e ordem das linhas;
+- IDs das linhas originais, tipo de ajuste e valores persistidos;
+- correspondência entre cada linha congelada e a linha actual da nota.
+
+O teste unitário actual que passa o tipo nota apenas verifica incoerência de empresa/cliente num array; não comprova reconciliação entre snapshot e registo/linhas persistidos. Portanto, um snapshot estruturalmente válido mas divergente do cabeçalho ou das linhas da nota pode não ser denunciado por esta auditoria.
+
+### Decisão e correcção necessária
+
+Esta é uma lacuna de auditoria de integridade histórica, não uma autorização para reconstruir ou corrigir documentos emitidos. A correcção deve ser somente de leitura e comparar o snapshot com o documento e as linhas persistidas, usando valores decimais normalizados em cêntimos, ordenação determinística e identidade da linha original. Deve também distinguir campos históricos que não são comparáveis com dados vivos (por exemplo, descrição/cadastro actual do produto) e nunca usar o cadastro actual para reescrever o snapshot.
+
+Antes de alterar o auditor, acrescentar testes de integração com nota emitida e snapshot válido, e mutações simuladas em memória do cabeçalho e das linhas para confirmar que cada divergência é detectada sem tocar na base de dados. Cobrir NC e ND, associação à factura, tipo_correcao (apenas NC), totais e conjunto/ordem das linhas. Manter a imutabilidade e os triggers existentes.
+
+**Estado:** lacuna confirmada por leitura do código e dos testes. Ainda não foi corrigida nesta revisão; fica como próximo ajuste de código da Fase 1. Não afecta a CI verde do commit actual, porque não houve alteração de código nem execução de novos testes nesta análise.
