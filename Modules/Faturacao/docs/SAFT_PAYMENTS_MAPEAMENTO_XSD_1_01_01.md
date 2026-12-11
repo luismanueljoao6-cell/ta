@@ -213,3 +213,35 @@ A nova tabela deverá ter integridade referencial e isolamento por empresa, índ
 - Serialização integral e validação do XML contra o XSD 1.01_01, incluindo reconciliação de `NumberOfEntries`, `TotalDebit`, `TotalCredit`, linhas e impostos.
 
 **Decisão nesta etapa:** não criar ainda a tabela nem alterar o contrato de emissão. A auditoria confirmou a necessidade da relação filha, mas os campos de estado, datas e origem fiscal continuam por definir. Implementar já apenas a tabela de parcelas permitiria guardar dados que ainda não podem ser serializados ou auditados correctamente. O bloqueio de exportação SAF-T Payments mantém-se.
+
+
+## Auditoria de cobertura histórica e estado do recibo — 2026-12-11
+
+### O que o código prova sobre recibos legados
+
+A auditoria de snapshots (AuditarSnapshotsFiscais) percorre recibos nos estados emitido e anulado. Para cada recibo:
+
+- Snapshot ausente é classificado como **ausente** e recebe o problema explícito «Documento legado sem snapshot fiscal; não é possível reconstruir o histórico com segurança».
+- Snapshot presente tem de ser versão 2 e conter os campos do documento, incluindo data_pagamento, meio_pagamento, saft_payment_mechanism e alocacoes_fiscais.
+- Quando o registo existe, a auditoria compara os valores congelados com os campos persistidos. Divergências são classificadas como inconsistentes.
+- A auditoria não reconstrói snapshots nem consulta a configuração actual para preencher campos históricos em falta.
+
+A pré-validação SAF-T também percorre recibos emitidos/anulados do período. Exige data_pagamento persistida e igual à data congelada no snapshot; exige proveniência SourcePayment=P e SourceID; valida o mecanismo contra o snapshot; e bloqueia recibos sem os dados necessários. Além disso, o bloqueio global de Payments continua activo sempre que exista pelo menos um recibo no período.
+
+**Conclusão:** não existe uma via segura de backfill automático para recibos legados sem snapshot ou com snapshot incompleto. Não actualizar recibos assinados nem preencher dados a partir do cadastro/configuração actual. Qualquer recuperação futura exige evidência histórica independente, procedimento aprovado e trilho de auditoria; até lá, o recibo permanece não exportável.
+
+### Estado e PaymentStatusDate
+
+O modelo Recibo declara os estados rascunho, emitido e anulado, mas a camada de domínio impede criar um recibo já anulado e impede transitar um recibo para anulado sem processo fiscal autorizado. A tabela também tem trigger que impede UPDATE/DELETE quando o estado anterior é emitido. A auditoria e a pré-validação continuam a considerar anulado para não ignorar registos históricos ou introduzidos por vias fora do fluxo normal.
+
+O XSD exige DocumentStatus/PaymentStatusDate tanto para o estado normal como para o anulado. O modelo actual não possui uma data autónoma de alteração/estado; data_emissao, data_hora_sistema e data_pagamento têm semânticas próprias e não podem ser rebatizadas silenciosamente como PaymentStatusDate. Para recibos anulados também faltam o motivo e a evidência do processo autorizado. Não criar um fluxo de anulação nem inferir a data nesta fase.
+
+### Datas: distinção ainda por fechar
+
+O serviço central define um único instante no momento de emissão, guarda data_emissao e data_hora_sistema, e persiste data_pagamento como data (sem hora). O snapshot congela esta última. A pré-validação prova a presença e a igualdade entre o campo persistido e o snapshot.
+
+Isto prova que existe uma data de pagamento de nível do recibo, mas **não prova** que ela represente simultaneamente a TransactionDate do Payment e a PaymentDate de cada parcela. O XSD coloca estes campos em níveis diferentes. Sem um registo de parcelas, o sistema não consegue provar datas individuais para pagamentos repartidos. A futura modelação deve definir a fonte e a semântica de cada data antes de criar migrações ou serializadores.
+
+### Decisão
+
+Não alterar o modelo, a tabela, o estado, os snapshots nem os contratos de emissão nesta etapa. Os recibos legados incompletos permanecem bloqueados; a anulação continua indisponível; e as datas de transacção, estado e parcelas continuam por definir. A próxima implementação só deve começar depois de fechar estas decisões e documentar a fonte de evidência para cada campo obrigatório do XSD.
