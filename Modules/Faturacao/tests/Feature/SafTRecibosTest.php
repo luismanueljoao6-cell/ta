@@ -435,7 +435,7 @@ class SafTRecibosTest extends TestCase
             );
 
             $this->fail('A emissão não devia aceitar Multicaixa sem mecanismo SAF-T específico.');
-        } catch (\\InvalidArgumentException $exception) {
+        } catch (\InvalidArgumentException $exception) {
             $this->assertStringContainsString('selecciona explicitamente MB, CD ou CC', $exception->getMessage());
         }
 
