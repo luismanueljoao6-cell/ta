@@ -173,6 +173,7 @@ class FaturacaoEstudioTest extends TestCase
         $fatura = $this->faturacao->gerarFaturaSaldoFinal($projeto);
 
         $this->assertSame('114000.00', $fatura->valor_total);
+        $this->assertSame('SG', $fatura->linhas()->firstOrFail()->operation_type);
         $this->assertSame(114000.0, $projeto->valorDevido());
     }
 
@@ -360,6 +361,7 @@ class FaturacaoEstudioTest extends TestCase
         $fatura = $this->faturacao->cobrarSessao($sessao);
 
         $this->assertSame('5000.00', $fatura->valor_sem_iva);
+        $this->assertSame('SG', $fatura->linhas()->firstOrFail()->operation_type);
         $this->assertSame(5700.0, $projeto->valorTotalFaturado());
         $this->assertNull($this->faturacao->cobrarSessao($sessao->fresh()), 'Segunda cobrança da mesma sessão não emite outra fatura.');
     }
