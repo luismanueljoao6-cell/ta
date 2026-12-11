@@ -62,15 +62,24 @@ final class GuardaEmissao
             ->where('updated_at', '<', $limite)
             ->exists();
 
-        // A coluna erros é um array JSON. Ler os códigos pelo cast evita diferenças
+        // A coluna erros é um array JSON. A leitura pelo cast evita diferenças
         // de sintaxe de índices JSON entre MySQL e SQLite e considera todos os erros.
+        // lazyById limita a memória a blocos e permite parar assim que encontra REDE.
         $falhaRedeAntiga = AgtSubmissao::query()
             ->where('empresa_id', $empresaId)
             ->where('estado', AgtSubmissao::ERRO)
             ->where('updated_at', '<', $limite)
-            ->get(['erros'])
-            ->contains(fn (AgtSubmissao $submissao): bool => collect($submissao->erros ?? [])
-                ->contains(fn ($erro): bool => data_get($erro, 'codigo') === 'REDE'));
+            ->select(['id', 'erros'])
+            ->lazyById(500, 'id')
+            ->contains(static function (AgtSubmissao $submissao): bool {
+                foreach ((array) $submissao->erros as $erro) {
+                    if (is_array($erro) && ($erro['codigo'] ?? null) === 'REDE') {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
 
         if ($pendenteAntigo || $falhaRedeAntiga) {
             throw EmissaoNaoPermitidaException::comunicacaoAgtEmFalta($dias);
