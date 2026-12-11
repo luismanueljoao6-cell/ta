@@ -221,7 +221,7 @@ class FaturacaoIntegradaTest extends TestCase
         app(FaturaService::class)->emitir($fatura);
 
         try {
-            $this->servico()->registarPagamentoFinal($pedido, 'multicaixa');
+            $this->servico()->registarPagamentoFinal($pedido, 'multicaixa', 'CC');
             $this->fail('Não se pode abater manualmente um RC sem FA associada.');
         } catch (PedidoException $e) {
             $this->assertStringContainsString('sinal legado', $e->getMessage());
@@ -291,7 +291,7 @@ class FaturacaoIntegradaTest extends TestCase
         $fatura = $this->servico()->gerarFaturaFinalRascunho($pedido);
         app(FaturaService::class)->emitir($fatura);
 
-        $recibo = $this->servico()->registarPagamentoFinal($pedido, 'multicaixa');
+        $recibo = $this->servico()->registarPagamentoFinal($pedido, 'multicaixa', 'CC');
 
         $this->assertTrue($recibo->estaEmitido());
         $this->assertEquals(11400, $recibo->valor);
