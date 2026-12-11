@@ -16,6 +16,7 @@ use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Services\SafTExportService;
 use Modules\Faturacao\Services\SafTPreValidacao;
+use Modules\Faturacao\Services\SafTValidadorXsd;
 use Tests\TestCase;
 
 /** SAF-T: períodos com recibos são bloqueados até concluir o mapeamento de Payments. */
