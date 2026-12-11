@@ -105,6 +105,10 @@ class ReciboService
             throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
         }
 
+        if ($meioPagamento === 'multicaixa' && $mecanismoPagamento === null) {
+            throw new \\InvalidArgumentException('Para pagamentos Multicaixa, selecciona explicitamente MB, CD ou CC.');
+        }
+
         if ($meioPagamento !== 'multicaixa' && $mecanismoPagamento === null) {
             throw new \DomainException("O meio de pagamento '{$meioPagamento}' não tem mapeamento SAF-T configurado.");
         }
