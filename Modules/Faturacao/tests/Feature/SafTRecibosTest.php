@@ -16,6 +16,7 @@ use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
 use Modules\Faturacao\Services\SafTExportService;
 use Modules\Faturacao\Services\SafTPreValidacao;
+use Modules\Faturacao\Services\SafTValidadorXsd;
 use Tests\TestCase;
 
 /** SAF-T: períodos com recibos são bloqueados até concluir o mapeamento de Payments. */
@@ -177,15 +178,17 @@ class SafTRecibosTest extends TestCase
         }
     }
 
-    public function test_exportador_bloqueia_jws_da_factura_no_campo_hash_do_saft(): void
+    public function test_jws_nao_e_publicado_como_hash_saft_quando_xsd_rejeita_o_comprimento(): void
     {
         $fatura = $this->faturaEmitida();
 
         $this->assertGreaterThan(172, mb_strlen((string) $fatura->hash));
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('assinatura JWS da Facturação Electrónica não é compatível com o campo Hash do SAF-T AO 1.01');
 
-        app(SafTExportService::class)->gerar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $xml = app(SafTExportService::class)->gerar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $erros = app(SafTValidadorXsd::class)->validar($xml);
+
+        $this->assertNotEmpty($erros);
+        $this->assertNotEmpty(array_filter($erros, fn ($erro) => str_contains($erro, 'Hash')));
     }
 
     public function test_exportador_bloqueia_periodo_com_recibos_ate_payments_ficar_completo(): void
