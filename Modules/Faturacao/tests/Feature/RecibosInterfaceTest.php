@@ -222,6 +222,92 @@ class RecibosInterfaceTest extends TestCase
             ->assertOk()->assertDontSee('Registar recibo');
     }
 
+    public function test_nota_de_credito_parcial_apos_pagamento_integral_preserva_recibos_e_reconcilia_saldo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibos = app(ReciboService::class);
+        $recibo = $recibos->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'transferencia', $fatura->id);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarRascunho(
+            $this->empresa->id,
+            $this->cliente->id,
+            'credito',
+            'Correcção após pagamento integral',
+            [[
+                'fatura_linha_id' => $fatura->linhas()->firstOrFail()->id,
+                'tipo_ajuste' => 'valor',
+                'valor_ajuste' => '500.00',
+                'descricao' => 'Serviço',
+                'quantidade' => 1,
+                'preco_unitario' => '500.00',
+                'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
+            ]],
+            $fatura->id,
+        ));
+
+        $resumo = $recibos->resumoDaFatura($fatura);
+        $reciboPersistido = Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(114000, $resumo['recebido']);
+        $this->assertSame(57000, $resumo['creditado']);
+        $this->assertSame(-57000, $resumo['saldo']);
+        $this->assertSame('emitido', $reciboPersistido->estado);
+        $this->assertSame('1140.00', $reciboPersistido->valor);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()->where('fatura_id', $fatura->id)->count());
+    }
+
+    public function test_anulacao_total_apos_pagamento_integral_nao_altera_o_recibo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibos = app(ReciboService::class);
+        $recibo = $recibos->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'transferencia', $fatura->id);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarParaAnularFatura($fatura, 'Anulação após pagamento integral'));
+
+        $resumo = $recibos->resumoDaFatura($fatura);
+        $reciboPersistido = Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(114000, $resumo['recebido']);
+        $this->assertSame(114000, $resumo['creditado']);
+        $this->assertSame(-114000, $resumo['saldo']);
+        $this->assertSame('emitido', $reciboPersistido->estado);
+        $this->assertSame('1140.00', $reciboPersistido->valor);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()->where('fatura_id', $fatura->id)->count());
+    }
+
+    public function test_nota_de_debito_apos_pagamento_integral_reabre_saldo_sem_alterar_recibo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibos = app(ReciboService::class);
+        $recibo = $recibos->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'transferencia', $fatura->id);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarRascunho(
+            $this->empresa->id,
+            $this->cliente->id,
+            'debito',
+            'Acerto após pagamento integral',
+            [['descricao' => 'Serviço adicional', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()]],
+            $fatura->id,
+        ));
+
+        $resumo = $recibos->resumoDaFatura($fatura);
+        $reciboPersistido = Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(114000, $resumo['recebido']);
+        $this->assertSame(10000, $resumo['debitado']);
+        $this->assertSame(10000, $resumo['saldo']);
+        $this->assertSame('emitido', $reciboPersistido->estado);
+        $this->assertSame('1140.00', $reciboPersistido->valor);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()->where('fatura_id', $fatura->id)->count());
+    }
+
     public function test_fatura_em_rascunho_nao_tem_recibo(): void
     {
         $rascunho = app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, [
