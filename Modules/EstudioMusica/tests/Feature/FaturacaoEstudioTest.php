@@ -265,7 +265,7 @@ class FaturacaoEstudioTest extends TestCase
         $sessao = $this->sessaoConcluida(60, $projeto);
         $fatura = $this->faturacao->cobrarSessao($sessao);
 
-        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa');
+        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa', null, 'CC');
 
         $this->assertSame(5700.0, $projeto->valorTotalRecebido());
         $this->assertSame('5700.00', $recibo->valor);
@@ -278,7 +278,7 @@ class FaturacaoEstudioTest extends TestCase
         $projeto->faturas()->attach($fatura->id, ['tipo' => 'avulso']);
         $this->notaCreditoEmitida($fatura, 5000);
 
-        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa');
+        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa', null, 'CC');
 
         $this->assertSame('25000.00', $recibo->valor);
         $this->assertTrue($projeto->financeiramenteQuitado());
@@ -294,7 +294,7 @@ class FaturacaoEstudioTest extends TestCase
         app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '10000.00', 'dinheiro', $fatura->id);
 
         // O saldo oficial da Faturação é 30.000 - 5.000 - 10.000 = 15.000.
-        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa');
+        $recibo = $this->faturacao->registrarRecibo($projeto, $fatura, 'multicaixa', null, 'CC');
 
         $this->assertSame('15000.00', $recibo->valor);
         $this->assertSame(0, $projeto->saldoDaFaturaCentimos($fatura), 'O saldo por fatura deve vir do resumo central da Faturação.');
