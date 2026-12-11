@@ -434,7 +434,7 @@ class AuditarSnapshotsFiscais
                             ? ($linha->preco_unitario_base ?? $linha->preco_unitario)
                             : $linha->{$campo}
                     );
-                } catch (\\InvalidArgumentException) {
+                } catch (\InvalidArgumentException) {
                     $problemas[] = "O campo {$campo} da linha {$indice} não pode ser comparado com segurança.";
 
                     continue;
