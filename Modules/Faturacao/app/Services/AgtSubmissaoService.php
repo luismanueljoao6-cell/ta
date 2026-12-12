@@ -479,6 +479,19 @@ class AgtSubmissaoService
             return $this->aguardar($grupo, $res); // 7 (prematuro), 8 (em curso) ou desconhecido
         }
 
+        // A validação fiscal só pode ser aplicada se a identidade local de cada
+        // documento continuar a corresponder ao snapshot enviado à AGT.
+        foreach ($grupo as $submissao) {
+            try {
+                $this->carregarDocumento($submissao);
+            } catch (AgtException $e) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'IDENTIDADE_DOCUMENTAL_DIVERGENTE',
+                    'descricao' => 'A identidade local de um documento do pedido já não corresponde à submissão enviada. O requestID foi preservado; é necessária reconciliação manual.',
+                ]], $res, 'erros');
+            }
+        }
+
         $listaEstados = $dados['documentStatusList'] ?? null;
 
         if (! is_array($listaEstados) || $listaEstados === []) {
