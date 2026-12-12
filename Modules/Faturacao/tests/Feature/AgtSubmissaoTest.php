@@ -187,6 +187,25 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame($fatura->id, $submissao->documento_id);
     }
 
+    public function test_estado_enviado_e_request_id_sao_persistidos_dentro_de_uma_transaccao(): void
+    {
+        $this->emitirFatura();
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if ($submissao->estado === AgtSubmissao::ENVIADO) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+
+        $this->assertSame(1, $resultado['enviados']);
+        $this->assertDatabaseHas('agt_submissoes', [
+            'estado' => AgtSubmissao::ENVIADO,
+            'request_id' => '202500000010689',
+        ]);
+    }
+
     public function test_enviar_pendentes_monta_o_documento_segundo_a_especificacao(): void
     {
         $fatura = $this->emitirFatura();
