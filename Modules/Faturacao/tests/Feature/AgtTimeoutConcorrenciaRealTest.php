@@ -41,7 +41,7 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
 
         $this->submissao = AgtSubmissao::create([
             'empresa_id' => $this->empresa->id,
-            'documento_type' => 'Modules\\\\Faturacao\\\\Models\\\\Fatura',
+            'documento_type' => 'Modules\\Faturacao\\Models\\Fatura',
             'documento_id' => random_int(100000, 999999),
             'documento_no' => 'FT-CONC-'.uniqid(),
             'estado' => AgtSubmissao::ENVIADO,
@@ -120,7 +120,7 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
         fclose($pipes[2]);
         $codigo = proc_close($processo);
 
-        $linhas = array_values(array_filter(array_map('trim', explode("\\n", $stdout)), 'strlen'));
+        $linhas = array_values(array_filter(array_map('trim', explode("\n", $stdout)), 'strlen'));
         $resultado = $linhas === [] ? null : json_decode((string) end($linhas), true);
 
         $this->assertSame(0, $codigo, "Worker terminou com erro. stderr: {$stderr}");
