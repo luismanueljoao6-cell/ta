@@ -761,6 +761,44 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame(AgtSubmissao::VALIDO, AgtSubmissao::query()->firstOrFail()->estado);
     }
 
+    public function test_resultado_9_da_agt_fica_em_estado_terminal_sem_reenvio(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+        $this->assertNotEmpty($requestIdOriginal);
+
+        $this->respostaEstado = ['resultCode' => '9'];
+        $resultado = $servico->consultarEstados();
+
+        $submissao->refresh();
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::CANCELADO_AGT, $submissao->estado);
+        $this->assertSame('E99', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+        $this->assertSame('Processamento cancelado pela AGT — reconciliação manual necessária', $submissao->rotulo());
+        $this->assertFalse($submissao->confirmadoFiscalmente());
+
+        $consultasAntes = collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'obterEstado'))->count();
+        $resultadoSeguinte = $servico->consultarEstados();
+        $consultasDepois = collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'obterEstado'))->count();
+        $this->assertSame(0, $resultadoSeguinte['erros']);
+        $this->assertSame($consultasAntes, $consultasDepois, 'Um pedido cancelado é terminal e não volta a ser consultado automaticamente.');
+
+        try {
+            $servico->reenviar($submissao);
+            $this->fail('Um pedido cancelado pela AGT não pode ser reenviado automaticamente nem pelo fluxo de reenvio técnico.');
+        } catch (\\DomainException $e) {
+            $this->assertStringContainsString('sem requestID', $e->getMessage());
+        }
+
+        $envios = collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count();
+        $this->assertSame(1, $envios, 'O cancelamento não pode originar uma segunda submissão fiscal.');
+    }
+
     public function test_erro_de_consulta_com_request_id_pode_ser_recuperado_sem_novo_envio(): void
     {
         $this->emitirFatura();
