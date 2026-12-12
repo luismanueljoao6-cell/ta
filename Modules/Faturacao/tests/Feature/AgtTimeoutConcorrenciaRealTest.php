@@ -1,14 +1,14 @@
 <?php
 
-namespace Modules\\Faturacao\\Tests\\Feature;
+namespace Modules\Faturacao\Tests\Feature;
 
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Faturacao\\Models\\AgtSubmissao;
-use PHPUnit\\Framework\\Attributes\\Group;
-use Tests\\Support\\ProcessosConcorrentes;
-use Tests\\TestCase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Core\Models\Empresa;
+use Modules\Faturacao\Models\AgtSubmissao;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\Support\ProcessosConcorrentes;
+use Tests\TestCase;
 
 /**
  * Corrida real entre a resposta final da AGT e o timeout, em processos PHP
