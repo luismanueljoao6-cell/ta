@@ -461,7 +461,18 @@ class AgtSubmissaoService
         $codigoResultado = (int) ($dados['resultCode'] ?? -1);
 
         if ($codigoResultado === 9) {
-            return $this->marcarGrupo($grupo, AgtSubmissao::ERRO, [['codigo' => 'E99', 'descricao' => 'Processamento cancelado pela AGT']], $res, 'erros');
+            $resultado = $this->marcarGrupo($grupo, AgtSubmissao::CANCELADO_AGT, [['codigo' => 'E99', 'descricao' => 'A AGT informou que o processamento do pedido foi cancelado. O pedido não será reenviado automaticamente; é necessária reconciliação manual antes de qualquer nova emissão.']], $res, 'erros');
+
+            Log::warning('Pedido de submissão cancelado pela AGT; exige reconciliação manual', [
+                'empresa_id' => $grupo[0]->empresa_id,
+                'request_id' => $grupo[0]->request_id,
+                'submissoes' => collect($grupo)->map(fn (AgtSubmissao $submissao) => [
+                    'id' => $submissao->id,
+                    'documento_no' => $submissao->documento_no,
+                ])->all(),
+            ]);
+
+            return $resultado;
         }
 
         if (! in_array($codigoResultado, [0, 1, 2], true)) {
