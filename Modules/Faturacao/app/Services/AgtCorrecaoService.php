@@ -46,6 +46,17 @@ class AgtCorrecaoService
         return DB::transaction(function () use ($submissao): Fatura {
             // Serializa pedidos simultâneos de correção do mesmo documento.
             $atual = AgtSubmissao::query()->lockForUpdate()->findOrFail($submissao->id);
+
+            // O estado/tipo podem ter mudado desde que o chamador carregou o modelo.
+            // Revalidar a versão bloqueada evita criar correções a partir de estado obsoleto.
+            if (! in_array($atual->estado, [AgtSubmissao::INVALIDO, AgtSubmissao::REJEITADO], true)) {
+                throw new DomainException('Só se corrigem documentos que a AGT marcou como inválidos ou rejeitados; falhas técnicas resolvem-se com o reenvio.');
+            }
+
+            if ($atual->documento_type !== Fatura::class) {
+                throw new DomainException('A criação automática de correções só existe para faturas. Notas de crédito, notas de débito e recibos rejeitados exigem tratamento manual (consulta os erros devolvidos pela AGT).');
+            }
+
             $empresaId = (int) $atual->empresa_id;
 
             $existente = Fatura::withoutGlobalScopes()
@@ -61,6 +72,10 @@ class AgtCorrecaoService
                 ->where('empresa_id', $empresaId)
                 ->with('linhas')
                 ->findOrFail($atual->documento_id);
+
+            if ($original->estado !== 'emitida' || $original->numero_documento !== $atual->documento_no) {
+                throw new DomainException('A correção foi bloqueada: a submissão AGT não corresponde exactamente a uma factura emitida da mesma empresa.');
+            }
 
             $empresa = Empresa::query()->findOrFail($empresaId);
             $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->findOrFail($original->cliente_id);
