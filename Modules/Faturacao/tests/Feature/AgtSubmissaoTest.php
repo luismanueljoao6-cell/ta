@@ -43,6 +43,8 @@ class AgtSubmissaoTest extends TestCase
 
     protected bool $falharRedeEstado = false;
 
+    protected int $httpStatusEstado = 200;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -123,7 +125,7 @@ class AgtSubmissaoTest extends TestCase
                 : Http::response($this->respostaRegistar, isset($this->respostaRegistar['requestID']) ? 200 : 400),
             '*obterEstado' => fn () => $this->falharRedeEstado
                 ? throw new ConnectionException('timeout')
-                : Http::response($this->respostaEstado, 200),
+                : Http::response($this->respostaEstado, $this->httpStatusEstado),
         ]);
     }
 
@@ -757,6 +759,38 @@ class AgtSubmissaoTest extends TestCase
 
         $this->assertSame(1, $res['validos']);
         $this->assertSame(AgtSubmissao::VALIDO, AgtSubmissao::query()->firstOrFail()->estado);
+    }
+
+    public function test_erro_de_consulta_com_request_id_pode_ser_recuperado_sem_novo_envio(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        // E95 é uma falha da consulta, não uma rejeição fiscal do documento.
+        $this->httpStatusEstado = 422;
+        $this->respostaEstado = ['errorCode' => 'E95'];
+        $servico->consultarEstados();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('E95', $submissao->erros[0]['codigo']);
+        $this->assertSame('202500000010689', $submissao->request_id);
+
+        // Após corrigir a configuração do emissor, consulta-se o mesmo requestID.
+        $this->httpStatusEstado = 200;
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [['documentNo' => $submissao->documento_no, 'documentStatus' => 'V']],
+        ];
+        $submissao->update(['ultima_consulta_em' => now()->subMinutes(2)]);
+
+        $resultado = $servico->consultarEstados();
+
+        $this->assertSame(1, $resultado['validos']);
+        $this->assertSame(AgtSubmissao::VALIDO, $submissao->fresh()->estado);
+        $this->assertSame('202500000010689', $submissao->fresh()->request_id);
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
     }
 
     public function test_enviado_recentemente_continua_a_aguardar_a_agt(): void
