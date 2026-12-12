@@ -439,15 +439,16 @@ class AgtSubmissaoService
         $dados = $resposta['corpo'];
 
         if ($http === 400) {
-            return $this->marcarGrupo($grupo, AgtSubmissao::ERRO, AgtClient::normalizarErros($dados['errorList'] ?? $dados['requestErrorList'] ?? [['idError' => 'E96', 'descriptionError' => 'solicitação mal efectuada']]), $res, 'erros');
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, AgtClient::normalizarErros($dados['errorList'] ?? $dados['requestErrorList'] ?? [['idError' => 'E96', 'descriptionError' => 'solicitação mal efectuada']]), $res, 'erros');
         }
 
         if ($http === 422 || $http === 429) {
             $codigo = (string) ($dados['errorCode'] ?? $dados['idError'] ?? ($dados['errorList'][0]['idError'] ?? ''));
 
-            // E95: NIF do emissor diferente do pedido original — não se resolve a esperar.
+            // E95: divergência de NIF na consulta. O requestID continua válido;
+            // após corrigir a configuração, a operação deve consultar o mesmo pedido.
             if ($codigo === 'E95') {
-                return $this->marcarGrupo($grupo, AgtSubmissao::ERRO, [['codigo' => 'E95', 'descricao' => 'NIF do emissor diferente do do pedido original']], $res, 'erros');
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [['codigo' => 'E95', 'descricao' => 'NIF do emissor diferente do do pedido original; corrigir a configuração e voltar a consultar o mesmo requestID']], $res, 'erros');
             }
 
             return $this->aguardar($grupo, $res);
