@@ -604,6 +604,11 @@ class AgtSubmissaoTest extends TestCase
         $dados = $this->pedidoPara('obterEstado')->data();
 
         $this->assertSame('202500000010689', $dados['requestID']);
+        $this->assertArrayNotHasKey('signatureVersion', $dados['softwareInfo']['softwareInfoDetail']);
+        $this->assertSame(
+            '{"productId":"","productVersion":"","softwareValidationNumber":"C_134"}',
+            Jws::payload($dados['softwareInfo']['jwsSoftwareSignature']),
+        );
         $this->assertSame(
             '{"taxRegistrationNumber":"5001636863","requestID":"202500000010689"}',
             Jws::payload($dados['jwsSignature']),
