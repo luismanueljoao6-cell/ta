@@ -8,18 +8,18 @@ declare(strict_types=1);
  * Arranca a aplicação, espera pela barreira e executa UMA ação, imprimindo uma linha JSON.
  */
 
-use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
-use Modules\Atelier\Http\Controllers\Admin\CampanhaController;
-use Modules\Atelier\Jobs\DispararCampanhaJob;
-use Modules\Core\Models\User;
-use Modules\Core\Services\TenantManager;
-use Modules\Faturacao\Models\Fatura;
-use Modules\Faturacao\Services\AgtSubmissaoService;
-use Modules\Faturacao\Services\FaturaService;
-use Spatie\Permission\PermissionRegistrar;
+use Illuminate\\Contracts\\Console\\Kernel;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Queue;
+use Modules\\Atelier\\Http\\Controllers\\Admin\\CampanhaController;
+use Modules\\Atelier\\Jobs\\DispararCampanhaJob;
+use Modules\\Core\\Models\\User;
+use Modules\\Core\\Services\\TenantManager;
+use Modules\\Faturacao\\Models\\Fatura;
+use Modules\\Faturacao\\Services\\AgtSubmissaoService;
+use Modules\\Faturacao\\Services\\FaturaService;
+use Spatie\\Permission\\PermissionRegistrar;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -59,13 +59,25 @@ try {
 
         case 'agt-timeout-bloqueado':
             $marcador = (string) $args['marcador'];
+            $submissaoId = (int) $args['submissao_id'];
+
+            // Sinaliza imediatamente antes do SELECT ... FOR UPDATE. O processo
+            // de teste mantém a linha bloqueada até persistir a resposta final.
             DB::connection()->beforeExecuting(function (string $query) use ($marcador): void {
-                if (str_starts_with(strtolower(ltrim($query)), 'update')
-                    && str_contains($query, 'agt_submissoes')) {
+                if (str_starts_with(strtolower(ltrim($query)), 'select')
+                    && str_contains(strtolower($query), 'agt_submissoes')
+                    && str_contains(strtolower($query), 'for update')) {
                     file_put_contents($marcador, 'pronto');
                 }
             });
 
+            DB::table('agt_submissoes')
+                ->where('id', $submissaoId)
+                ->lockForUpdate()
+                ->first();
+
+            // Após o commit da resposta final, o UPDATE condicional do serviço
+            // deve reler o estado corrente e não afectar esta submissão.
             $afetadas = app(AgtSubmissaoService::class)->marcarSemResposta((int) $args['empresa_id']);
             $resultado = ['afetadas' => $afetadas];
             break;
