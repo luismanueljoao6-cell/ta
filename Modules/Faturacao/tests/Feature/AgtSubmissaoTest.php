@@ -857,7 +857,7 @@ class AgtSubmissaoTest extends TestCase
         $this->assertCount(2, $comErroSemResposta);
     }
 
-    public function test_marcar_sem_resposta_nao_substitui_um_estado_final_actualizado_concorrencialmente(): void
+    public function test_marcar_sem_resposta_nao_altera_um_estado_final_ja_registado(): void
     {
         $this->emitirFatura();
         $servico = app(AgtSubmissaoService::class);

@@ -18,6 +18,7 @@ use Modules\Core\Models\User;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Services\FaturaService;
+use Modules\Faturacao\Services\AgtSubmissaoService;
 use Spatie\Permission\PermissionRegistrar;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -54,6 +55,20 @@ try {
                 'erro' => $resposta->getSession()->get('erro'),
                 'despachados' => Queue::pushed(DispararCampanhaJob::class)->count(),
             ];
+            break;
+
+
+        case 'agt-timeout-bloqueado':
+            $marcador = (string) $args['marcador'];
+            DB::connection()->beforeExecuting(function (string $query) use ($marcador): void {
+                if (str_starts_with(strtolower(ltrim($query)), 'update')
+                    && str_contains($query, 'agt_submissoes')) {
+                    file_put_contents($marcador, 'pronto');
+                }
+            });
+
+            $afetadas = app(AgtSubmissaoService::class)->marcarSemResposta((int) $args['empresa_id']);
+            $resultado = ['afetadas' => $afetadas];
             break;
 
         case 'emitir':
