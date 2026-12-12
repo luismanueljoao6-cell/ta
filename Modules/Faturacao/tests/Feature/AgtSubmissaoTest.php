@@ -1118,6 +1118,34 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame('A aguardar intervenção', (new AgtSubmissao(['estado' => AgtSubmissao::AGUARDA_INTERVENCAO]))->rotulo());
     }
 
+    public function test_consulta_agt_nao_confirma_documento_com_identidade_local_divergente(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+        $numeroOriginal = $submissao->documento_no;
+
+        // Simula inconsistência de dados após o aceite da AGT.
+        $submissao->update(['documento_no' => 'FT-IDENTIDADE-ALTERADA']);
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [['documentNo' => $numeroOriginal, 'documentStatus' => 'V']],
+        ];
+
+        $resultado = $servico->consultarEstados();
+
+        $submissao->refresh();
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('IDENTIDADE_DOCUMENTAL_DIVERGENTE', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+        $this->assertFalse($submissao->confirmadoFiscalmente());
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
     public function test_submissao_com_numero_documental_divergente_nao_e_enviada(): void
     {
         $this->emitirFatura();
