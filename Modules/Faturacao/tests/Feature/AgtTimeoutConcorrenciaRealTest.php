@@ -49,21 +49,12 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
             'request_id' => '202500000010689',
             'enviado_em' => now()->subHours(25),
         ]);
-    }
 
-    protected function tearDown(): void
-    {
-        @unlink($this->marcador);
-
-        if (isset($this->submissao)) {
+        $this->beforeApplicationDestroyed(function (): void {
             DB::table('agt_submissoes')->where('id', $this->submissao->id)->delete();
-        }
-
-        if (isset($this->empresa)) {
             $this->empresa->delete();
-        }
-
-        parent::tearDown();
+            @unlink($this->marcador);
+        });
     }
 
     public function test_resposta_final_concorrente_nao_e_rebaixada_pelo_timeout(): void
