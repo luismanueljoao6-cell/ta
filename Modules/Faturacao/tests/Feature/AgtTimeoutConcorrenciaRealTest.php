@@ -1,19 +1,19 @@
 <?php
 
-namespace Modules\Faturacao\Tests\Feature;
+namespace Modules\\Faturacao\\Tests\\Feature;
 
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Modules\Core\Models\Empresa;
-use Modules\Faturacao\Models\AgtSubmissao;
-use PHPUnit\Framework\Attributes\Group;
-use Tests\Support\ProcessosConcorrentes;
-use Tests\TestCase;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Str;
+use Modules\\Core\\Models\\Empresa;
+use Modules\\Faturacao\\Models\\AgtSubmissao;
+use PHPUnit\\Framework\\Attributes\\Group;
+use Tests\\Support\\ProcessosConcorrentes;
+use Tests\\TestCase;
 
 /**
  * Corrida real entre a resposta final da AGT e o timeout, em processos PHP
- * independentes e MySQL. A transacção do processo de teste mantém a linha
- * bloqueada até a consulta de timeout estar prestes a executar o UPDATE.
+ * independentes e MySQL. O worker inicia a leitura bloqueante da submissão;
+ * a resposta final é persistida antes de libertar a linha.
  */
 #[Group('concorrencia-real')]
 class AgtTimeoutConcorrenciaRealTest extends TestCase
@@ -41,7 +41,7 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
 
         $this->submissao = AgtSubmissao::create([
             'empresa_id' => $this->empresa->id,
-            'documento_type' => 'Modules\\Faturacao\\Models\\Fatura',
+            'documento_type' => 'Modules\\\\Faturacao\\\\Models\\\\Fatura',
             'documento_id' => random_int(100000, 999999),
             'documento_no' => 'FT-CONC-'.uniqid(),
             'estado' => AgtSubmissao::ENVIADO,
@@ -74,6 +74,7 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
             '0',
             json_encode([
                 'empresa_id' => $this->empresa->id,
+                'submissao_id' => $this->submissao->id,
                 'marcador' => $this->marcador,
             ], JSON_THROW_ON_ERROR),
         ];
@@ -96,11 +97,12 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
             fclose($pipes[2]);
             proc_close($processo);
 
-            $this->fail("O worker não chegou ao UPDATE dentro do prazo. stdout: {$stdout}; stderr: {$stderr}");
+            $this->fail("O worker não iniciou a leitura bloqueante dentro do prazo. stdout: {$stdout}; stderr: {$stderr}");
         }
 
-        // O worker já tentou o UPDATE e está bloqueado pelo lock desta transacção.
-        // A resposta final da AGT ganha a corrida antes de libertarmos a linha.
+        // O worker está bloqueado no SELECT ... FOR UPDATE, sem manter locks
+        // sobre índices secundários usados pelo UPDATE condicional do timeout.
+        // A resposta final da AGT é persistida antes de libertar a linha.
         DB::table('agt_submissoes')
             ->where('id', $this->submissao->id)
             ->update([
@@ -118,7 +120,7 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
         fclose($pipes[2]);
         $codigo = proc_close($processo);
 
-        $linhas = array_values(array_filter(array_map('trim', explode("\n", $stdout)), 'strlen'));
+        $linhas = array_values(array_filter(array_map('trim', explode("\\n", $stdout)), 'strlen'));
         $resultado = $linhas === [] ? null : json_decode((string) end($linhas), true);
 
         $this->assertSame(0, $codigo, "Worker terminou com erro. stderr: {$stderr}");
