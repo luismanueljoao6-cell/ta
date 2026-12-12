@@ -175,6 +175,21 @@ class AgtSerieTest extends TestCase
         $this->assertSame('FT FT6325S2C/2', app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento']);
     }
 
+    public function test_codigo_agt_reutilizado_com_identidade_diferente_e_rejeitado(): void
+    {
+        $empresa = $this->empresa();
+        $this->respostaSerie('10');
+
+        app(AgtSerieService::class)->solicitar($empresa, 'FT', 2026);
+
+        $this->expectException(AgtException::class);
+        $this->expectExceptionMessage('outro tipo, ano, estabelecimento ou regime');
+
+        // A resposta simulada devolve o mesmo seriesCode para um tipo diferente.
+        // O serviço não pode transformar silenciosamente a série FT numa série NC.
+        app(AgtSerieService::class)->solicitar($empresa, 'NC', 2026);
+    }
+
     public function test_com_agt_ativa_nao_se_inventa_serie_local(): void
     {
         config(['faturacao.agt.ativo' => true]);
