@@ -220,6 +220,24 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $this->assertArrayNotHasKey('rejectedDocumentNo', $normal);
     }
 
+    /**
+     * Simula corrupção fora da aplicação para testar a validação defensiva do builder.
+     * No MySQL o DROP TRIGGER faz commit implícito e quebra o isolamento do RefreshDatabase.
+     */
+    protected function permitirCorrupcaoFiscalNoTeste(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Corrupção directa do documento só é simulada em SQLite; os triggers MySQL permanecem activos.');
+        }
+
+        $triggers = DB::select("select name from sqlite_master where type = 'trigger' and tbl_name = 'faturas' and sql like '%Documento fiscal ja emitido%'");
+        $this->assertNotEmpty($triggers, 'O trigger de imutabilidade da factura devia existir.');
+
+        foreach ($triggers as $trigger) {
+            DB::unprepared('DROP TRIGGER IF EXISTS "'.$trigger->name.'"');
+        }
+    }
+
     public function test_builder_bloqueia_correcao_sem_submissao_original_rejeitada(): void
     {
         $original = $this->emitirFatura();
@@ -227,6 +245,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
             ['descricao' => 'Serviço independente', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'operation_type' => 'SG', 'tax_point_date' => now()->toDateString()],
         ]);
         $documento = app(FaturaService::class)->emitir($rascunho);
+        $this->permitirCorrupcaoFiscalNoTeste();
         DB::table('faturas')->where('id', $documento->id)->update(['rejeitado_documento_no' => $original->numero_documento]);
 
         $this->expectException(AgtException::class);
