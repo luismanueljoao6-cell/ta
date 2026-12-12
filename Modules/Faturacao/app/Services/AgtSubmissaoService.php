@@ -590,8 +590,19 @@ class AgtSubmissaoService
             throw AgtException::configuracaoInvalida("tipo de documento desconhecido '{$classe}'.");
         }
 
-        return $classe::withoutGlobalScopes()
+        $documento = $classe::withoutGlobalScopes()
             ->where('empresa_id', $submissao->empresa_id)
-            ->findOrFail($submissao->documento_id);
+            ->whereKey($submissao->documento_id)
+            ->first();
+
+        if ($documento === null) {
+            throw AgtException::configuracaoInvalida('a submissão AGT aponta para um documento inexistente ou pertencente a outra empresa.');
+        }
+
+        if ((string) $documento->numero_documento !== (string) $submissao->documento_no) {
+            throw AgtException::configuracaoInvalida('o número documental da submissão AGT não corresponde ao número actual do documento fiscal; envio bloqueado para proteger a identidade fiscal.');
+        }
+
+        return $documento;
     }
 }
