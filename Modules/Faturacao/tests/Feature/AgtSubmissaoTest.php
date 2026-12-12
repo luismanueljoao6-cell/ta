@@ -663,6 +663,82 @@ class AgtSubmissaoTest extends TestCase
         );
     }
 
+    public function test_rejeicao_por_documento_persiste_todas_as_decisoes_do_lote_atomicamente(): void
+    {
+        $primeira = $this->emitirFatura();
+        $segunda = $this->emitirFatura();
+        $this->respostaRegistar = ['errorList' => [[
+            'idError' => 'E16',
+            'descriptionError' => 'Soma a crédito inválida',
+            'documentNo' => $primeira->numero_documento,
+        ]]];
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            $alterados = array_keys($submissao->getDirty());
+            if (array_intersect($alterados, ['estado', 'erros', 'tentativas', 'submission_uuid', 'submission_timestamp', 'submission_payload_hash']) !== []) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertSame(1, $resultado['rejeitados']);
+        $this->assertCount(2, $submissoes);
+        $this->assertSame(AgtSubmissao::REJEITADO, $submissoes[0]->estado);
+        $this->assertSame('E16', $submissoes[0]->erros[0]['codigo']);
+        $this->assertNull($submissoes[1]->submission_uuid);
+        $this->assertNull($submissoes[1]->submission_timestamp);
+        $this->assertNull($submissoes[1]->submission_payload_hash);
+        $this->assertSame(AgtSubmissao::PENDENTE, $submissoes[1]->estado);
+    }
+
+    public function test_falha_transitoria_persiste_tentativas_do_lote_atomicamente(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+        config(['faturacao.agt.max_tentativas' => 1]);
+        $this->falharRede = true;
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if (array_key_exists('tentativas', $submissao->getDirty())) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertSame(2, $resultado['erros']);
+        $this->assertCount(2, $submissoes);
+        foreach ($submissoes as $submissao) {
+            $this->assertSame(AgtSubmissao::ERRO, $submissao->estado);
+            $this->assertSame(1, $submissao->tentativas);
+            $this->assertSame('REDE', $submissao->erros[0]['codigo']);
+        }
+    }
+
+    public function test_consulta_pendente_actualiza_todo_o_lote_na_mesma_transaccao(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        AgtSubmissao::query()->update(['ultima_consulta_em' => null]);
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if (array_key_exists('ultima_consulta_em', $submissao->getDirty())) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = $servico->consultarEstados();
+
+        $this->assertSame(2, $resultado['pendentes']);
+        $this->assertSame(2, AgtSubmissao::query()->whereNotNull('ultima_consulta_em')->count());
+        $this->assertSame(2, AgtSubmissao::query()->where('estado', AgtSubmissao::ENVIADO)->count());
+    }
+
     public function test_rejeicao_por_documento_marca_so_esse_documento(): void
     {
         $this->respostaRegistar = ['errorList' => [['idError' => 'E16', 'descriptionError' => 'Soma a crédito inválida', 'documentNo' => 'FT FT6325S2C/1']]];
@@ -1157,13 +1233,13 @@ class AgtSubmissaoTest extends TestCase
         $submissoes[0]->update([
             'estado' => AgtSubmissao::ENVIADO,
             'request_id' => $requestId,
-            'submission_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'submission_uuid' => (string) Str::uuid(),
             'ultima_consulta_em' => null,
         ]);
         $submissoes[1]->update([
             'estado' => AgtSubmissao::ENVIADO,
             'request_id' => $requestId,
-            'submission_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'submission_uuid' => (string) Str::uuid(),
             'ultima_consulta_em' => null,
         ]);
 
