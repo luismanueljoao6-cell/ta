@@ -424,7 +424,7 @@ class AgtSubmissaoService
             'submissionUUID' => (string) Str::uuid(),
             'taxRegistrationNumber' => $nif,
             'submissionTimeStamp' => now()->utc()->format('Y-m-d\TH:i:s\Z'),
-            'softwareInfo' => $this->assinaturas->softwareInfo(),
+            'softwareInfo' => $this->assinaturas->softwareInfo(incluirVersaoAssinatura: false),
             'jwsSignature' => $this->assinaturas->assinarRequisicao((int) $empresa->id, ['taxRegistrationNumber' => $nif, 'requestID' => $requestId]),
             'requestID' => $requestId,
         ]);
