@@ -850,7 +850,10 @@ class AgtSubmissaoTest extends TestCase
 
         $this->assertSame(2, $servico->marcarSemResposta());
         $this->assertSame(2, AgtSubmissao::query()->where('estado', AgtSubmissao::AGUARDA_INTERVENCAO)->count());
-        $this->assertSame(2, AgtSubmissao::query()->whereJsonContains('erros', ['codigo' => 'SEM_RESPOSTA'])->count());
+        $comErroSemResposta = AgtSubmissao::query()->get()
+            ->filter(fn (AgtSubmissao $submissao) => ($submissao->erros[0]['codigo'] ?? null) === 'SEM_RESPOSTA');
+
+        $this->assertCount(2, $comErroSemResposta);
     }
 
     public function test_enviado_sem_resposta_ha_muito_tempo_fica_a_aguardar_intervencao(): void
