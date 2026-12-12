@@ -338,7 +338,7 @@ class NotaCreditoDebitoService
                     if (! $origem
                         || ! $origem->estaEmitido()
                         || (int) $origem->cliente_id !== (int) $nota->cliente_id) {
-                        throw new \\DomainException('A factura de origem da nota de débito deixou de ser válida para esta empresa e cliente.');
+                        throw new \DomainException('A factura de origem da nota de débito deixou de ser válida para esta empresa e cliente.');
                     }
                 }
                 // NC herda a data original; ND tem de a declarar no próprio rascunho.
