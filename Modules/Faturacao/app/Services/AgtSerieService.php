@@ -106,6 +106,18 @@ class AgtSerieService
                 ->first();
 
             if ($serie) {
+                // O código devolvido pela AGT não pode fazer uma solicitação de
+                // outro tipo/ano/estabelecimento/regime reutilizar silenciosamente
+                // uma série local já registada com identidade diferente.
+                if ($serie->tipo_documento !== $tipoDocumento
+                    || (int) $serie->ano !== $ano
+                    || $serie->estabelecimento !== $estabelecimento
+                    || $serie->contingencia !== $contingencia) {
+                    throw AgtException::configuracaoInvalida(
+                        'a AGT devolveu um código de série já associado a outro tipo, ano, estabelecimento ou regime de contingência.',
+                    );
+                }
+
                 // Extensão de uma série existente: a numeração continua, só cresce o limite.
                 $serie->update([
                     'quantidade_autorizada' => $quantidade,
