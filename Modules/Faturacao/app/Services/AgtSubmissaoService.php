@@ -101,12 +101,14 @@ class AgtSubmissaoService
             ->when($empresaId, fn ($q) => $q->where('empresa_id', $empresaId))
             ->get();
 
-        foreach ($submissoes as $submissao) {
-            $submissao->update([
-                'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
-                'erros' => [['codigo' => 'SEM_RESPOSTA', 'descricao' => "A AGT não devolveu um estado final em {$horas} horas."]],
-            ]);
-        }
+        DB::transaction(function () use ($submissoes, $horas): void {
+            foreach ($submissoes as $submissao) {
+                $submissao->update([
+                    'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
+                    'erros' => [['codigo' => 'SEM_RESPOSTA', 'descricao' => "A AGT não devolveu um estado final em {$horas} horas."]],
+                ]);
+            }
+        });
 
         return $submissoes->count();
     }
