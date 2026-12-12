@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Models\AgtSubmissao;
