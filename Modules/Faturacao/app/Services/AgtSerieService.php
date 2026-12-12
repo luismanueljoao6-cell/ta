@@ -56,6 +56,7 @@ class AgtSerieService
             'seriesYear' => $ano,
             'documentType' => $tipoDocumento,
             'establishmentNumber' => $estabelecimento,
+            'seriesContingencyIndicator' => $contingencia,
         ];
 
         $corpo = Jws::canonico([
