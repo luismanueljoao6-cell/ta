@@ -326,6 +326,21 @@ class NotaCreditoDebitoService
                 }
 
                 $this->reconstruirRascunhoCreditoAntesDaEmissao($nota);
+
+                // Uma ND pode estar associada a uma factura. Revalidar essa ligação
+                // no momento irreversível da emissão, não confiar apenas no rascunho.
+                if ($nota->tipo === 'debito' && $nota->fatura_id !== null) {
+                    $origem = Fatura::withoutGlobalScopes()
+                        ->where('empresa_id', $nota->empresa_id)
+                        ->lockForUpdate()
+                        ->find($nota->fatura_id);
+
+                    if (! $origem
+                        || ! $origem->estaEmitido()
+                        || (int) $origem->cliente_id !== (int) $nota->cliente_id) {
+                        throw new \\DomainException('A factura de origem da nota de débito deixou de ser válida para esta empresa e cliente.');
+                    }
+                }
                 // NC herda a data original; ND tem de a declarar no próprio rascunho.
                 ValidacaoLinhas::validarDatasFactoTributario(
                     $nota->linhas()->orderBy('ordem')->get(),
