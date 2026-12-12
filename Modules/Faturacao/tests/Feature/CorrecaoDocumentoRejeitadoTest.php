@@ -227,7 +227,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $documento = app(FaturaService::class)->emitir($rascunho);
         $documento->update(['rejeitado_documento_no' => $original->numero_documento]);
 
-        $this->expectException(\\Modules\\Faturacao\\Exceptions\\AgtException::class);
+        $this->expectException(\Modules\Faturacao\Exceptions\AgtException::class);
         $this->expectExceptionMessage('AGT não o marcou como inválido/rejeitado');
 
         app(AgtDocumentoBuilder::class)->construir($documento->fresh());
