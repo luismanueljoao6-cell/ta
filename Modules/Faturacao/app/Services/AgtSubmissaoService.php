@@ -282,13 +282,15 @@ class AgtSubmissaoService
             && ($hashesExistentes->count() !== 1 || $hashesExistentes->first() !== $hashPayload)) {
             // O UUID já foi usado com outro corpo (por exemplo, código alterado
             // entre tentativas). Nunca reutilizar o UUID com conteúdo diferente.
-            foreach ($enviar as $submissao) {
-                $submissao->update([
-                    'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
-                    'erros' => [['codigo' => 'PAYLOAD_DIVERGENTE', 'descricao' => 'O conteúdo reconstruído difere do pedido original associado ao UUID. Não foi reenviado para evitar duplicação fiscal.']],
-                ]);
-                $res['erros']++;
-            }
+            DB::transaction(function () use ($enviar, &$res): void {
+                foreach ($enviar as $submissao) {
+                    $submissao->update([
+                        'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
+                        'erros' => [['codigo' => 'PAYLOAD_DIVERGENTE', 'descricao' => 'O conteúdo reconstruído difere do pedido original associado ao UUID. Não foi reenviado para evitar duplicação fiscal.']],
+                    ]);
+                    $res['erros']++;
+                }
+            });
 
             Log::error('Submissões AGT paradas: o conteúdo reconstruído difere do pedido original do UUID. Decide com "php artisan faturacao:agt-reenviar".', [
                 'empresa_id' => $empresaId,
@@ -371,20 +373,22 @@ class AgtSubmissaoService
             }
         }
 
-        foreach ($lote as $submissao) {
-            if (isset($porDocumento[$submissao->documento_no])) {
-                $submissao->update(['estado' => AgtSubmissao::REJEITADO, 'erros' => $porDocumento[$submissao->documento_no], 'tentativas' => $submissao->tentativas + 1]);
-                $res['rejeitados']++;
-            } elseif ($porDocumento === []) {
-                // Erro do pedido como um todo (estrutura): exige intervenção.
-                $submissao->update(['estado' => AgtSubmissao::ERRO, 'erros' => $geral, 'tentativas' => $submissao->tentativas + 1]);
-                $res['erros']++;
-            } else {
-                // A AGT recusou o pedido/lote e identificou outros documentos;
-                // os restantes seguem num pedido novo, com UUID novo.
-                $submissao->update(['submission_uuid' => null, 'submission_timestamp' => null, 'submission_payload_hash' => null]);
+        DB::transaction(function () use ($lote, $porDocumento, $geral, &$res): void {
+            foreach ($lote as $submissao) {
+                if (isset($porDocumento[$submissao->documento_no])) {
+                    $submissao->update(['estado' => AgtSubmissao::REJEITADO, 'erros' => $porDocumento[$submissao->documento_no], 'tentativas' => $submissao->tentativas + 1]);
+                    $res['rejeitados']++;
+                } elseif ($porDocumento === []) {
+                    // Erro do pedido como um todo (estrutura): exige intervenção.
+                    $submissao->update(['estado' => AgtSubmissao::ERRO, 'erros' => $geral, 'tentativas' => $submissao->tentativas + 1]);
+                    $res['erros']++;
+                } else {
+                    // A AGT recusou o pedido/lote e identificou outros documentos;
+                    // os restantes seguem num pedido novo, com UUID novo.
+                    $submissao->update(['submission_uuid' => null, 'submission_timestamp' => null, 'submission_payload_hash' => null]);
+                }
             }
-        }
+        });
 
         return $res;
     }
@@ -398,17 +402,19 @@ class AgtSubmissaoService
     {
         $maximo = (int) config('faturacao.agt.max_tentativas', 5);
 
-        foreach ($lote as $submissao) {
-            $tentativas = $submissao->tentativas + 1;
-            $dados = ['tentativas' => $tentativas];
+        DB::transaction(function () use ($lote, $motivo, $maximo, &$res): void {
+            foreach ($lote as $submissao) {
+                $tentativas = $submissao->tentativas + 1;
+                $dados = ['tentativas' => $tentativas];
 
-            if ($tentativas >= $maximo) {
-                $dados += ['estado' => AgtSubmissao::ERRO, 'erros' => [['codigo' => 'REDE', 'descricao' => $motivo]]];
-                $res['erros']++;
+                if ($tentativas >= $maximo) {
+                    $dados += ['estado' => AgtSubmissao::ERRO, 'erros' => [['codigo' => 'REDE', 'descricao' => $motivo]]];
+                    $res['erros']++;
+                }
+
+                $submissao->update($dados);
             }
-
-            $submissao->update($dados);
-        }
+        });
 
         return $res;
     }
@@ -593,10 +599,12 @@ class AgtSubmissaoService
      */
     protected function aguardar(array $grupo, array $res): array
     {
-        foreach ($grupo as $submissao) {
-            $submissao->update(['ultima_consulta_em' => now()]);
-            $res['pendentes']++;
-        }
+        DB::transaction(function () use ($grupo, &$res): void {
+            foreach ($grupo as $submissao) {
+                $submissao->update(['ultima_consulta_em' => now()]);
+                $res['pendentes']++;
+            }
+        });
 
         return $res;
     }
