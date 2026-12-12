@@ -22,12 +22,15 @@ que esta entrega pode e não pode garantir sozinha:
    emitir faturas legalmente válidas em nome de terceiros. Isso exige um
    processo de certificação da AGT (ou usar/embeber um motor já
    certificado).
-3. A assinatura de cada documento é feita com a chave **privada do
-   produtor do software** (não da empresa cliente), e a chave pública
-   correspondente só é válida depois de comunicada à AGT através de uma
-   **declaração modelo 24**. Gerar um par de chaves localmente (o que este
-   módulo faz) é o primeiro passo técnico — não substitui essa
-   comunicação.
+3. **O titular e o ciclo de vida da chave de assinatura documental ainda
+   não estão fechados nesta implementação.** O código resolve actualmente
+   uma chave por NIF, enquanto a documentação histórica do módulo descreve
+   uma chave do produtor do software e comunicação da chave pública por
+   declaração Modelo 24. Não tratar nenhuma dessas descrições como decisão
+   normativa final: a titularidade, a origem, a comunicação e a rotação das
+   chaves usadas em `jwsDocumentSignature`, `jwsSignature` e
+   `jwsSoftwareSignature` estão registadas como H10 em
+   `docs/homologacao-agt.md` e exigem confirmação formal da AGT.
 
 **O que isto significa na prática para ti:** usa este módulo para
 desenvolvimento, para validar o fluxo interno da tua aplicação, e como
@@ -45,8 +48,7 @@ Portugal para o SAF-T-PT, o que sugere fortemente que o mecanismo da AGT
 foi desenhado sobre esse modelo. As regras que encontrei, e que implementei
 tal como descritas:
 
-- Cada documento é assinado com **RSA**, usando a chave privada do
-  produtor do software.
+- Cada documento é assinado com **RSA** no comportamento técnico actual; o titular normativo da chave continua pendente de confirmação (H10).
 - A assinatura fica guardada em claro na base de dados (não encriptada),
   ligada ao documento.
 - Regista-se também a **versão da chave** usada (inteiro sequencial) — a
