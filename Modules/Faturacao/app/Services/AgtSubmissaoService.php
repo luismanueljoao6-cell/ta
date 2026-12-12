@@ -248,16 +248,18 @@ class AgtSubmissaoService
         $uuid = (string) ($enviar[0]->submission_uuid ?: Str::uuid());
         $instanteSubmissao = $enviar[0]->submission_timestamp ?? now();
 
-        foreach ($enviar as $submissao) {
-            if ($submissao->submission_uuid !== null && $submissao->submission_uuid !== $uuid) {
-                throw AgtException::configuracaoInvalida('o lote contém UUIDs de submissão diferentes; a operação foi interrompida para proteger a idempotência.');
-            }
+        DB::transaction(function () use ($enviar, $uuid, $instanteSubmissao): void {
+            foreach ($enviar as $submissao) {
+                if ($submissao->submission_uuid !== null && $submissao->submission_uuid !== $uuid) {
+                    throw AgtException::configuracaoInvalida('o lote contém UUIDs de submissão diferentes; a operação foi interrompida para proteger a idempotência.');
+                }
 
-            $submissao->update([
-                'submission_uuid' => $uuid,
-                'submission_timestamp' => $instanteSubmissao,
-            ]);
-        }
+                $submissao->update([
+                    'submission_uuid' => $uuid,
+                    'submission_timestamp' => $instanteSubmissao,
+                ]);
+            }
+        });
 
         $corpo = Jws::canonico([
             'schemaVersion' => '2.0',
@@ -297,9 +299,11 @@ class AgtSubmissaoService
             return $res;
         }
 
-        foreach ($enviar as $submissao) {
-            $submissao->update(['submission_payload_hash' => $hashPayload]);
-        }
+        DB::transaction(function () use ($enviar, $hashPayload): void {
+            foreach ($enviar as $submissao) {
+                $submissao->update(['submission_payload_hash' => $hashPayload]);
+            }
+        });
 
         try {
             $resposta = $this->cliente->enviar('registar_factura', $corpo);
