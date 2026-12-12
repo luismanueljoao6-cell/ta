@@ -95,22 +95,23 @@ class AgtSubmissaoService
     {
         $horas = (int) config('faturacao.agt.sem_resposta_horas', 24);
 
-        $submissoes = AgtSubmissao::query()
-            ->where('estado', AgtSubmissao::ENVIADO)
-            ->where('enviado_em', '<=', now()->subHours($horas))
-            ->when($empresaId, fn ($q) => $q->where('empresa_id', $empresaId))
-            ->get();
-
-        DB::transaction(function () use ($submissoes, $horas): void {
-            foreach ($submissoes as $submissao) {
-                $submissao->update([
+        // A condição do estado e do prazo faz parte da própria escrita.
+        // Assim, uma resposta final concorrente da AGT nunca é substituída
+        // por uma leitura antiga feita antes da transacção.
+        return DB::transaction(function () use ($empresaId, $horas): int {
+            return AgtSubmissao::query()
+                ->where('estado', AgtSubmissao::ENVIADO)
+                ->where('enviado_em', '<=', now()->subHours($horas))
+                ->when($empresaId, fn ($q) => $q->where('empresa_id', $empresaId))
+                ->update([
                     'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
-                    'erros' => [['codigo' => 'SEM_RESPOSTA', 'descricao' => "A AGT não devolveu um estado final em {$horas} horas."]],
+                    'erros' => json_encode([[
+                        'codigo' => 'SEM_RESPOSTA',
+                        'descricao' => "A AGT não devolveu um estado final em {$horas} horas.",
+                    ]], JSON_THROW_ON_ERROR),
+                    'updated_at' => now(),
                 ]);
-            }
         });
-
-        return $submissoes->count();
     }
 
     /**
