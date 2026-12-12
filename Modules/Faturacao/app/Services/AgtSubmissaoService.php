@@ -479,11 +479,54 @@ class AgtSubmissaoService
             return $this->aguardar($grupo, $res); // 7 (prematuro), 8 (em curso) ou desconhecido
         }
 
+        $listaEstados = $dados['documentStatusList'] ?? null;
+
+        if (! is_array($listaEstados) || $listaEstados === []) {
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                'descricao' => 'A AGT indicou processamento concluído, mas não devolveu uma lista de estados documentais utilizável. O requestID foi preservado para reconciliação.',
+            ]], $res, 'erros');
+        }
+
+        $documentosDoPedido = collect($grupo)->keyBy('documento_no');
         $estados = [];
-        foreach ((array) ($dados['documentStatusList'] ?? []) as $item) {
-            if (is_array($item) && isset($item['documentNo'])) {
-                $estados[(string) $item['documentNo']] = $item;
+
+        foreach ($listaEstados as $item) {
+            if (! is_array($item) || ! isset($item['documentNo'])) {
+                continue;
             }
+
+            $numero = (string) $item['documentNo'];
+
+            if (! $documentosDoPedido->has($numero)) {
+                continue;
+            }
+
+            if (isset($estados[$numero])) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                    'descricao' => "A AGT devolveu mais de um estado para o documento {$numero}. O requestID foi preservado para reconciliação.",
+                ]], $res, 'erros');
+            }
+
+            $estadoDocumento = $item['documentStatus'] ?? null;
+            $errosDocumento = AgtClient::normalizarErros($item['errorList'] ?? []);
+
+            if ($estadoDocumento === 'I' && $errosDocumento === []) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                    'descricao' => "A AGT marcou o documento {$numero} como inválido sem fornecer a lista de erros obrigatória. O requestID foi preservado.",
+                ]], $res, 'erros');
+            }
+
+            if (! in_array($estadoDocumento, ['V', 'I'], true)) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                    'descricao' => "A AGT devolveu um estado documental desconhecido para {$numero}. Não foi inferida validade nem rejeição.",
+                ]], $res, 'erros');
+            }
+
+            $estados[$numero] = $item;
         }
 
         foreach ($grupo as $submissao) {
@@ -492,7 +535,7 @@ class AgtSubmissaoService
             if ($item === null) {
                 $submissao->update(['ultima_consulta_em' => now()]);
                 $res['pendentes']++;
-            } elseif (($item['documentStatus'] ?? '') === 'V') {
+            } elseif ($item['documentStatus'] === 'V') {
                 $submissao->update(['estado' => AgtSubmissao::VALIDO, 'validado_em' => now(), 'ultima_consulta_em' => now(), 'erros' => null]);
                 $res['validos']++;
             } else {
