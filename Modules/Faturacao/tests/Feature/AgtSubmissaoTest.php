@@ -209,6 +209,32 @@ class AgtSubmissaoTest extends TestCase
         ]);
     }
 
+    public function test_identidade_e_hash_de_todos_os_documentos_do_lote_sao_persistidos_atomicamente(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            $alterados = array_keys($submissao->getDirty());
+            if (array_intersect($alterados, ['submission_uuid', 'submission_timestamp', 'submission_payload_hash']) !== []) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+
+        $this->assertSame(2, $resultado['enviados']);
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertCount(2, $submissoes);
+        $this->assertNotEmpty($submissoes[0]->submission_uuid);
+        $this->assertSame($submissoes[0]->submission_uuid, $submissoes[1]->submission_uuid);
+        $this->assertSame($submissoes[0]->submission_timestamp->toISOString(), $submissoes[1]->submission_timestamp->toISOString());
+        $this->assertSame($submissoes[0]->submission_payload_hash, $submissoes[1]->submission_payload_hash);
+        $this->assertSame(AgtSubmissao::ENVIADO, $submissoes[0]->estado);
+        $this->assertSame(AgtSubmissao::ENVIADO, $submissoes[1]->estado);
+    }
+
     public function test_enviar_pendentes_monta_o_documento_segundo_a_especificacao(): void
     {
         $fatura = $this->emitirFatura();
