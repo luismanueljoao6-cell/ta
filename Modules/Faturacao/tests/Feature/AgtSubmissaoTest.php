@@ -1118,6 +1118,49 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame('A aguardar intervenção', (new AgtSubmissao(['estado' => AgtSubmissao::AGUARDA_INTERVENCAO]))->rotulo());
     }
 
+    public function test_request_id_partilhado_por_uuids_diferentes_bloqueia_reconciliacao_do_lote(): void
+    {
+        $primeira = $this->emitirFatura();
+        $segunda = $this->emitirFatura();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertCount(2, $submissoes);
+
+        $requestId = '202500000010689';
+        $submissoes[0]->update([
+            'estado' => AgtSubmissao::ENVIADO,
+            'request_id' => $requestId,
+            'submission_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'ultima_consulta_em' => null,
+        ]);
+        $submissoes[1]->update([
+            'estado' => AgtSubmissao::ENVIADO,
+            'request_id' => $requestId,
+            'submission_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'ultima_consulta_em' => null,
+        ]);
+
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [
+                ['documentNo' => $primeira->numero_documento, 'documentStatus' => 'V'],
+                ['documentNo' => $segunda->numero_documento, 'documentStatus' => 'V'],
+            ],
+        ];
+
+        $resultado = app(AgtSubmissaoService::class)->consultarEstados();
+
+        $this->assertSame(2, $resultado['erros']);
+        foreach ($submissoes as $submissao) {
+            $atual = $submissao->fresh();
+            $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $atual->estado);
+            $this->assertSame('IDENTIDADE_PEDIDO_DIVERGENTE', $atual->erros[0]['codigo']);
+            $this->assertSame($requestId, $atual->request_id);
+            $this->assertFalse($atual->confirmadoFiscalmente());
+        }
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
     public function test_consulta_agt_nao_confirma_documento_com_identidade_local_divergente(): void
     {
         $this->emitirFatura();
