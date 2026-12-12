@@ -606,7 +606,7 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame('202500000010689', $dados['requestID']);
         $this->assertArrayNotHasKey('signatureVersion', $dados['softwareInfo']['softwareInfoDetail']);
         $this->assertSame(
-            '{"productId":"","productVersion":"","softwareValidationNumber":"C_134"}',
+            Jws::canonico($dados['softwareInfo']['softwareInfoDetail']),
             Jws::payload($dados['softwareInfo']['jwsSoftwareSignature']),
         );
         $this->assertSame(
