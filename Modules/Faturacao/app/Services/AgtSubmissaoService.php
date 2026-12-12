@@ -416,6 +416,22 @@ class AgtSubmissaoService
     protected function consultarPedido(array $grupo): array
     {
         $res = ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0];
+
+        // Um requestID identifica um único pedido/lote dentro do NIF. Se o
+        // mesmo requestID aparecer associado a UUIDs diferentes, não misturar
+        // documentos nem aplicar estados potencialmente pertencentes a outro lote.
+        $uuids = collect($grupo)->pluck('submission_uuid')->filter()->unique()->values();
+        $requestIds = collect($grupo)->pluck('request_id')->filter()->unique()->values();
+        $empresas = collect($grupo)->pluck('empresa_id')->unique()->values();
+
+        if ($grupo === [] || $uuids->count() !== 1 || $requestIds->count() !== 1 || $empresas->count() !== 1
+            || collect($grupo)->contains(fn (AgtSubmissao $s) => $s->submission_uuid === null || $s->request_id === null)) {
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                'codigo' => 'IDENTIDADE_PEDIDO_DIVERGENTE',
+                'descricao' => 'O mesmo requestID está associado a identidades de submissão diferentes ou incompletas. Nenhum estado fiscal foi aplicado; é necessária reconciliação manual.',
+            ]], $res, 'erros');
+        }
+
         $empresa = Empresa::query()->find($grupo[0]->empresa_id);
         $requestId = (string) $grupo[0]->request_id;
 
@@ -587,10 +603,12 @@ class AgtSubmissaoService
      */
     protected function marcarGrupo(array $grupo, string $estado, array $erros, array $res, string $chave): array
     {
-        foreach ($grupo as $submissao) {
-            $submissao->update(['estado' => $estado, 'erros' => $erros, 'ultima_consulta_em' => now()]);
-            $res[$chave]++;
-        }
+        DB::transaction(function () use ($grupo, $estado, $erros, &$res, $chave): void {
+            foreach ($grupo as $submissao) {
+                $submissao->update(['estado' => $estado, 'erros' => $erros, 'ultima_consulta_em' => now()]);
+                $res[$chave]++;
+            }
+        });
 
         return $res;
     }
