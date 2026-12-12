@@ -8,10 +8,11 @@ use Modules\Faturacao\Support\Jws;
 use OpenSSLAsymmetricKey;
 
 /**
- * Assinaturas JWS dos pedidos à AGT: jwsSoftwareSignature (chave do SOFTWARE,
- * gerada pelo produtor) e jwsSignature das requisições (chave do EMISSOR,
- * emitida pela AGT — reutiliza AssinaturaFiscalService, que resolve a chave
- * por empresa).
+ * Assinaturas JWS dos pedidos à AGT: jwsSoftwareSignature usa a chave
+ * configurada separadamente para o software; jwsSignature reutiliza a chave
+ * resolvida por empresa em AssinaturaFiscalService. O titular, a origem e o
+ * provisionamento normativos de cada chave permanecem sujeitos à confirmação
+ * H10; este comentário descreve apenas a resolução técnica actual.
  */
 class AgtAssinaturaService
 {
