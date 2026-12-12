@@ -791,7 +791,7 @@ class AgtSubmissaoTest extends TestCase
         try {
             $servico->reenviar($submissao);
             $this->fail('Um pedido cancelado pela AGT não pode ser reenviado automaticamente nem pelo fluxo de reenvio técnico.');
-        } catch (\\DomainException $e) {
+        } catch (\DomainException $e) {
             $this->assertStringContainsString('sem requestID', $e->getMessage());
         }
 
