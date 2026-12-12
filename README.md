@@ -12,14 +12,11 @@ com os detalhes de arquitetura e as decisões tomadas.
 |---|---|---|
 | **Core** (empresas, autenticação, permissões, navegação) | Completo e testado | `Modules/Core/README.md` |
 | **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Completo e testado | `Modules/Subscricoes/README.md` |
-| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Completo e testado; **não certificado pela AGT** | `Modules/Faturacao/README.md` |
+| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo implementado; exportador SAF-T ainda provisório; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
 | **Atelier de Costura** | Em desenvolvimento (código e testes presentes; por rever) | — |
 | **Estúdio de Música** | Em desenvolvimento (código e testes presentes; por rever) | — |
 
-Os três primeiros módulos foram validados de duas formas: testes
-automatizados (`php artisan test`) e uso real, ponta a ponta, num
-GitHub Codespace — registo de empresa, login, criação e emissão de
-faturas, subscrição a um plano, e exportação SAF-T processada em fila.
+Os módulos Core, Subscrições e Faturação têm histórico de validações automatizadas e uso em Codespace. Isso não comprova a conformidade integral do SAF-T nem substitui a execução dos testes/CI da branch actual e a homologação externa.
 
 ## Preparação para produção
 
@@ -229,7 +226,7 @@ Além das do Laravel, o `.env.example` traz as da plataforma:
 | `QUEUE_CONNECTION`, `DB_QUEUE_RETRY_AFTER` | Fila em base de dados; o `retry_after` (960 s por omissão) tem de ser **maior** que o maior timeout de um job: `DispararCampanhaJob`, lembretes, campanhas e aniversários do Atelier (900 s), e `GerarSafTJob` (600 s) |
 | `FATURACAO_CHAVE_PRIVADA_PATH`, `FATURACAO_CHAVE_VERSAO` | Chave RSA privada que assina as faturas (fora do repositório) e a sua versão |
 | `FATURACAO_TAXA_IVA_GERAL`, `FATURACAO_TAXAS_IVA_PERMITIDAS` | Taxas de IVA aceites na emissão |
-| `FATURACAO_SAFT_NUMERO_CERTIFICADO` | Em produção, o SAF-T fica bloqueado enquanto for `0` |
+| `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER` | Número `SoftwareValidationNumber` atribuído pela AGT; em produção, SAF-T e API ficam bloqueados enquanto for `0` |
 | `TRUSTED_PROXIES` | IPs do proxy/load balancer; vazio = não confiar em ninguém |
 | `SUBSCRICOES_GATEWAY`, `PROXYPAY_BASE_URL`, `PROXYPAY_API_KEY`, `PROXYPAY_ENTITY_ID`, `PROXYPAY_WEBHOOK_TOKEN` | Gateway de pagamentos ProxyPay |
 
@@ -269,8 +266,7 @@ php artisan test --filter=ServicosAderidosTest     # Serviços aderidos (Core)
   ainda não foi construído.
 - **CSS por módulo** — Subscrições e Faturação reaproveitam o CSS do Core
   por agora; separá-los cumpriria a intenção original à letra.
-- **Validação do SAF-T (AO) contra o XSD oficial da AGT** — ver aviso de
-  conformidade acima.
+- **Concluir o exportador SAF-T (AO)** para cumprir o XSD 1.01_01 versionado em `Modules/Faturacao/resources/xsd/`; o XML actual permanece provisório e não é publicado sem validação.
 
 ## Processos em segundo plano (obrigatórios em produção)
 

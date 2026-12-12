@@ -101,12 +101,14 @@ class AgtSubmissaoService
             ->when($empresaId, fn ($q) => $q->where('empresa_id', $empresaId))
             ->get();
 
-        foreach ($submissoes as $submissao) {
-            $submissao->update([
-                'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
-                'erros' => [['codigo' => 'SEM_RESPOSTA', 'descricao' => "A AGT não devolveu um estado final em {$horas} horas."]],
-            ]);
-        }
+        DB::transaction(function () use ($submissoes, $horas): void {
+            foreach ($submissoes as $submissao) {
+                $submissao->update([
+                    'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
+                    'erros' => [['codigo' => 'SEM_RESPOSTA', 'descricao' => "A AGT não devolveu um estado final em {$horas} horas."]],
+                ]);
+            }
+        });
 
         return $submissoes->count();
     }
@@ -248,16 +250,18 @@ class AgtSubmissaoService
         $uuid = (string) ($enviar[0]->submission_uuid ?: Str::uuid());
         $instanteSubmissao = $enviar[0]->submission_timestamp ?? now();
 
-        foreach ($enviar as $submissao) {
-            if ($submissao->submission_uuid !== null && $submissao->submission_uuid !== $uuid) {
-                throw AgtException::configuracaoInvalida('o lote contém UUIDs de submissão diferentes; a operação foi interrompida para proteger a idempotência.');
-            }
+        DB::transaction(function () use ($enviar, $uuid, $instanteSubmissao): void {
+            foreach ($enviar as $submissao) {
+                if ($submissao->submission_uuid !== null && $submissao->submission_uuid !== $uuid) {
+                    throw AgtException::configuracaoInvalida('o lote contém UUIDs de submissão diferentes; a operação foi interrompida para proteger a idempotência.');
+                }
 
-            $submissao->update([
-                'submission_uuid' => $uuid,
-                'submission_timestamp' => $instanteSubmissao,
-            ]);
-        }
+                $submissao->update([
+                    'submission_uuid' => $uuid,
+                    'submission_timestamp' => $instanteSubmissao,
+                ]);
+            }
+        });
 
         $corpo = Jws::canonico([
             'schemaVersion' => '2.0',
@@ -280,13 +284,15 @@ class AgtSubmissaoService
             && ($hashesExistentes->count() !== 1 || $hashesExistentes->first() !== $hashPayload)) {
             // O UUID já foi usado com outro corpo (por exemplo, código alterado
             // entre tentativas). Nunca reutilizar o UUID com conteúdo diferente.
-            foreach ($enviar as $submissao) {
-                $submissao->update([
-                    'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
-                    'erros' => [['codigo' => 'PAYLOAD_DIVERGENTE', 'descricao' => 'O conteúdo reconstruído difere do pedido original associado ao UUID. Não foi reenviado para evitar duplicação fiscal.']],
-                ]);
-                $res['erros']++;
-            }
+            DB::transaction(function () use ($enviar, &$res): void {
+                foreach ($enviar as $submissao) {
+                    $submissao->update([
+                        'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
+                        'erros' => [['codigo' => 'PAYLOAD_DIVERGENTE', 'descricao' => 'O conteúdo reconstruído difere do pedido original associado ao UUID. Não foi reenviado para evitar duplicação fiscal.']],
+                    ]);
+                    $res['erros']++;
+                }
+            });
 
             Log::error('Submissões AGT paradas: o conteúdo reconstruído difere do pedido original do UUID. Decide com "php artisan faturacao:agt-reenviar".', [
                 'empresa_id' => $empresaId,
@@ -297,9 +303,11 @@ class AgtSubmissaoService
             return $res;
         }
 
-        foreach ($enviar as $submissao) {
-            $submissao->update(['submission_payload_hash' => $hashPayload]);
-        }
+        DB::transaction(function () use ($enviar, $hashPayload): void {
+            foreach ($enviar as $submissao) {
+                $submissao->update(['submission_payload_hash' => $hashPayload]);
+            }
+        });
 
         try {
             $resposta = $this->cliente->enviar('registar_factura', $corpo);
@@ -321,17 +329,22 @@ class AgtSubmissaoService
 
         // Aceite — ou pedido duplicado (E09), caso em que a AGT devolve o requestID original.
         if ($requestId !== '') {
-            foreach ($enviar as $submissao) {
-                $submissao->update([
-                    'estado' => AgtSubmissao::ENVIADO,
-                    'submission_uuid' => $uuid,
-                    'request_id' => $requestId,
-                    'tentativas' => $submissao->tentativas + 1,
-                    'enviado_em' => now(),
-                    'erros' => null,
-                ]);
-                $res['enviados']++;
-            }
+            // A AGT já aceitou o lote. Persistir o requestID e o estado de
+            // todos os documentos numa única transacção evita deixar apenas
+            // parte do lote marcado como enviado se uma gravação falhar.
+            DB::transaction(function () use ($enviar, $uuid, $requestId, &$res): void {
+                foreach ($enviar as $submissao) {
+                    $submissao->update([
+                        'estado' => AgtSubmissao::ENVIADO,
+                        'submission_uuid' => $uuid,
+                        'request_id' => $requestId,
+                        'tentativas' => $submissao->tentativas + 1,
+                        'enviado_em' => now(),
+                        'erros' => null,
+                    ]);
+                    $res['enviados']++;
+                }
+            });
 
             return $res;
         }
@@ -362,20 +375,22 @@ class AgtSubmissaoService
             }
         }
 
-        foreach ($lote as $submissao) {
-            if (isset($porDocumento[$submissao->documento_no])) {
-                $submissao->update(['estado' => AgtSubmissao::REJEITADO, 'erros' => $porDocumento[$submissao->documento_no], 'tentativas' => $submissao->tentativas + 1]);
-                $res['rejeitados']++;
-            } elseif ($porDocumento === []) {
-                // Erro do pedido como um todo (estrutura): exige intervenção.
-                $submissao->update(['estado' => AgtSubmissao::ERRO, 'erros' => $geral, 'tentativas' => $submissao->tentativas + 1]);
-                $res['erros']++;
-            } else {
-                // A AGT recusou o pedido/lote e identificou outros documentos;
-                // os restantes seguem num pedido novo, com UUID novo.
-                $submissao->update(['submission_uuid' => null, 'submission_timestamp' => null, 'submission_payload_hash' => null]);
+        DB::transaction(function () use ($lote, $porDocumento, $geral, &$res): void {
+            foreach ($lote as $submissao) {
+                if (isset($porDocumento[$submissao->documento_no])) {
+                    $submissao->update(['estado' => AgtSubmissao::REJEITADO, 'erros' => $porDocumento[$submissao->documento_no], 'tentativas' => $submissao->tentativas + 1]);
+                    $res['rejeitados']++;
+                } elseif ($porDocumento === []) {
+                    // Erro do pedido como um todo (estrutura): exige intervenção.
+                    $submissao->update(['estado' => AgtSubmissao::ERRO, 'erros' => $geral, 'tentativas' => $submissao->tentativas + 1]);
+                    $res['erros']++;
+                } else {
+                    // A AGT recusou o pedido/lote e identificou outros documentos;
+                    // os restantes seguem num pedido novo, com UUID novo.
+                    $submissao->update(['submission_uuid' => null, 'submission_timestamp' => null, 'submission_payload_hash' => null]);
+                }
             }
-        }
+        });
 
         return $res;
     }
@@ -389,17 +404,19 @@ class AgtSubmissaoService
     {
         $maximo = (int) config('faturacao.agt.max_tentativas', 5);
 
-        foreach ($lote as $submissao) {
-            $tentativas = $submissao->tentativas + 1;
-            $dados = ['tentativas' => $tentativas];
+        DB::transaction(function () use ($lote, $motivo, $maximo, &$res): void {
+            foreach ($lote as $submissao) {
+                $tentativas = $submissao->tentativas + 1;
+                $dados = ['tentativas' => $tentativas];
 
-            if ($tentativas >= $maximo) {
-                $dados += ['estado' => AgtSubmissao::ERRO, 'erros' => [['codigo' => 'REDE', 'descricao' => $motivo]]];
-                $res['erros']++;
+                if ($tentativas >= $maximo) {
+                    $dados += ['estado' => AgtSubmissao::ERRO, 'erros' => [['codigo' => 'REDE', 'descricao' => $motivo]]];
+                    $res['erros']++;
+                }
+
+                $submissao->update($dados);
             }
-
-            $submissao->update($dados);
-        }
+        });
 
         return $res;
     }
@@ -411,6 +428,22 @@ class AgtSubmissaoService
     protected function consultarPedido(array $grupo): array
     {
         $res = ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0];
+
+        // Um requestID identifica um único pedido/lote dentro do NIF. Se o
+        // mesmo requestID aparecer associado a UUIDs diferentes, não misturar
+        // documentos nem aplicar estados potencialmente pertencentes a outro lote.
+        $uuids = collect($grupo)->pluck('submission_uuid')->filter()->unique()->values();
+        $requestIds = collect($grupo)->pluck('request_id')->filter()->unique()->values();
+        $empresas = collect($grupo)->pluck('empresa_id')->unique()->values();
+
+        if ($grupo === [] || $uuids->count() !== 1 || $requestIds->count() !== 1 || $empresas->count() !== 1
+            || collect($grupo)->contains(fn (AgtSubmissao $s) => $s->submission_uuid === null || $s->request_id === null)) {
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                'codigo' => 'IDENTIDADE_PEDIDO_DIVERGENTE',
+                'descricao' => 'O mesmo requestID está associado a identidades de submissão diferentes ou incompletas. Nenhum estado fiscal foi aplicado; é necessária reconciliação manual.',
+            ]], $res, 'erros');
+        }
+
         $empresa = Empresa::query()->find($grupo[0]->empresa_id);
         $requestId = (string) $grupo[0]->request_id;
 
@@ -424,7 +457,7 @@ class AgtSubmissaoService
             'submissionUUID' => (string) Str::uuid(),
             'taxRegistrationNumber' => $nif,
             'submissionTimeStamp' => now()->utc()->format('Y-m-d\TH:i:s\Z'),
-            'softwareInfo' => $this->assinaturas->softwareInfo(),
+            'softwareInfo' => $this->assinaturas->softwareInfo(incluirVersaoAssinatura: false),
             'jwsSignature' => $this->assinaturas->assinarRequisicao((int) $empresa->id, ['taxRegistrationNumber' => $nif, 'requestID' => $requestId]),
             'requestID' => $requestId,
         ]);
@@ -434,15 +467,16 @@ class AgtSubmissaoService
         $dados = $resposta['corpo'];
 
         if ($http === 400) {
-            return $this->marcarGrupo($grupo, AgtSubmissao::ERRO, AgtClient::normalizarErros($dados['errorList'] ?? $dados['requestErrorList'] ?? [['idError' => 'E96', 'descriptionError' => 'solicitação mal efectuada']]), $res, 'erros');
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, AgtClient::normalizarErros($dados['errorList'] ?? $dados['requestErrorList'] ?? [['idError' => 'E96', 'descriptionError' => 'solicitação mal efectuada']]), $res, 'erros');
         }
 
         if ($http === 422 || $http === 429) {
             $codigo = (string) ($dados['errorCode'] ?? $dados['idError'] ?? ($dados['errorList'][0]['idError'] ?? ''));
 
-            // E95: NIF do emissor diferente do pedido original — não se resolve a esperar.
+            // E95: divergência de NIF na consulta. O requestID continua válido;
+            // após corrigir a configuração, a operação deve consultar o mesmo pedido.
             if ($codigo === 'E95') {
-                return $this->marcarGrupo($grupo, AgtSubmissao::ERRO, [['codigo' => 'E95', 'descricao' => 'NIF do emissor diferente do do pedido original']], $res, 'erros');
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [['codigo' => 'E95', 'descricao' => 'NIF do emissor diferente do do pedido original; corrigir a configuração e voltar a consultar o mesmo requestID']], $res, 'erros');
             }
 
             return $this->aguardar($grupo, $res);
@@ -455,38 +489,107 @@ class AgtSubmissaoService
         $codigoResultado = (int) ($dados['resultCode'] ?? -1);
 
         if ($codigoResultado === 9) {
-            return $this->marcarGrupo($grupo, AgtSubmissao::ERRO, [['codigo' => 'E99', 'descricao' => 'Processamento cancelado pela AGT']], $res, 'erros');
+            $resultado = $this->marcarGrupo($grupo, AgtSubmissao::CANCELADO_AGT, [['codigo' => 'E99', 'descricao' => 'A AGT informou que o processamento do pedido foi cancelado. O pedido não será reenviado automaticamente; é necessária reconciliação manual antes de qualquer nova emissão.']], $res, 'erros');
+
+            Log::warning('Pedido de submissão cancelado pela AGT; exige reconciliação manual', [
+                'empresa_id' => $grupo[0]->empresa_id,
+                'request_id' => $grupo[0]->request_id,
+                'submissoes' => collect($grupo)->map(fn (AgtSubmissao $submissao) => [
+                    'id' => $submissao->id,
+                    'documento_no' => $submissao->documento_no,
+                ])->all(),
+            ]);
+
+            return $resultado;
         }
 
         if (! in_array($codigoResultado, [0, 1, 2], true)) {
             return $this->aguardar($grupo, $res); // 7 (prematuro), 8 (em curso) ou desconhecido
         }
 
-        $estados = [];
-        foreach ((array) ($dados['documentStatusList'] ?? []) as $item) {
-            if (is_array($item) && isset($item['documentNo'])) {
-                $estados[(string) $item['documentNo']] = $item;
-            }
-        }
-
+        // A validação fiscal só pode ser aplicada se a identidade local de cada
+        // documento continuar a corresponder ao snapshot enviado à AGT.
         foreach ($grupo as $submissao) {
-            $item = $estados[$submissao->documento_no] ?? null;
-
-            if ($item === null) {
-                $submissao->update(['ultima_consulta_em' => now()]);
-                $res['pendentes']++;
-            } elseif (($item['documentStatus'] ?? '') === 'V') {
-                $submissao->update(['estado' => AgtSubmissao::VALIDO, 'validado_em' => now(), 'ultima_consulta_em' => now(), 'erros' => null]);
-                $res['validos']++;
-            } else {
-                $submissao->update([
-                    'estado' => AgtSubmissao::INVALIDO,
-                    'ultima_consulta_em' => now(),
-                    'erros' => AgtClient::normalizarErros($item['errorList'] ?? []),
-                ]);
-                $res['invalidos']++;
+            try {
+                $this->carregarDocumento($submissao);
+            } catch (AgtException $e) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'IDENTIDADE_DOCUMENTAL_DIVERGENTE',
+                    'descricao' => 'A identidade local de um documento do pedido já não corresponde à submissão enviada. O requestID foi preservado; é necessária reconciliação manual.',
+                ]], $res, 'erros');
             }
         }
+
+        $listaEstados = $dados['documentStatusList'] ?? null;
+
+        if (! is_array($listaEstados) || $listaEstados === []) {
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                'descricao' => 'A AGT indicou processamento concluído, mas não devolveu uma lista de estados documentais utilizável. O requestID foi preservado para reconciliação.',
+            ]], $res, 'erros');
+        }
+
+        $documentosDoPedido = collect($grupo)->keyBy('documento_no');
+        $estados = [];
+
+        foreach ($listaEstados as $item) {
+            if (! is_array($item) || ! isset($item['documentNo'])) {
+                continue;
+            }
+
+            $numero = (string) $item['documentNo'];
+
+            if (! $documentosDoPedido->has($numero)) {
+                continue;
+            }
+
+            if (isset($estados[$numero])) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                    'descricao' => "A AGT devolveu mais de um estado para o documento {$numero}. O requestID foi preservado para reconciliação.",
+                ]], $res, 'erros');
+            }
+
+            $estadoDocumento = $item['documentStatus'] ?? null;
+            $errosDocumento = AgtClient::normalizarErros($item['errorList'] ?? []);
+
+            if ($estadoDocumento === 'I' && $errosDocumento === []) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                    'descricao' => "A AGT marcou o documento {$numero} como inválido sem fornecer a lista de erros obrigatória. O requestID foi preservado.",
+                ]], $res, 'erros');
+            }
+
+            if (! in_array($estadoDocumento, ['V', 'I'], true)) {
+                return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                    'codigo' => 'RESPOSTA_AGT_INCONSISTENTE',
+                    'descricao' => "A AGT devolveu um estado documental desconhecido para {$numero}. Não foi inferida validade nem rejeição.",
+                ]], $res, 'erros');
+            }
+
+            $estados[$numero] = $item;
+        }
+
+        DB::transaction(function () use ($grupo, $estados, &$res): void {
+            foreach ($grupo as $submissao) {
+                $item = $estados[$submissao->documento_no] ?? null;
+
+                if ($item === null) {
+                    $submissao->update(['ultima_consulta_em' => now()]);
+                    $res['pendentes']++;
+                } elseif ($item['documentStatus'] === 'V') {
+                    $submissao->update(['estado' => AgtSubmissao::VALIDO, 'validado_em' => now(), 'ultima_consulta_em' => now(), 'erros' => null]);
+                    $res['validos']++;
+                } else {
+                    $submissao->update([
+                        'estado' => AgtSubmissao::INVALIDO,
+                        'ultima_consulta_em' => now(),
+                        'erros' => AgtClient::normalizarErros($item['errorList'] ?? []),
+                    ]);
+                    $res['invalidos']++;
+                }
+            }
+        });
 
         return $res;
     }
@@ -498,10 +601,12 @@ class AgtSubmissaoService
      */
     protected function aguardar(array $grupo, array $res): array
     {
-        foreach ($grupo as $submissao) {
-            $submissao->update(['ultima_consulta_em' => now()]);
-            $res['pendentes']++;
-        }
+        DB::transaction(function () use ($grupo, &$res): void {
+            foreach ($grupo as $submissao) {
+                $submissao->update(['ultima_consulta_em' => now()]);
+                $res['pendentes']++;
+            }
+        });
 
         return $res;
     }
@@ -514,10 +619,12 @@ class AgtSubmissaoService
      */
     protected function marcarGrupo(array $grupo, string $estado, array $erros, array $res, string $chave): array
     {
-        foreach ($grupo as $submissao) {
-            $submissao->update(['estado' => $estado, 'erros' => $erros, 'ultima_consulta_em' => now()]);
-            $res[$chave]++;
-        }
+        DB::transaction(function () use ($grupo, $estado, $erros, &$res, $chave): void {
+            foreach ($grupo as $submissao) {
+                $submissao->update(['estado' => $estado, 'erros' => $erros, 'ultima_consulta_em' => now()]);
+                $res[$chave]++;
+            }
+        });
 
         return $res;
     }
@@ -530,8 +637,19 @@ class AgtSubmissaoService
             throw AgtException::configuracaoInvalida("tipo de documento desconhecido '{$classe}'.");
         }
 
-        return $classe::withoutGlobalScopes()
+        $documento = $classe::withoutGlobalScopes()
             ->where('empresa_id', $submissao->empresa_id)
-            ->findOrFail($submissao->documento_id);
+            ->whereKey($submissao->documento_id)
+            ->first();
+
+        if ($documento === null) {
+            throw AgtException::configuracaoInvalida('a submissão AGT aponta para um documento inexistente ou pertencente a outra empresa.');
+        }
+
+        if ((string) $documento->numero_documento !== (string) $submissao->documento_no) {
+            throw AgtException::configuracaoInvalida('o número documental da submissão AGT não corresponde ao número actual do documento fiscal; envio bloqueado para proteger a identidade fiscal.');
+        }
+
+        return $documento;
     }
 }

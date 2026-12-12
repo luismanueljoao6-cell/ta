@@ -37,11 +37,11 @@ class AgtSerieTest extends TestCase
             'faturacao.agt.software.chave_privada_path' => $privadaSoftware,
             'faturacao.agt.software.product_id' => 'Saas1 Teste',
             'faturacao.agt.software.product_version' => '1.0.0',
-            'faturacao.agt.software.signature_version' => null,
+            'faturacao.agt.software.signature_version' => 1,
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.ambiente' => 'homologacao',
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
     }
 
@@ -175,6 +175,21 @@ class AgtSerieTest extends TestCase
         $this->assertSame('FT FT6325S2C/2', app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento']);
     }
 
+    public function test_codigo_agt_reutilizado_com_identidade_diferente_e_rejeitado(): void
+    {
+        $empresa = $this->empresa();
+        $this->respostaSerie('10');
+
+        app(AgtSerieService::class)->solicitar($empresa, 'FT', 2026);
+
+        $this->expectException(AgtException::class);
+        $this->expectExceptionMessage('outro tipo, ano, estabelecimento ou regime');
+
+        // A resposta simulada devolve o mesmo seriesCode para um tipo diferente.
+        // O serviço não pode transformar silenciosamente a série FT numa série NC.
+        app(AgtSerieService::class)->solicitar($empresa, 'NC', 2026);
+    }
+
     public function test_com_agt_ativa_nao_se_inventa_serie_local(): void
     {
         config(['faturacao.agt.ativo' => true]);
@@ -220,10 +235,10 @@ class AgtSerieTest extends TestCase
     public function test_producao_exige_numero_de_certificacao_do_software(): void
     {
         Http::fake();
-        config(['faturacao.agt.ambiente' => 'producao', 'faturacao.saft_numero_certificado' => '0']);
+        config(['faturacao.agt.ambiente' => 'producao', 'faturacao.saft_software_validation_number' => '0']);
 
         $this->expectException(AgtException::class);
-        $this->expectExceptionMessage('certificação');
+        $this->expectExceptionMessage('número de validação do software');
 
         try {
             app(AgtSerieService::class)->solicitar($this->empresa(), 'FT', 2026);

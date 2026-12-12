@@ -36,6 +36,10 @@ class ClienteCongeladoTest extends TestCase
         config([
             'faturacao.chave_privada_path' => $privada,
             'faturacao.chaves_dir' => sys_get_temp_dir().'/congelado-sem-chaves-'.uniqid(),
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '500000001',
+            'faturacao.saft_software_validation_number' => '0',
         ]);
 
         $this->beforeApplicationDestroyed(function () use ($privada) {
@@ -46,11 +50,51 @@ class ClienteCongeladoTest extends TestCase
 
     protected function emitir(string $nif, ?string $nifCliente = null): array
     {
-        $empresa = Empresa::create(['nome_comercial' => 'Loja '.$nif, 'nif' => $nif]);
-        $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente Original', 'nif' => $nifCliente]);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Loja '.$nif,
+            'nif' => $nif,
+            'numero_registo_comercial' => 'RC-'.$nif,
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
+        $cliente = Cliente::create([
+            'empresa_id' => $empresa->id,
+            'nome' => 'Cliente Original',
+            'nif' => $nifCliente,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 1',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
+        $produto = Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => 'SERV-'.$nif,
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-'.$nif,
+        ]);
 
         $servico = app(FaturaService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        $linhas = [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Serviço',
+            'quantidade' => 1,
+            'preco_unitario' => 1000,
+            'taxa_iva' => 14,
+            'tax_point_date' => '2026-12-07',
+        ]];
 
         return [$empresa, $cliente, $servico->emitir($servico->criarRascunho($empresa, $cliente, $linhas))];
     }
@@ -63,7 +107,7 @@ class ClienteCongeladoTest extends TestCase
         $this->assertSame('987654321', $fatura->cliente_nif);
         $this->assertSame('AO', $fatura->cliente_pais);
         $this->assertSame(30, strlen($fatura->snapshot_fiscal['identificadores_saft']['customer_id']));
-        $this->assertSame('sha256-v1', $fatura->snapshot_fiscal['identificadores_saft']['algoritmo']);
+        $this->assertSame('sha256-v2', $fatura->snapshot_fiscal['identificadores_saft']['algoritmo']);
     }
 
     public function test_editar_o_cliente_depois_nao_altera_o_que_foi_assinado(): void
@@ -138,11 +182,28 @@ class ClienteCongeladoTest extends TestCase
 
     public function test_emissao_congela_product_code_e_nota_de_credito_reutiliza_snapshot(): void
     {
-        $empresa = Empresa::create(['nome_comercial' => 'Loja 330000008', 'nif' => '330000008']);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Loja 330000008',
+            'nif' => '330000008',
+            'numero_registo_comercial' => 'RC-330000008',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
         $cliente = Cliente::create([
             'empresa_id' => $empresa->id,
             'nome' => 'Cliente de produto',
             'nif' => '987654321',
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 1',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
         ]);
         $produto = Produto::create([
             'empresa_id' => $empresa->id,
@@ -153,6 +214,8 @@ class ClienteCongeladoTest extends TestCase
             'taxa_iva' => '14',
             'ativo' => true,
             'controla_stock' => false,
+            'saft_product_type' => 'P',
+            'saft_product_number_code' => 'GTIN-ARTIGO-ORIGINAL',
         ]);
 
         $servico = app(FaturaService::class);
@@ -163,12 +226,7 @@ class ClienteCongeladoTest extends TestCase
                 'quantidade' => 1,
                 'preco_unitario' => 100,
                 'taxa_iva' => 14,
-            ],
-            [
-                'descricao' => 'Linha livre',
-                'quantidade' => 1,
-                'preco_unitario' => 50,
-                'taxa_iva' => 14,
+                'tax_point_date' => '2026-12-07',
             ],
         ]));
 
@@ -176,8 +234,8 @@ class ClienteCongeladoTest extends TestCase
         $productCode = $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['product_code'];
 
         $this->assertSame(60, strlen($productCode));
-        $this->assertSame('sha256-v1', $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['algoritmo']);
-        $this->assertNull($snapshotOriginal['linhas'][1]['produto']['identificadores_saft']['product_code']);
+        $this->assertSame('sha256-v2', $snapshotOriginal['linhas'][0]['produto']['identificadores_saft']['algoritmo']);
+        $this->assertCount(1, $snapshotOriginal['linhas']);
 
         Produto::withoutGlobalScopes()->whereKey($produto->id)->update([
             'codigo' => 'ARTIGO-ALTERADO',
@@ -195,7 +253,6 @@ class ClienteCongeladoTest extends TestCase
             $productCode,
             $nota->snapshot_fiscal['linhas'][0]['produto']['identificadores_saft']['product_code'],
         );
-        $this->assertNull($nota->snapshot_fiscal['linhas'][1]['produto']['identificadores_saft']['product_code']);
     }
 
     public function test_url_do_qr_vem_do_documento_assinado(): void
@@ -210,7 +267,7 @@ class ClienteCongeladoTest extends TestCase
         $empresa = Empresa::create(['nome_comercial' => 'Loja', 'nif' => '330000005']);
         $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente Original']);
         $servico = app(FaturaService::class);
-        $rascunho = $servico->criarRascunho($empresa, $cliente, [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]]);
+        $rascunho = $servico->criarRascunho($empresa, $cliente, [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]]);
 
         $this->assertNull($rascunho->urlQrAgt());
     }

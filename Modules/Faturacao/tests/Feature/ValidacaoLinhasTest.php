@@ -2,12 +2,15 @@
 
 namespace Modules\Faturacao\Tests\Feature;
 
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
+use Modules\Faturacao\Support\ValidacaoLinhas;
 use Tests\TestCase;
 
 class ValidacaoLinhasTest extends TestCase
@@ -34,7 +37,7 @@ class ValidacaoLinhasTest extends TestCase
     /** @return array<int, array<string, mixed>> */
     protected function linha(array $extra = []): array
     {
-        return [array_merge(['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14], $extra)];
+        return [array_merge(['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()], $extra)];
     }
 
     protected function produtoDe(Empresa $empresa): Produto
@@ -98,6 +101,70 @@ class ValidacaoLinhasTest extends TestCase
         $this->expectExceptionMessage('sem código AGT');
 
         app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, $this->linha(['taxa_iva' => 5]));
+    }
+
+    public function test_com_agt_ativa_produto_exige_tipo_de_operacao_explicito(): void
+    {
+        config(['faturacao.agt.ativo' => true]);
+        $produto = $this->produtoDe($this->empresa);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('indique explicitamente o tipo de operação AGT');
+
+        app(FaturaService::class)->criarRascunho(
+            $this->empresa,
+            $this->cliente,
+            $this->linha(['produto_id' => $produto->id]),
+        );
+    }
+
+    public function test_com_agt_ativa_produto_com_tipo_de_operacao_explicito_e_aceite(): void
+    {
+        config([
+            'faturacao.agt.ativo' => true,
+            'faturacao.agt.estabelecimento_padrao' => 'SEDE',
+        ]);
+        Serie::create([
+            'empresa_id' => $this->empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => now()->year,
+            'prefixo' => 'TESTE',
+            'ultimo_numero' => 0,
+            'agt_codigo' => 'TESTE-FT',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 100,
+            'ultimo_numero_autorizado' => 100,
+            'agt_criada_em' => now(),
+        ]);
+        $produto = $this->produtoDe($this->empresa);
+
+        $fatura = app(FaturaService::class)->criarRascunho(
+            $this->empresa,
+            $this->cliente,
+            $this->linha(['produto_id' => $produto->id, 'operation_type' => 'TB']),
+        );
+
+        $this->assertSame('TB', $fatura->linhas()->firstOrFail()->operation_type);
+    }
+
+    public function test_emissao_exige_data_do_facto_tributario_persistida(): void
+    {
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('TaxPointDate');
+
+        ValidacaoLinhas::validarDatasFactoTributario([
+            (object) ['tax_point_date' => null],
+        ], 'FT');
+    }
+
+    public function test_data_do_facto_tributario_tipada_e_aceite(): void
+    {
+        ValidacaoLinhas::validarDatasFactoTributario([
+            (object) ['tax_point_date' => Carbon::parse('2026-12-07')],
+        ], 'FT');
+
+        $this->assertTrue(true);
     }
 
     public function test_recibo_de_adiantamento_e_recusado_com_agt_ativa(): void

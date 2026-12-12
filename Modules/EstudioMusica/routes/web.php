@@ -113,6 +113,7 @@ Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:estudio'])
         Route::middleware('permission:estudiomusica.gerir-projetos')->group(function () {
             Route::get('/projetos/criar', [ProjetoMusicalController::class, 'create'])->name('projetos.criar');
             Route::post('/projetos', [ProjetoMusicalController::class, 'store'])->name('projetos.store');
+            Route::put('/projetos/{projeto}/produto-fiscal', [ProjetoMusicalController::class, 'atualizarProdutoFiscal'])->whereNumber('projeto')->name('projetos.produto-fiscal');
             Route::post('/projetos/{projeto}/link-portal', [ProjetoMusicalController::class, 'gerarLinkPortal'])->name('projetos.link-portal');
             Route::put('/clientes/{cliente}/perfil-artista', [PerfilArtistaController::class, 'update'])->name('clientes.perfil-artista');
             Route::post('/versoes/{versao}/lembrete-aprovacao', [VersaoAudioController::class, 'lembrarAprovacao'])->name('versoes.lembrete-aprovacao');

@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Services;
 use InvalidArgumentException;
 use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Exceptions\AssinaturaFiscalException;
+use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Produto;
@@ -70,6 +71,28 @@ class AgtDocumentoBuilder
         $rejeitado = $documento->getAttribute('rejeitado_documento_no');
         $correcao = is_string($rejeitado) && $rejeitado !== '' ? ['rejectedDocumentNo' => $rejeitado] : [];
 
+        if ($correcao !== []) {
+            $original = Fatura::withoutGlobalScopes()
+                ->where('empresa_id', $documento->empresa_id)
+                ->where('numero_documento', $rejeitado)
+                ->where('estado', 'emitida')
+                ->first();
+
+            $submissaoOriginal = $original
+                ? AgtSubmissao::query()
+                    ->where('empresa_id', $documento->empresa_id)
+                    ->where('documento_type', Fatura::class)
+                    ->where('documento_id', $original->id)
+                    ->where('documento_no', $rejeitado)
+                    ->whereIn('estado', [AgtSubmissao::INVALIDO, AgtSubmissao::REJEITADO])
+                    ->first()
+                : null;
+
+            if (! $original || ! $submissaoOriginal) {
+                throw AgtException::configuracaoInvalida("a correção {$documento->numero_documento} não pode ser enviada: o documento de origem não existe como factura emitida da mesma empresa ou a AGT não o marcou como inválido/rejeitado.");
+            }
+        }
+
         $resultado = [
             'documentNo' => $assinado['documentNo'],
             'documentStatus' => $correcao === [] ? 'N' : 'C',
@@ -84,10 +107,10 @@ class AgtDocumentoBuilder
         ];
 
         if ($documento instanceof Recibo) {
-            // A AGT só aceita paymentReceipt em AR/RG. RC exige "lines";
-            // não se pode enviar o recibo actual (tipo RC) como paymentReceipt.
-            if (! in_array($documento->tipoDocumentoFiscal(), ['AR', 'RG'], true)) {
-                throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, que exige linhas próprias; paymentReceipt só é permitido para AR/RG. O envio foi bloqueado para evitar rejeição estrutural da AGT.");
+            // Neste módulo, apenas RG tem payload paymentReceipt implementado e condicionado a HML.
+            // RC permanece bloqueado pela divergência de schema; AR ainda não tem fluxo de emissão.
+            if ($documento->tipoDocumentoFiscal() !== 'RG') {
+                throw AgtException::configuracaoInvalida("o recibo {$documento->numero_documento} usa o tipo {$documento->tipoDocumentoFiscal()}, sem mapeamento paymentReceipt confirmado neste módulo.");
             }
 
             $resultado['paymentReceipt'] = $this->recibo($documento, $assinado['documentTotals']);
@@ -140,6 +163,13 @@ class AgtDocumentoBuilder
                 1000,
             );
 
+            // Documentos históricos podem ter sido emitidos antes da validação
+            // exigir operation_type. Não enviar esses produtos como SG por omissão.
+            if (! empty($linha->produto_id)
+                && (! is_string($linha->operation_type) || trim($linha->operation_type) === '')) {
+                throw AgtException::configuracaoInvalida('a linha '.($indice + 1)." do documento {$documento->numero_documento} está ligada a um produto sem classificação AGT explícita; o envio foi bloqueado.");
+            }
+
             $item = [
                 'lineNumber' => $indice + 1,
                 'operationType' => $this->tipoOperacao($linha->operation_type ?? null),
@@ -178,6 +208,8 @@ class AgtDocumentoBuilder
      */
     protected function recibo(Recibo $documento, array $totais): array
     {
+        $tipo = $documento->tipoDocumentoFiscal();
+
         if (! config('faturacao.agt.rg_alocacao_homologada')) {
             throw AgtException::configuracaoInvalida('a alocação fiscal de recibos RG ainda não foi homologada em HML; a submissão foi bloqueada.');
         }
@@ -195,7 +227,7 @@ class AgtDocumentoBuilder
         $alocacoes = $documento->alocacoes_fiscais;
 
         if (! is_array($alocacoes) || $alocacoes === []) {
-            throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} não tem snapshot imutável de alocação por linha; a submissão foi bloqueada.");
+            throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} não tem snapshot imutável de alocação por linha; a submissão foi bloqueada.");
         }
 
         $numeroOrigem = (string) $fatura->numero_documento;
@@ -204,31 +236,44 @@ class AgtDocumentoBuilder
         $numeroLinhas = $linhasOrigem->count();
         $linhasVistas = [];
         $somaLiquida = 0;
+        $somaImposto = 0;
+        $somaBruta = 0;
         $sourceDocuments = [];
 
         foreach ($alocacoes as $alocacao) {
             if (! is_array($alocacao)) {
-                throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} contém uma alocação inválida.");
+                throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} contém uma alocação inválida.");
             }
 
             $lineNo = filter_var($alocacao['lineNo'] ?? null, FILTER_VALIDATE_INT);
-            $origem = (string) ($alocacao['sourceDocumentNo'] ?? '');
-            $data = (string) ($alocacao['sourceDocumentDate'] ?? '');
+            $origem = $alocacao['sourceDocumentNo'] ?? null;
+            $data = $alocacao['sourceDocumentDate'] ?? null;
             $valorLiquido = $alocacao['valor_sem_iva_centimos'] ?? null;
+            $valorImposto = $alocacao['valor_iva_centimos'] ?? null;
+            $valorBruto = $alocacao['valor_total_centimos'] ?? null;
 
-            if ($lineNo === false || $lineNo < 1 || $lineNo > $numeroLinhas
+            if (
+                $lineNo === false || $lineNo < 1 || $lineNo > $numeroLinhas
                 || isset($linhasVistas[$lineNo])
                 || $origem !== $numeroOrigem
                 || $data !== $dataOrigem
-                || ! is_int($valorLiquido)
-                || $valorLiquido < 0
+                || ! is_int($valorLiquido) || $valorLiquido < 0
+                || ! is_int($valorImposto) || $valorImposto < 0
+                || ! is_int($valorBruto) || $valorBruto !== $valorLiquido + $valorImposto
                 || $valorLiquido > Dinheiro::centimos($linhasOrigem[$lineNo - 1]->valor_sem_iva)
-                || $valorLiquido > PHP_INT_MAX - $somaLiquida) {
-                throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} contém referências ou montantes de linha inválidos.");
+                || $valorImposto > Dinheiro::centimos($linhasOrigem[$lineNo - 1]->valor_iva)
+                || $valorBruto > Dinheiro::centimos($linhasOrigem[$lineNo - 1]->valor_total)
+                || $valorLiquido > PHP_INT_MAX - $somaLiquida
+                || $valorImposto > PHP_INT_MAX - $somaImposto
+                || $valorBruto > PHP_INT_MAX - $somaBruta
+            ) {
+                throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} contém referências ou montantes fiscais de linha inválidos.");
             }
 
             $linhasVistas[$lineNo] = true;
             $somaLiquida += $valorLiquido;
+            $somaImposto += $valorImposto;
+            $somaBruta += $valorBruto;
             $sourceDocuments[] = [
                 'lineNo' => $lineNo,
                 'sourceDocumentID' => [
@@ -240,15 +285,22 @@ class AgtDocumentoBuilder
         }
 
         if (count($linhasVistas) !== $numeroLinhas) {
-            throw AgtException::configuracaoInvalida("o recibo RG {$documento->numero_documento} não contém uma alocação para cada linha da factura de origem.");
+            throw AgtException::configuracaoInvalida("o recibo {$tipo} {$documento->numero_documento} não contém uma alocação para cada linha da factura de origem.");
         }
 
         usort($sourceDocuments, fn (array $a, array $b): int => $a['lineNo'] <=> $b['lineNo']);
 
         $liquidoAssinado = Dinheiro::centimos((string) $totais['netTotal']);
+        $impostoAssinado = Dinheiro::centimos((string) $totais['taxPayable']);
+        $brutoAssinado = Dinheiro::centimos((string) $totais['grossTotal']);
 
-        if ($somaLiquida !== $liquidoAssinado) {
-            throw AgtException::configuracaoInvalida("a soma das alocações do recibo RG {$documento->numero_documento} não coincide com o netTotal assinado.");
+        if (
+            $somaLiquida !== $liquidoAssinado
+            || $somaImposto !== $impostoAssinado
+            || $somaBruta !== $brutoAssinado
+            || $somaBruta !== Dinheiro::centimos($documento->valor)
+        ) {
+            throw AgtException::configuracaoInvalida("as alocações fiscais do recibo {$tipo} {$documento->numero_documento} não reconciliam base, IVA e bruto com o documento assinado.");
         }
 
         return ['sourceDocuments' => $sourceDocuments];

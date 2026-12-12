@@ -11,9 +11,11 @@ use Modules\Atelier\Services\PedidoStatusService;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\ReciboService;
+use Modules\Faturacao\Services\StockService;
 use Tests\TestCase;
 
 /**
@@ -55,8 +57,25 @@ class FaturacaoIntegradaTest extends TestCase
 
     protected function novoPedido(Cliente $cliente, float $valorOrcamento = 10000, array $materiais = []): Pedido
     {
+        $empresaId = (int) $cliente->empresa_id;
+        $produtoServico = Produto::create([
+            'empresa_id' => $empresaId,
+            'codigo' => 'AT-SRV-'.uniqid(),
+            'nome' => 'Serviço de atelier',
+            'unidade' => 'UN',
+            'preco_unitario' => '10000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'AT-SRV-'.uniqid(),
+        ]);
+
         $pedido = Pedido::create([
             'cliente_id' => $cliente->id,
+            'produto_faturacao_id' => $produtoServico->id,
+            'servico_concluido_em' => now(),
+            'status' => 'pronto_para_retirada',
             'tipo_servico' => 'confecao_medida',
             'descricao' => 'Vestido de noiva',
             'valor_orcamento' => $valorOrcamento,
@@ -64,8 +83,29 @@ class FaturacaoIntegradaTest extends TestCase
         ]);
 
         foreach ($materiais as $indice => $dados) {
+            $produtoMaterial = Produto::create([
+                'empresa_id' => $empresaId,
+                'codigo' => 'AT-MAT-'.uniqid(),
+                'nome' => $dados['descricao'],
+                'unidade' => 'UN',
+                'preco_unitario' => (string) $dados['valor_unitario'],
+                'taxa_iva' => '14',
+                'ativo' => true,
+                'controla_stock' => true,
+                'saft_product_type' => 'P',
+                'saft_product_number_code' => 'AT-MAT-'.uniqid(),
+            ]);
+
+            app(StockService::class)->entrada(
+                Empresa::findOrFail($empresaId),
+                $produtoMaterial,
+                (string) $dados['quantidade'],
+                'Stock inicial da fixture de faturação do Atelier',
+            );
+
             (new PedidoMaterial([
                 'pedido_id' => $pedido->id,
+                'produto_faturacao_id' => $produtoMaterial->id,
                 'descricao' => $dados['descricao'],
                 'quantidade' => $dados['quantidade'],
                 'valor_unitario' => $dados['valor_unitario'],
@@ -181,7 +221,7 @@ class FaturacaoIntegradaTest extends TestCase
         app(FaturaService::class)->emitir($fatura);
 
         try {
-            $this->servico()->registarPagamentoFinal($pedido, 'multicaixa');
+            $this->servico()->registarPagamentoFinal($pedido, 'multicaixa', 'CC');
             $this->fail('Não se pode abater manualmente um RC sem FA associada.');
         } catch (PedidoException $e) {
             $this->assertStringContainsString('sinal legado', $e->getMessage());
@@ -251,7 +291,7 @@ class FaturacaoIntegradaTest extends TestCase
         $fatura = $this->servico()->gerarFaturaFinalRascunho($pedido);
         app(FaturaService::class)->emitir($fatura);
 
-        $recibo = $this->servico()->registarPagamentoFinal($pedido, 'multicaixa');
+        $recibo = $this->servico()->registarPagamentoFinal($pedido, 'multicaixa', 'CC');
 
         $this->assertTrue($recibo->estaEmitido());
         $this->assertEquals(11400, $recibo->valor);

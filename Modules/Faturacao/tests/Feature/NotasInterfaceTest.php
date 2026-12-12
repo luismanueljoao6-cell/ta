@@ -13,6 +13,7 @@ use Modules\Core\Support\Servico;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Support\PapeisFaturacao;
 use Spatie\Permission\Models\Role;
@@ -90,12 +91,30 @@ class NotasInterfaceTest extends TestCase
         return $utilizador;
     }
 
+    protected function produtoServico(): Produto
+    {
+        $codigo = 'NOTA-'.uniqid();
+
+        return Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo,
+            'nome' => 'Serviço de nota',
+            'unidade' => 'UN',
+            'preco_unitario' => '250.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo,
+        ]);
+    }
+
     protected function faturaEmitida(): Fatura
     {
         $faturas = app(FaturaService::class);
 
         return $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço Alfa', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço Alfa', 'quantidade' => 2, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
@@ -106,7 +125,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'credito',
             'fatura_id' => $fatura->id,
             'motivo' => 'Devolução parcial',
-            'linhas' => [array_merge(['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'quantidade', 'descricao' => 'Serviço Alfa', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14], $linha)],
+            'linhas' => [array_merge(['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'quantidade', 'descricao' => 'Serviço Alfa', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()], $linha)],
         ];
     }
 
@@ -132,7 +151,7 @@ class NotasInterfaceTest extends TestCase
             ->assertSessionHas('erro');
 
         $rascunho = app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Ainda rascunho', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 14],
+            ['descricao' => 'Ainda rascunho', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
 
         $this->actingAs($this->admin)->get(route('faturacao.notas.criar', ['tipo' => 'credito', 'fatura' => $rascunho->id]))
@@ -218,7 +237,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'debito',
             'cliente_id' => $this->cliente->id,
             'motivo' => 'Repasse de despesas',
-            'linhas' => [['descricao' => 'Despesas de deslocação', 'quantidade' => 1, 'preco_unitario' => '250.00']],
+            'linhas' => [['produto_id' => $this->produtoServico()->id, 'descricao' => 'Despesas de deslocação', 'quantidade' => 1, 'preco_unitario' => '250.00', 'tax_point_date' => now()->toDateString()]],
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $nota = NotaCreditoDebito::withoutGlobalScopes()->firstOrFail();
@@ -231,6 +250,46 @@ class NotasInterfaceTest extends TestCase
         $this->assertStringStartsWith('ND ', $nota->fresh()->numero_documento);
     }
 
+    public function test_nota_de_debito_revalida_a_factura_de_origem_antes_da_emissao(): void
+    {
+        $this->actingAs($this->admin)->post(route('faturacao.notas.guardar'), [
+            'tipo' => 'debito',
+            'cliente_id' => $this->cliente->id,
+            'motivo' => 'Repasse de despesas',
+            'linhas' => [[
+                'produto_id' => $this->produtoServico()->id,
+                'descricao' => 'Despesas de deslocação',
+                'quantidade' => 1,
+                'preco_unitario' => '250.00',
+                'tax_point_date' => now()->toDateString(),
+            ]],
+        ])->assertSessionHasNoErrors();
+
+        $nota = NotaCreditoDebito::withoutGlobalScopes()->firstOrFail();
+
+        $outraEmpresa = $this->criarEmpresa('Empresa de origem', '5001636865');
+        $outroCliente = Cliente::create([
+            'empresa_id' => $outraEmpresa->id,
+            'nome' => 'Cliente de outra empresa',
+            'nif' => null,
+        ]);
+        $faturas = app(FaturaService::class);
+        $faturaEstrangeira = $faturas->emitir($faturas->criarRascunho($outraEmpresa, $outroCliente, [
+            ['descricao' => 'Serviço de outra empresa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+        ]));
+
+        // Simula um rascunho cuja ligação foi corrompida após a criação.
+        DB::table('notas_credito_debito')->where('id', $nota->id)->update([
+            'fatura_id' => $faturaEstrangeira->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->post(route('faturacao.notas.emitir', $nota->id))
+            ->assertSessionHas('erro');
+
+        $this->assertSame('rascunho', $nota->fresh()->estado);
+    }
+
     public function test_nota_de_debito_com_iva_enviado_no_pedido_nao_o_liquida(): void
     {
         // Mesmo que alguém force uma taxa no pedido, a ND sem IVA grava sempre taxa 0.
@@ -238,7 +297,7 @@ class NotasInterfaceTest extends TestCase
             'tipo' => 'debito',
             'cliente_id' => $this->cliente->id,
             'motivo' => 'Repasse',
-            'linhas' => [['descricao' => 'Despesa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14]],
+            'linhas' => [['produto_id' => $this->produtoServico()->id, 'descricao' => 'Despesa', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
         ])->assertSessionHasNoErrors();
 
         $this->assertSame('0.00', NotaCreditoDebito::withoutGlobalScopes()->firstOrFail()->valor_iva);

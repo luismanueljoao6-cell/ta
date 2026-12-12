@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
 use Modules\Core\Support\Servico;
+use Modules\Faturacao\Jobs\GerarSafTJob;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\Produto;
@@ -87,7 +88,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
     protected function rascunhoDaEmpresaA(): Fatura
     {
         return app(FaturaService::class)->criarRascunho($this->empresaA, $this->clienteA, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
     }
 
@@ -141,6 +142,14 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         Storage::fake('local');
         $nome = 'SAFT_2026-01-01_2026-01-31.xml';
         Storage::disk('local')->put("faturacao/saft/{$this->empresaA->id}/{$nome}", '<AuditFile/>');
+        $base = pathinfo($nome, PATHINFO_FILENAME);
+        Storage::disk('local')->put(
+            "faturacao/saft/{$this->empresaA->id}/meta/{$base}.json",
+            json_encode([
+                'estado' => GerarSafTJob::ESTADO_VALIDADO,
+                'xsd_referencia_1_01_01_verificada' => true,
+            ], JSON_THROW_ON_ERROR),
+        );
 
         $this->actingAs($this->adminB)->get(route('faturacao.saft.descarregar', $nome))->assertNotFound();
         $this->actingAs($this->adminA)->get(route('faturacao.saft.descarregar', $nome))->assertOk();

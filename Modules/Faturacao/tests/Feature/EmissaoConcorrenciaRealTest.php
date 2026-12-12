@@ -62,7 +62,7 @@ class EmissaoConcorrenciaRealTest extends TestCase
     protected function rascunho(string $descricao): Fatura
     {
         return app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => $descricao, 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14],
+            ['descricao' => $descricao, 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
     }
 

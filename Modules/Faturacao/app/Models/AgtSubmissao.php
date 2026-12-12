@@ -25,6 +25,9 @@ class AgtSubmissao extends Model
 
     public const AGUARDA_INTERVENCAO = 'aguarda_intervencao';
 
+    /** Pedido de processamento cancelado pela AGT; estado terminal, sem reenvio automático. */
+    public const CANCELADO_AGT = 'cancelado_agt';
+
     public const ROTULOS = [
         self::PENDENTE => 'Pendente de envio',
         self::ENVIADO => 'Enviado — a aguardar validação da AGT',
@@ -33,6 +36,7 @@ class AgtSubmissao extends Model
         self::REJEITADO => 'Rejeitado no envio',
         self::ERRO => 'Erro técnico',
         self::AGUARDA_INTERVENCAO => 'A aguardar intervenção',
+        self::CANCELADO_AGT => 'Processamento cancelado pela AGT — reconciliação manual necessária',
     ];
 
     protected $table = 'agt_submissoes';

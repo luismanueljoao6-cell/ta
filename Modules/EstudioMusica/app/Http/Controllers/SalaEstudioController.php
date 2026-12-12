@@ -7,13 +7,15 @@ use Illuminate\Routing\Controller;
 use Illuminate\View\View;
 use Modules\EstudioMusica\Http\Requests\GuardarSalaEstudioRequest;
 use Modules\EstudioMusica\Models\SalaEstudio;
+use Modules\Faturacao\Models\Produto;
 
 class SalaEstudioController extends Controller
 {
     public function index(): View
     {
         return view('estudiomusica::salas.index', [
-            'salas' => SalaEstudio::orderBy('nome')->paginate(20),
+            'salas' => SalaEstudio::with('produtoFaturacao')->orderBy('nome')->paginate(20),
+            'produtosServico' => Produto::query()->where('empresa_id', request()->user()->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
         ]);
     }
 

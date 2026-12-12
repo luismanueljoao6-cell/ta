@@ -46,7 +46,7 @@ class NotaCreditoTipoOperacaoTest extends TestCase
     /** @return array<string, mixed> */
     protected function linha(string $descricao, int $preco, ?string $tipo = null): array
     {
-        $linha = ['descricao' => $descricao, 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => 14];
+        $linha = ['descricao' => $descricao, 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()];
 
         if ($tipo !== null) {
             $linha['operation_type'] = $tipo;

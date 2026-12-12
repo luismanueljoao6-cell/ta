@@ -1,20 +1,18 @@
 # Homologação fiscal AGT — estado e evidências em falta
 
-Este documento separa **o que os testes automáticos provam** do que **só a AGT, o XSD
-oficial ou uma certificação podem provar**. Testes internos verdes (CI, PR #33) **não são
-homologação fiscal** e não devem ser apresentados como tal.
+Este documento separa a implementação e a cobertura de testes internos daquilo que **só a AGT, o XSD oficial ou uma certificação podem provar**. A existência de testes não significa que tenham sido executados nesta etapa; a execução completa da suite e da CI continua pendente. Testes internos verdes (CI, PR #33) **não são homologação fiscal** e não devem ser apresentados como tal.
 
-## 1. Provado por testes automáticos (coerência interna)
+## 1. Garantias implementadas e cobertura de testes prevista (coerência interna; execução pendente nesta etapa)
 
 | Garantia | Onde |
 |---|---|
 | Valores monetários sem `float` (`Dinheiro`) | `Support/Dinheiro` e testes de linhas |
 | Numeração sem lacunas e cadeia de hash por série (FT, NC/ND, recibos) | `SafTPreValidacao`, `CadeiaFiscalTest`, `SafTPreValidacaoTest`, `SafTRecibosTest` |
 | Totais do documento = soma das linhas; IVA recalculado | `SafTPreValidacao::verificarDocumento` |
-| Recibos exportados em `Payments`, ligados à fatura de origem, sem exceder o total | `SafTRecibosTest` |
+| Exportação de `Payments` bloqueada quando existem recibos, até o serializador ficar completo | `SafTRecibosTest` |
 | Abatimento de adiantamento idempotente, concorrente e isolado por empresa | `AbatimentoAdiantamentoService`, `AdiantamentoNotaCreditoTest`, `FluxoFiscalIntegradoTest` |
 | NC sobre FA nunca invade a parte já abatida; anulação total recusada se houver abatimentos | `AdiantamentoNotaCreditoTest` |
-| Ciclo FA → recibo → abatimento → FT → recibo → NC → SAF-T reconcilia (saldos e totais) | `FluxoFiscalIntegradoTest` |
+| Ciclo FA → recibo → abatimento → FT → recibo → NC reconcilia saldos e totais internos; não prova geração SAF-T conforme | `FluxoFiscalIntegradoTest` |
 | SAF-T e abatimentos isolados por empresa | `FluxoFiscalIntegradoTest` |
 | Exportação SAF-T bloqueada em produção sem número de certificação | `SafTExportService::exportacaoBloqueada` |
 | Imutabilidade (triggers) e FK `RESTRICT` nos abatimentos | migration `2026_11_10_000024` |
@@ -28,11 +26,13 @@ homologação fiscal** e não devem ser apresentados como tal.
 | H3 | Adiantamentos (FA) e abatimentos | Definir como o abatimento aparece na FT, na comunicação AGT e no SAF-T | `AbatimentoAdiantamentoService` (teste `…aguarda_a_especificacao_da_agt`) |
 | H4 | Motivos de isenção | Confirmar a tabela contra o anexo oficial | `faturacao.motivos_isencao`, `FATURACAO_MOTIVOS_ISENCAO_CONFIRMADOS` |
 | H5 | Códigos de taxa SAF-T | Confirmar os códigos por taxa | `faturacao.agt.codigos_taxa` |
-| H6 | Certificação do software | Obter e configurar o número de certificado | `faturacao.saft_numero_certificado` |
+| H6 | Certificação do software | Obter e configurar o número de validação do software (`SoftwareValidationNumber`) | `faturacao.saft_software_validation_number` |
 | H7 | Comunicação com a AGT | Ensaio completo no ambiente de **homologação** da AGT (séries, submissão, correção de rejeitados) | `faturacao.agt.*`, `AgtSubmissaoService`, `AgtSerieService` |
 | H8 | Base de dados real | Correr a suite e as migrations (instalação limpa, upgrade, rollback) em **MySQL** com dados de teste | CI MySQL; `adiantamento_abatimentos` (triggers) |
 | H9 | Integridade entre empresas na BD | Hoje garantida pelo serviço; avaliar chave composta (empresa, fatura) nas FKs dos abatimentos | `adiantamento_abatimentos` |
 | H10 | Âmbito e ciclo de vida da chave de assinatura | Confirmar na especificação vigente se a chave é do produtor do software ou da empresa emitente; confirmar versão, comunicação e rotação. A implementação arquiva chaves públicas por empresa/versão, mas não presume que esse âmbito esteja homologado | `AssinaturaFiscalService`, `faturacao_chaves_publicas`, `FATURACAO_CHAVE_VERSAO` |
+| H11 | Serialização SAF-T `Payments` | Implementar `Payment`, linhas, métodos, estados, impostos e totais; validar contra o XSD adoptado e em HML. O bloqueio actual não pode ser removido antes disso | `SafTExportService::pagamentos`, `SafTPreValidacao`, `SAFT_PAYMENTS_MAPEAMENTO_XSD_1_01_01.md` |
+| H12 | Separação API JSON / SAF-T XML | Não reutilizar enumerações entre os canais. API aceita FA e RC como tipos, mas o payload RC diverge: Anexo I do DP 683/25 indica `paymentReceipt`, schema vivo 2.0 indica `lines`. RC permanece bloqueado até clarificação/HML. XSD SAF-T não aceita FA em InvoiceType, embora aceite RC em Payments | Decreto Executivo 683/25, Anexo I; Portal do Parceiro schema 2.0; XSD 1.01_01 |
 
 ## 3. Regra de comunicação
 
@@ -42,6 +42,7 @@ homologação fiscal** e não devem ser apresentados como tal.
 ## 4. H3 — salvaguarda ativa (adiantamentos e abatimentos)
 
 - Os abatimentos continuam a ser **contabilidade interna**: não geram documento fiscal nem entram na comunicação AGT/SAF-T.
+- Com `faturacao.agt.ativo=true`, `AbatimentoAdiantamentoService::abater()` também fica bloqueado, salvo se `FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS=true`; a flag deve permanecer `false` até existir representação fiscal documentada e ensaio HML aceite.
 - A pré-validação do SAF-T reconcilia cada abatimento (mesma empresa, FA→FT, mesmo cliente, totais) e, **em produção**,
   recusa períodos com abatimentos enquanto `FATURACAO_ABATIMENTOS_ADIANTAMENTO_CONFIRMADOS` for `false` (por omissão).
 - `true` afirma que a representação fiscal está definida **e implementada**. Só se muda depois de fechar o ponto H3
@@ -54,3 +55,58 @@ homologação fiscal** e não devem ser apresentados como tal.
 - Antes da submissão à AGT e da publicação do SAF-T, o JWS é verificado com a chave pública arquivada para a empresa e a versão exacta do documento. O payload assinado também é comparado com os dados fiscais persistidos. Não se usa a chave actualmente instalada para validar automaticamente documentos antigos.
 - Documentos emitidos antes desta migração podem não ter chave pública arquivada. Esses documentos ficam bloqueados para submissão até a chave original ser recuperada e associada à versão correcta; não se deve preencher o histórico com a chave actual por conveniência.
 - **Pendente de confirmação externa:** o âmbito jurídico/técnico da chave (produtor do software vs. empresa emitente), a forma de comunicação à AGT e o processo de rotação têm de ser confirmados na documentação técnica vigente e em homologação. A implementação técnica não constitui prova de aceitação pela AGT. Os testes novos de assinatura e rotação aguardam a execução completa da CI.
+
+## 6. H11 — SAF-T AO / Payments (XSD 1.01_01)
+
+A sequência do elemento `Payments/Payment` no XSD adoptado exige, pela ordem definida no schema:
+
+1. `PaymentRefNo`, período/transacção quando aplicável, `TransactionDate` e `PaymentType` (RC, RG ou AR);
+2. `DocumentStatus`, com estado, data/hora, `SourceID` e `SourcePayment`;
+3. métodos de pagamento com `PaymentAmount` e `PaymentDate`;
+4. `SourceID`, `SystemEntryDate` e `CustomerID`;
+5. pelo menos uma linha, com `SourceDocumentID/OriginatingON/InvoiceDate`, valor e imposto quando aplicável;
+6. `DocumentTotals` com imposto, líquido e bruto.
+
+O modelo actual guarda o meio de pagamento e, nos casos RG suportados, a alocação fiscal por linha. A alocação é agora também copiada para o snapshot imutável do recibo, para que uma futura exportação não dependa do estado mutável da coluna operacional. Isto **não** significa que a estrutura `Payments` esteja implementada.
+
+Permanecem por fechar: correspondência validada dos meios internos (`dinheiro`, `transferencia`, `multicaixa`, `outro`) com os códigos XSD; data efectiva de cada pagamento; estados e motivos de anulação; origem e data de cada documento liquidado; reconciliação de imposto por linha; e os totais de pagamentos parciais/adiantamentos. Não inferir que “multicaixa” significa automaticamente cartão de débito ou referência MB, nem derivar a data do pagamento de outra data sem regra confirmada.
+
+**Salvaguarda:** `SafTExportService::pagamentos()` continua a interromper a exportação do período quando encontra recibos emitidos ou anulados. Não remover esse bloqueio até existir serializador completo, pré-validação, testes XSD com recibos reais anonimizados e confirmação HML/AGT. Os testes desta etapa foram apenas preparados; não foram executados.
+
+
+## 7. Enquadramento legal — Decreto Presidencial n.º 71/25
+
+A revisão funcional deve respeitar, pelo menos, os seguintes pontos do Regime Jurídico das Facturas:
+
+| Disposição | Obrigação legal | Consequência para a implementação |
+|---|---|---|
+| Artigo 4.º, n.º 1 | Emissão de factura nas transmissões, prestações de serviços, adiantamentos e pagamentos antecipados localizados em Angola | O adiantamento não pode ser tratado apenas como movimento financeiro interno; exige o documento fiscal aplicável. |
+| Artigo 6.º, n.º 1 | Emissão de recibo sempre que exista pagamento total ou parcial de bem ou serviço facturado | O registo do pagamento e o recibo fiscal têm de permanecer ligados, sem confundir comprovativo bancário com recibo. |
+| Artigo 6.º, n.º 3 | O recibo indica impostos retidos, repercutidos ou cativos, quando aplicável | A modelação de recibos deve preservar esses valores quando existirem; não assumir zero por omissão. |
+| Artigo 8.º, n.os 4 a 7 | Anulação/rectificação por nota de crédito, com motivo, identificação do documento e evidência de conhecimento do adquirente, nos termos previstos | O fluxo de rectificação precisa de evidência auditável e não pode ser substituído por edição directa do documento emitido. |
+| Artigo 8.º, n.º 10 | A regularização de facturas de adiantamento é efectuada por notas de crédito | O ciclo FA → regularização deve ter representação fiscal própria; o abatimento interno não pode ser apresentado como substituto da nota de crédito. |
+| Artigo 25.º | Contribuintes dos regimes simplificado e geral do IVA comunicam electronicamente facturas, recibos e outros documentos em formato SAF-T | A conformidade não se limita à factura: inclui recibos e os restantes documentos fiscalmente relevantes abrangidos. |
+| Artigo 26.º | Conservação de facturas, documentos fiscalmente relevantes e registos dos tratamentos informáticos nos prazos legais | O arquivo deve preservar documentos, versões, evidências e registos necessários à reconstituição do tratamento informático. |
+
+**Distinção:** a comunicação SAF-T de facturas e recibos prevista no artigo 25.º não deve ser confundida com o SAF-T de contabilidade referido no artigo 24.º, n.º 1, alínea e). O comunicado da AGT relativo ao exercício de 2025 trata especificamente do SAF-T de contabilidade e não elimina, por si só, as obrigações de comunicação documental do artigo 25.º.
+
+**Fonte legal:** Decreto Presidencial n.º 71/25, de 20 de Março, publicado no Diário da República, I Série, n.º 52. A interpretação e a aplicação concreta de cada cenário fiscal devem ser confirmadas com a documentação técnica vigente e, quando necessário, com a AGT.
+
+
+## 8. Distinção entre API JSON da AGT e SAF-T AO XML
+
+O Decreto Executivo n.º 683/25, Anexo I, define a comunicação de facturação electrónica em JSON e possui enumeração própria de `documentType`. Essa enumeração inclui **FA — Factura de Adiantamento** e **RC — Recibo Emitido**. O tipo RC é reservado a contribuintes enquadrados no regime de IVA de caixa.
+
+**Existe uma divergência documental concreta no payload RC:**
+- O Anexo I publicado no Diário da República determina que `lines` não seja preenchido para AR, RC e RG e que `paymentReceipt` seja preenchido para esses tipos.
+- O schema vivo 2.0 do Portal do Parceiro da AGT enumera RC como tipo de documento, mas a tabela `lines` exclui apenas AR e RG e a tabela `paymentReceipt` exige apenas AR e RG. Na versão operacional consultada, RC segue portanto com `lines`, não com `paymentReceipt`.
+- Enquanto a AGT não esclarecer esta diferença por escrito ou por homologação reproduzível, o módulo mantém RC bloqueado quando a comunicação AGT está activa. Não activar um payload presumido nem converter RC em RG.
+
+O XSD SAF-T AO 1.01_01 é outro contrato:
+- `InvoiceType` não contém `FA`.
+- `Payments/PaymentType` contém `RC`, `RG` e `AR`.
+- A enumeração do XML não pode ser usada para rejeitar um tipo que a API JSON oficial admite, nem a enumeração da API pode ser copiada para o XML.
+
+**FA:** a API JSON pode comunicar FA como FA. Para SAF-T XML, o exportador mantém o bloqueio porque o XSD adoptado não admite esse valor. Não converter FA em FT/FR/AR sem instrução técnica oficial da AGT que confirme a regra para o ficheiro SAF-T. A ausência no XSD não impede a emissão/submissão FA pela API JSON.
+
+**Estado da alteração:** o código não habilita RC com AGT activa; o serviço central bloqueia o envio e o construtor não presume a estrutura de RC. Foi acrescentado teste de regressão para confirmar o bloqueio. O teste não foi executado nesta etapa. A aceitação operacional continua dependente de esclarecimento oficial e ensaios HML.

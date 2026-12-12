@@ -85,6 +85,7 @@ class ReciboController extends Controller
                 $request->validated('valor'),
                 $request->validated('meio_pagamento'),
                 (int) $fatura->id,
+                $request->validated('saft_payment_mechanism'),
             );
         } catch (\DomainException|\InvalidArgumentException|EmissaoNaoPermitidaException $e) {
             // Ex.: valor acima do que está em dívida (já deduzidas as notas de crédito).

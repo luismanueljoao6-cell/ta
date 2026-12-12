@@ -10,6 +10,7 @@ use Modules\Core\Services\TenantManager;
 use Modules\Core\Support\Servico;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
 use Modules\Faturacao\Services\FaturaService;
@@ -90,10 +91,23 @@ class RecibosInterfaceTest extends TestCase
     /** Fatura de 1000 + 14% = 1140. */
     protected function faturaEmitida(): Fatura
     {
+        $codigo = 'REC-'.uniqid();
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => $codigo,
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigo,
+        ]);
         $faturas = app(FaturaService::class);
 
         return $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['produto_id' => $produto->id, 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
@@ -113,6 +127,9 @@ class RecibosInterfaceTest extends TestCase
             ->assertSee($fatura->numero_documento)
             ->assertSee('value="1140.00"', false) // input number: ponto decimal, sem separador de milhares
             ->assertSee('data-confirmacao="Emitir este recibo?', false)
+            ->assertSee('Referência Multicaixa')
+            ->assertSee('Cartão de débito')
+            ->assertSee('Cartão de crédito')
             ->assertDontSee('onsubmit=');
     }
 
@@ -156,7 +173,7 @@ class RecibosInterfaceTest extends TestCase
         $fatura = $this->faturaEmitida();
         $notas = app(NotaCreditoDebitoService::class);
         $notas->emitir($notas->criarRascunho($this->empresa->id, $this->cliente->id, 'credito', 'Devolução', [
-            ['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '500.00', 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14],
+            ['fatura_linha_id' => $fatura->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '500.00', 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '500.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ], $fatura->id)); // crédito de 570: restam 570
 
         $this->actingAs($this->admin)->post(route('faturacao.recibos.guardar'), $this->pedido($fatura, '570.01'))
@@ -177,7 +194,7 @@ class RecibosInterfaceTest extends TestCase
             $this->cliente->id,
             'debito',
             'Acerto adicional',
-            [['descricao' => 'Serviço adicional', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0]],
+            [['descricao' => 'Serviço adicional', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()]],
             $fatura->id,
         ));
 
@@ -203,6 +220,92 @@ class RecibosInterfaceTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('faturacao.faturas.mostrar', $fatura->id))
             ->assertOk()->assertDontSee('Registar recibo');
+    }
+
+    public function test_nota_de_credito_parcial_apos_pagamento_integral_preserva_recibos_e_reconcilia_saldo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibos = app(ReciboService::class);
+        $recibo = $recibos->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'transferencia', $fatura->id);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarRascunho(
+            $this->empresa->id,
+            $this->cliente->id,
+            'credito',
+            'Correcção após pagamento integral',
+            [[
+                'fatura_linha_id' => $fatura->linhas()->firstOrFail()->id,
+                'tipo_ajuste' => 'valor',
+                'valor_ajuste' => '500.00',
+                'descricao' => 'Serviço',
+                'quantidade' => 1,
+                'preco_unitario' => '500.00',
+                'taxa_iva' => 14,
+                'tax_point_date' => now()->toDateString(),
+            ]],
+            $fatura->id,
+        ));
+
+        $resumo = $recibos->resumoDaFatura($fatura);
+        $reciboPersistido = Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(114000, $resumo['recebido']);
+        $this->assertSame(57000, $resumo['creditado']);
+        $this->assertSame(-57000, $resumo['saldo']);
+        $this->assertSame('emitido', $reciboPersistido->estado);
+        $this->assertSame('1140.00', $reciboPersistido->valor);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()->where('fatura_id', $fatura->id)->count());
+    }
+
+    public function test_anulacao_total_apos_pagamento_integral_nao_altera_o_recibo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibos = app(ReciboService::class);
+        $recibo = $recibos->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'transferencia', $fatura->id);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarParaAnularFatura($fatura, 'Anulação após pagamento integral'));
+
+        $resumo = $recibos->resumoDaFatura($fatura);
+        $reciboPersistido = Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(114000, $resumo['recebido']);
+        $this->assertSame(114000, $resumo['creditado']);
+        $this->assertSame(-114000, $resumo['saldo']);
+        $this->assertSame('emitido', $reciboPersistido->estado);
+        $this->assertSame('1140.00', $reciboPersistido->valor);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()->where('fatura_id', $fatura->id)->count());
+    }
+
+    public function test_nota_de_debito_apos_pagamento_integral_reabre_saldo_sem_alterar_recibo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $recibos = app(ReciboService::class);
+        $recibo = $recibos->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'transferencia', $fatura->id);
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarRascunho(
+            $this->empresa->id,
+            $this->cliente->id,
+            'debito',
+            'Acerto após pagamento integral',
+            [['descricao' => 'Serviço adicional', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()]],
+            $fatura->id,
+        ));
+
+        $resumo = $recibos->resumoDaFatura($fatura);
+        $reciboPersistido = Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(114000, $resumo['recebido']);
+        $this->assertSame(10000, $resumo['debitado']);
+        $this->assertSame(10000, $resumo['saldo']);
+        $this->assertSame('emitido', $reciboPersistido->estado);
+        $this->assertSame('1140.00', $reciboPersistido->valor);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()->where('fatura_id', $fatura->id)->count());
     }
 
     public function test_fatura_em_rascunho_nao_tem_recibo(): void
@@ -261,7 +364,7 @@ class RecibosInterfaceTest extends TestCase
                 (int) $this->cliente->id,
                 'debito',
                 'Teste de isolamento',
-                [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 0]],
+                [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '10.00', 'taxa_iva' => 0, 'tax_point_date' => now()->toDateString()]],
             );
 
             $this->fail('O serviço devia rejeitar uma empresa diferente do tenant ativo.');
@@ -314,7 +417,12 @@ class RecibosInterfaceTest extends TestCase
     public function test_lista_de_recibos(): void
     {
         $fatura = $this->faturaEmitida();
-        $this->actingAs($this->admin)->post(route('faturacao.recibos.guardar'), $this->pedido($fatura, '100.00', 'multicaixa'));
+        $this->actingAs($this->admin)
+            ->post(route('faturacao.recibos.guardar'), [
+                ...$this->pedido($fatura, '100.00', 'multicaixa'),
+                'saft_payment_mechanism' => 'MB',
+            ])
+            ->assertSessionHasNoErrors();
 
         $this->actingAs($this->admin)->get(route('faturacao.recibos.index'))
             ->assertOk()->assertSee('Cliente Recibos')->assertSee('Multicaixa');
@@ -360,7 +468,7 @@ class RecibosInterfaceTest extends TestCase
         $adiantamento = $faturas->emitir($faturas->criarRascunhoAdiantamento(
             $this->empresa,
             $this->cliente,
-            [['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14]],
+            [['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
         ));
         $faturaFinal = $this->faturaEmitida();
 
@@ -404,5 +512,33 @@ class RecibosInterfaceTest extends TestCase
         $this->actingAs($this->admin)
             ->get(route('faturacao.clientes.conta-corrente', $clienteAlheio->id))
             ->assertNotFound();
+    }
+
+    public function test_multicaixa_exige_mecanismo_especifico_no_formulario(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $volta = route('faturacao.recibos.criar', ['fatura' => $fatura->id]);
+
+        $this->actingAs($this->admin)->from($volta)
+            ->post(route('faturacao.recibos.guardar'), $this->pedido($fatura, '100.00', 'multicaixa'))
+            ->assertRedirect($volta)
+            ->assertSessionHasErrors(['saft_payment_mechanism']);
+
+        $this->assertSame(0, Recibo::withoutGlobalScopes()->count());
+    }
+
+    public function test_multicaixa_com_mecanismo_especifico_emite_e_congela_o_codigo(): void
+    {
+        $fatura = $this->faturaEmitida();
+        $dados = $this->pedido($fatura, '100.00', 'multicaixa');
+        $dados['saft_payment_mechanism'] = 'MB';
+
+        $this->actingAs($this->admin)->post(route('faturacao.recibos.guardar'), $dados)
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $recibo = Recibo::withoutGlobalScopes()->firstOrFail();
+        $this->assertSame('MB', $recibo->saft_payment_mechanism);
+        $this->assertSame('MB', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
 }

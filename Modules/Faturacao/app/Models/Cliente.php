@@ -17,6 +17,12 @@ class Cliente extends Model
         'nif',
         'pais',
         'morada',
+        'saft_account_id',
+        'morada_detalhe',
+        'morada_cidade',
+        'morada_codigo_postal',
+        'morada_provincia',
+        'saft_self_billing_indicator',
         'email',
         'telefone',
     ];

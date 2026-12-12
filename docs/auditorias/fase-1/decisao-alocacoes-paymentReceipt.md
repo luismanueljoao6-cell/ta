@@ -286,7 +286,7 @@ Isto significa que a conclusão correcta não é que o módulo Faturação não 
 - a sequência interna de movimentos não demonstra, por si só, que os documentos de recebimento usados são os tipos correctos na facturação electrónica;
 - a configuração actual não inclui AR;
 - o serviço de recibos só emite RC/RG, com bloqueios explícitos;
-- o builder ainda não reconstrói `paymentReceipt` a partir de alocações fiscais persistidas por linha;
+- o builder já reconstrói `paymentReceipt` a partir das alocações persistidas por linha, validando base, IVA, bruto e totais assinados; a confirmação HML continua pendente;
 - o ponto H3 da própria matriz de homologação continua aberto: representação de FA/abatimentos na FT, comunicação AGT e SAF-T;
 - o ponto H7 também continua aberto: ensaio integral no ambiente de homologação AGT.
 
@@ -443,3 +443,61 @@ Fonte primária: [Decreto Presidencial n.º 71/25 — Diário da República, 20-
 O diploma não resolve, por si só, a estrutura do payload de RC na API viva nem todos os detalhes da sequência operacional FA/FT/recibo. Mantêm-se os bloqueios de submissão AGT para RC/AR/RG até existir esclarecimento escrito da AGT ou homologação documentada. O artigo 8.º, n.º 10, não deve ser extrapolado para inventar uma sequência adicional de documentos.
 
 Esta conclusão é uma leitura técnica do texto normativo citado, não uma declaração de homologação ou conformidade do SaaS1.
+
+## 23. Salvaguarda de abatimentos e consulta central de disponibilidade — revisão de 2026-12-07
+
+A implementação desta branch reforça duas fronteiras:
+
+1. O serviço central de abatimentos recusa a operação quando a comunicação AGT está activa e FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS não está explicitamente activo. O abatimento continua a ser apenas um movimento interno; não substitui a nota de crédito exigida pelo artigo 8.º, n.º 10, do DP 71/25.
+2. O serviço central e o contrato público FaturacaoGateway passam a expor o valor recebido da FA ainda disponível, descontando notas de crédito e abatimentos anteriores. Os módulos consumidores não devem reconstruir esta fórmula nem consultar directamente a tabela de abatimentos.
+
+A flag FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS permanece false por omissão. A sua activação exige evidência documental da representação fiscal e homologação AGT; não é uma configuração operacional para contornar o bloqueio.
+
+Os testes de cobertura foram acrescentados/actualizados, mas não foram executados nesta etapa, por decisão de sequência: a execução integral de testes e CI fica para depois da conclusão das correcções do passo 1.
+
+## Actualização técnica — alocações RG e builder AGT (2026-12-07)
+
+As conclusões anteriores descrevem o estado encontrado na auditoria inicial. Na implementação da Fase 1 foram entretanto concluídas estas alterações:
+
+- `ReciboService` passou a congelar, por linha de origem, base tributável, IVA e total bruto em cêntimos.
+- O rateio usa separadamente os saldos remanescentes de base e IVA, com distribuição determinística dos cêntimos residuais. O IVA de cada recibo é calculado por excesso sobre o seu próprio valor bruto, exactamente como na assinatura fiscal; se o arredondamento ultrapassar o IVA ainda disponível, a emissão é bloqueada.
+- Facturas com várias taxas de IVA já não são bloqueadas apenas por esse motivo. Rectificativos, abatimentos e recibos anteriores sem decomposição completa continuam bloqueados.
+- `AgtDocumentoBuilder::recibo()` valida agora os montantes por linha e reconcilia `netTotal`, `taxPayable` e `grossTotal` com as alocações e com o valor assinado. O payload `sourceDocuments` mantém a representação prevista pelo modelo AGT.
+- A pré-validação percorre todos os recibos emitidos da factura, incluindo os anteriores ao período, e detecta alocações acumuladas acima do saldo fiscal de qualquer linha.
+- Foram acrescentados testes para taxas mistas, pagamentos parciais, reconciliação dos totais e excesso acumulado por linha. Ainda não foram executados.
+
+Esta actualização não fecha a homologação. `FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA` deve continuar desactivada em produção até aos ensaios e confirmação da AGT em HML. O exportador SAF-T XML continua bloqueado globalmente para Payments, porque a serialização segundo o XSD é uma tarefa distinta do payload JSON da API AGT.
+
+## 24. Revalidação em 2026-12-07 — divergência RC permanece no schema vivo 2.0
+
+A consulta actual ao Portal do Parceiro da AGT (serviço **Registar Factura**, schema 2.0) confirma:
+
+- `documentType` enumera RC — Recibo de Caixa e assinala que só é utilizado por contribuintes enquadrados no Regime de Caixa do IVA.
+- A tabela `lines` exclui apenas AR e RG; para RC, o schema operacional indica o preenchimento de `lines`.
+- A tabela `paymentReceipt` torna o objecto obrigatório apenas para AR e RG; RC não está nessa lista.
+- Em contraste, o Anexo I do Decreto Executivo n.º 683/25 inclui RC entre os tipos sem `lines` e com `paymentReceipt`.
+
+Fontes reconsultadas:
+- Portal do Parceiro AGT, schema 2.0, serviço Registar Factura: https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+- Decreto Executivo n.º 683/25, Anexo I: https://www.ucm.minfin.gov.ao/cs/groups/public/documents/document/aw40/otuy/~edisp/minfin4952361.pdf
+
+**Decisão mantida:** RC continua bloqueado quando a comunicação AGT está activa. Não implementar nem activar `paymentReceipt` para RC com base apenas no Anexo I, nem enviar `lines` apenas com base no schema vivo. Solicitar esclarecimento formal ou executar homologação HML que produza evidência reproduzível do payload aceite. Não converter RC em RG/AR.
+
+A distinção SAF-T mantém-se: o XSD 1.01_01 admite RC em `Payments/PaymentType`, mas a exportação XML de `Payments` permanece bloqueada até o serializador completo estar implementado e validado. A divergência RC descrita acima diz respeito à API JSON, não altera o XSD.
+
+**Estado no código desta branch:** `ReciboService` bloqueia RC com AGT activa e `AgtDocumentoBuilder` não o serializa como `paymentReceipt`. Foi acrescentado teste de regressão para preservar o bloqueio. O teste ainda não foi executado.
+
+
+## 25. Precisão do bloqueio de comunicação de 60 dias — revisão de 2026-12-07
+
+A auditoria do fluxo de submissão distinguiu estados que antes eram agregados indevidamente:
+
+- `PENDENTE`: documento ainda não enviado; continua a contar quando permanece sem actualização por mais de N dias.
+- `ERRO` com `erros[0].codigo = REDE`: falha de transporte após esgotar tentativas; conta a partir de `updated_at`, que representa a última tentativa registada.
+- `ERRO` com `LOCAL`: erro de construção/configuração local, não prova indisponibilidade de comunicação AGT.
+- `AGUARDA_INTERVENCAO` com `PAYLOAD_DIVERGENTE`: paragem de segurança para evitar reutilizar UUID com conteúdo diferente; não prova falha de transporte.
+- `INVALIDO`, `REJEITADO` e outros estados finais: respostas da AGT, pelo que a comunicação ocorreu.
+
+A implementação anterior contava qualquer `ERRO` e qualquer `AGUARDA_INTERVENCAO` com base em `created_at`, podendo bloquear por um erro local antigo ou por uma divergência de payload mesmo quando a comunicação com a AGT tinha ocorrido. O controlo foi ajustado para contar apenas pendências antigas e falhas explicitamente classificadas como `REDE`, usando a última actualização/ tentativa. A regra de 60 dias mantém-se configurável e continua desligável apenas com o valor zero, conforme a configuração existente.
+
+Foram acrescentados testes para falha de rede antiga, falha de rede recente, erro local antigo e divergência de payload antiga. **Os testes ainda não foram executados**; a validação completa fica para a etapa de testes definida no plano do Passo 1.

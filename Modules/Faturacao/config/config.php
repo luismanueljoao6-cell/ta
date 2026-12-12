@@ -14,15 +14,17 @@ return [
     | assinado como JWS compacto, algoritmo RS256 (RSA + SHA-256), sobre o
     | objecto JSON do documento, com chave RSA de pelo menos 2048 bits.
     |
-    | As chaves do CONTRIBUINTE são emitidas pela AGT no Portal do Contribuinte
-    | ao aderir à faturação eletrónica (uma por NIF). Guarda a chave privada de
-    | cada empresa em:
-    |   {chaves_dir}/{NIF}.pem
-    | e só se não existir esse ficheiro é usada a chave por omissão abaixo
-    | (útil em desenvolvimento e testes). NUNCA committes chaves para o Git.
+    | Comportamento técnico actual: a aplicação resolve a chave documental
+    | por NIF em {chaves_dir}/{NIF}.pem. A titularidade normativa desta chave,
+    | a sua origem/provisionamento e a relação com jwsSignature continuam
+    | pendentes de confirmação formal da AGT (H10 em docs/homologacao-agt.md).
+    | Não assumir que o modelo por NIF está homologado nem activar produção
+    | com base apenas nesta configuração.
     |
-    | A chave do SOFTWARE (jwsSoftwareSignature) é outra, gerada pelo produtor;
-    | entra na Fase 2 (comunicação com a AGT).
+    | A chave usada em jwsSoftwareSignature é separada e configurada pelo
+    | produtor do software. A finalidade e o titular de cada chave devem ser
+    | confirmados na especificação vigente antes da integração de produção.
+    | NUNCA committes chaves privadas para o Git.
     */
     // `?:` e não o 2.º argumento de env(): uma variável presente mas vazia
     // devolve '' e não usaria o valor por omissão.
@@ -81,25 +83,43 @@ return [
         'outro' => 'Outro',
     ],
 
+    /*
+    | Códigos PaymentMechanism do XSD SAF-T AO 1.01_01.
+    | Multicaixa fica intencionalmente sem mapeamento: o rótulo actual não
+    | distingue referência MB de cartão de débito (CD) ou crédito (CC).
+    | Só adicionar o código após o formulário recolher essa distinção.
+    */
+    'saft_meios_pagamento' => [
+        'dinheiro' => 'NU',
+        'transferencia' => 'TB',
+        'outro' => 'OU',
+    ],
+
     'taxa_iva_geral' => (string) env('FATURACAO_TAXA_IVA_GERAL', '14'),
 
     /*
     |--------------------------------------------------------------------------
-    | Número de certificação do software (SAF-T)
+    | Número de validação do software atribuído pela AGT
     |--------------------------------------------------------------------------
-    | Preenche isto com o número atribuído pela AGT quando o processo de
-    | certificação do software estiver concluído — ver aviso no README
-    | sobre este módulo, sozinho, não substituir essa certificação.
-    | '0' é o valor de desenvolvimento/antes-de-certificado.
+    | Este valor alimenta SoftwareValidationNumber na API AGT e no SAF-T AO.
+    | A variável FATURACAO_SAFT_NUMERO_CERTIFICADO fica como fallback legado.
+    | '0' significa que ainda não existe número atribuído; produção fica bloqueada.
     */
-    'saft_numero_certificado' => env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0'),
+    'saft_software_validation_number' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0')),
+    'saft_numero_certificado' => env('FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER', env('FATURACAO_SAFT_NUMERO_CERTIFICADO', '0')),
+
+    // Identificadores do produtor do software, distintos do número de validação.
+    // Permanecem vazios até serem atribuídos/confirmados.
+    'saft_product_company_tax_id' => env('FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID', ''),
+    'saft_source_id' => env('FATURACAO_SAFT_SOURCE_ID', ''),
+    'saft_product_id' => env('FATURACAO_SAFT_PRODUCT_ID', ''),
 
     /*
-    | XSD oficial do SAF-T (AO), usado para validar cada ficheiro gerado. Obtém-no
-    | nas especificações oficiais da AGT e guarda-o neste caminho. Sem ele, em
-    | produção, nenhum SAF-T é marcado como pronto para exportação fiscal.
+    | XSD SAF-T (AO) de referência, versionado no módulo e fixado por SHA-256.
+    | Pode ser substituído por caminho externo apenas com revisão técnica; o
+    | validador continua a exigir a identidade exacta adoptada pelo projecto.
     */
-    'saft_xsd_path' => env('FATURACAO_SAFT_XSD_PATH') ?: storage_path('app/faturacao/saft/SAF-T-AO.xsd'),
+    'saft_xsd_path' => env('FATURACAO_SAFT_XSD_PATH') ?: base_path('Modules/Faturacao/resources/xsd/SAFTAO1.01_01.xsd'),
 
     /*
     | xmlns do elemento raiz do SAF-T (AO). Vazio por omissão: nesse caso usa-se o targetNamespace do
@@ -225,14 +245,18 @@ return [
         'max_tentativas' => (int) env('FATURACAO_AGT_MAX_TENTATIVAS', 5),
         'consulta_intervalo' => (int) env('FATURACAO_AGT_CONSULTA_INTERVALO', 60), // segundos entre consultas de estado
         'sem_resposta_horas' => (int) env('FATURACAO_AGT_SEM_RESPOSTA_HORAS', 24), // horas até um "enviado" sem estado final exigir intervenção
+        // Abatimento FA→FT só pode ser activado após representação fiscal e homologação AGT documentadas.
+        'abatimentos_homologados' => filter_var(env('FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS', false), FILTER_VALIDATE_BOOL),
         'operation_type_padrao' => env('FATURACAO_AGT_OPERATION_TYPE', 'SG'), // tipo de operação das linhas (SG = serviço geral)
         'unidade_padrao' => 'UN',
         // Nota de débito (não liquida imposto): por omissão segue SEM bloco "taxes". Se definires aqui um
         // código de não sujeição (tipo NS da tabela motivos_isencao) e confirmares a tabela, segue com
         // taxType NS + este taxExemptionCode. Confirmar em homologação qual a AGT aceita.
         'nd_codigo_nao_sujeicao' => env('FATURACAO_AGT_ND_CODIGO_NS') ?: null,
+        'nd_mencao_nao_sujeicao' => env('FATURACAO_AGT_ND_MENCAO_NS') ?: null,
         // Taxa de IVA (2 casas) => taxCode da AGT (NOR, INT, RED, OUT). Só as listadas são enviadas.
         'codigos_taxa' => ['14.00' => 'NOR'],
+        'descricoes_taxa' => ['NOR' => 'Taxa normal', 'ISE' => 'Isento', 'OUT' => 'Outra taxa', 'NS' => 'Não sujeito'],
         'software' => [
             'product_id' => env('FATURACAO_AGT_PRODUCT_ID', 'Saas1'),
             'product_version' => env('FATURACAO_AGT_PRODUCT_VERSION', '1.0.0'),

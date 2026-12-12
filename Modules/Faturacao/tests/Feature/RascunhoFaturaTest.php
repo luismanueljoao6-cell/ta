@@ -42,7 +42,7 @@ class RascunhoFaturaTest extends TestCase
 
     protected function linha(string|int $preco, string|int $taxa = 14): array
     {
-        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa]];
+        return [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => $preco, 'taxa_iva' => $taxa, 'tax_point_date' => now()->toDateString()]];
     }
 
     public function test_atualizar_rascunho_substitui_linhas_e_recalcula_totais(): void
@@ -158,7 +158,7 @@ class RascunhoFaturaTest extends TestCase
         $servico = app(FaturaService::class);
         $rascunho = $servico->criarRascunho($empresa, $cliente, [[
             'produto_id' => $produto->id, 'descricao' => 'Produto vendável', 'quantidade' => '2.500',
-            'preco_unitario' => '100.00', 'taxa_iva' => 14,
+            'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]]);
 
         $emitida = $servico->emitir($rascunho);
@@ -181,7 +181,7 @@ class RascunhoFaturaTest extends TestCase
         $servico = app(FaturaService::class);
         $servico->emitir($servico->criarRascunhoAdiantamento($empresa, $cliente, [[
             'produto_id' => $produto->id, 'descricao' => 'Adiantamento', 'quantidade' => '2.000',
-            'preco_unitario' => '100.00', 'taxa_iva' => 14,
+            'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]]));
 
         $this->assertSame('5.000', StockSaldo::withoutGlobalScopes()->where('produto_id', $produto->id)->value('quantidade'));
@@ -201,7 +201,7 @@ class RascunhoFaturaTest extends TestCase
         $servico = app(FaturaService::class);
         $rascunho = $servico->criarRascunho($empresa, $cliente, [[
             'produto_id' => $produto->id, 'descricao' => 'Produto limitado', 'quantidade' => '2.000',
-            'preco_unitario' => '100.00', 'taxa_iva' => 14,
+            'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]]);
 
         try {

@@ -34,10 +34,13 @@ final class GuardaEmissao
     }
 
     /**
-     * Art. 17.º n.º 5 do Regime Jurídico das Facturas (DP 71/25): em caso de falha de comunicação
-     * superior a 60 dias, o sistema bloqueia a emissão de novos documentos. Só conta o que a AGT
-     * ainda não recebeu/aceitou por falha nossa ou de rede (pendente, erro técnico, a aguardar
-     * intervenção): "inválido"/"rejeitado" são respostas da AGT, ou seja, a comunicação funcionou.
+     * Art. 17.º n.º 5 do Regime Jurídico das Facturas (DP 71/25): falha de comunicação
+     * superior a 60 dias bloqueia a emissão de novos documentos.
+     *
+     * Conta documentos ainda pendentes há mais de N dias e falhas de transporte
+     * explicitamente classificadas como REDE, usando updated_at (última tentativa).
+     * Erros locais, respostas de validação da AGT e divergências de payload que
+     * aguardam intervenção humana não provam falha de comunicação e não entram no prazo.
      */
     public static function garantirComunicacaoAgtEmDia(int $empresaId): void
     {
@@ -51,13 +54,34 @@ final class GuardaEmissao
             return;
         }
 
-        $emFalta = AgtSubmissao::query()
+        $limite = now()->subDays($dias);
+
+        $pendenteAntigo = AgtSubmissao::query()
             ->where('empresa_id', $empresaId)
-            ->whereIn('estado', [AgtSubmissao::PENDENTE, AgtSubmissao::ERRO, AgtSubmissao::AGUARDA_INTERVENCAO])
-            ->where('created_at', '<', now()->subDays($dias))
+            ->where('estado', AgtSubmissao::PENDENTE)
+            ->where('updated_at', '<', $limite)
             ->exists();
 
-        if ($emFalta) {
+        // A coluna erros é um array JSON. A leitura pelo cast evita diferenças
+        // de sintaxe de índices JSON entre MySQL e SQLite e considera todos os erros.
+        // lazyById limita a memória a blocos e permite parar assim que encontra REDE.
+        $falhaRedeAntiga = AgtSubmissao::query()
+            ->where('empresa_id', $empresaId)
+            ->where('estado', AgtSubmissao::ERRO)
+            ->where('updated_at', '<', $limite)
+            ->select(['id', 'erros'])
+            ->lazyById(500, 'id')
+            ->contains(static function (AgtSubmissao $submissao): bool {
+                foreach ((array) $submissao->erros as $erro) {
+                    if (is_array($erro) && ($erro['codigo'] ?? null) === 'REDE') {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+
+        if ($pendenteAntigo || $falhaRedeAntiga) {
             throw EmissaoNaoPermitidaException::comunicacaoAgtEmFalta($dias);
         }
     }

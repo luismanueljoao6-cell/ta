@@ -24,6 +24,7 @@ class GuardarProjetoMusicalRequest extends FormRequest
             'bpm' => ['nullable', 'integer', 'min:1', 'max:400'],
             'tom_base' => ['nullable', 'string', 'max:20'],
             'tipo_cobranca' => ['required', Rule::in(['hora', 'pacote'])],
+            'produto_faturacao_id' => ['nullable', 'required_if:tipo_cobranca,pacote', 'integer', Rule::exists('produtos', 'id')->where('empresa_id', $this->user()->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')],
             // Um pacote a 0 Kz nunca poderia gerar sinal (o serviço recusa-o) — falha logo aqui.
             'valor_pacote' => ['nullable', 'required_if:tipo_cobranca,pacote', 'numeric', 'min:0', 'max:999999999999', Rule::when($this->input('tipo_cobranca') === 'pacote', ['gt:0'])],
             'percentual_sinal' => ['nullable', 'numeric', 'min:0', 'max:100'],

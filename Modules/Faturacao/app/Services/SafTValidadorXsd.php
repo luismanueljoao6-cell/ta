@@ -47,7 +47,7 @@ class SafTValidadorXsd
 
         return $hash !== null
             && hash_equals(
-                '8b48b5a834ac91ad49e1d0e73fb843ce938db0b26182a3c020813a7b033389e2',
+                'c0d3410861cf2256a4088f05f92ba75dc616019af0ed69825c164bc15c7bb952',
                 $hash,
             );
     }

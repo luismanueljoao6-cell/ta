@@ -4,13 +4,14 @@ namespace Modules\Atelier\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Support\Dinheiro;
 
 class PedidoMaterial extends Model
 {
     protected $table = 'atelier_pedido_materiais';
 
-    protected $fillable = ['pedido_id', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'ordem'];
+    protected $fillable = ['pedido_id', 'produto_faturacao_id', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'ordem'];
 
     protected function casts(): array
     {
@@ -19,6 +20,11 @@ class PedidoMaterial extends Model
             'valor_unitario' => 'decimal:2',
             'valor_total' => 'decimal:2',
         ];
+    }
+
+    public function produtoFaturacao(): BelongsTo
+    {
+        return $this->belongsTo(Produto::class, 'produto_faturacao_id');
     }
 
     public function pedido(): BelongsTo

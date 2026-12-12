@@ -60,7 +60,9 @@ class ProdutoController extends Controller
         $empresaId = (int) $request->user()->empresa_id;
 
         $dados = $request->validate([
-            'codigo' => ['nullable', 'string', 'max:50'],
+            'codigo' => ['required', 'string', 'max:50'],
+            'saft_product_type' => ['required', Rule::in(['P', 'S', 'O', 'E', 'I'])],
+            'saft_product_number_code' => ['required', 'string', 'max:60'],
             'codigo_barras' => [
                 'nullable',
                 'regex:/^(?:[0-9]{8}|[0-9]{12}|[0-9]{13}|[0-9]{14})$/',
@@ -88,6 +90,21 @@ class ProdutoController extends Controller
         ]);
 
         return back()->with('sucesso', 'Produto adicionado.');
+    }
+
+    public function atualizarDadosSafT(Request $request, int $produtoId): RedirectResponse
+    {
+        $produto = Produto::query()->findOrFail($produtoId);
+        abort_unless((int) $produto->empresa_id === (int) $request->user()->empresa_id, 404);
+
+        $dados = $request->validate([
+            'saft_product_type' => ['required', Rule::in(['P', 'S', 'O', 'E', 'I'])],
+            'saft_product_number_code' => ['required', 'string', 'max:60'],
+        ]);
+
+        $produto->update($dados);
+
+        return back()->with('sucesso', 'Classificação SAF-T do produto actualizada. Os documentos já emitidos mantêm os seus snapshots.');
     }
 
     public function storeCategoria(Request $request): RedirectResponse

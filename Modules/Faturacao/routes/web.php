@@ -55,6 +55,7 @@ Route::middleware(['auth', 'tenant', 'papel.nao:Costureira,Engenheiro', 'subscri
         Route::get('/clientes', [ClienteController::class, 'index'])->name('clientes.index');
         Route::get('/clientes/{cliente}/conta-corrente', [ClienteController::class, 'contaCorrente'])->whereNumber('cliente')->middleware('permission:faturacao.documentos.ver')->name('clientes.conta-corrente');
         Route::post('/clientes', [ClienteController::class, 'store'])->name('clientes.store');
+        Route::put('/clientes/{cliente}/saft', [ClienteController::class, 'atualizarDadosSafT'])->whereNumber('cliente')->middleware('permission:faturacao.catalogo.gerir')->name('clientes.saft.update');
 
         Route::get('/produtos', [ProdutoController::class, 'index'])->name('produtos.index');
 
@@ -64,6 +65,7 @@ Route::middleware(['auth', 'tenant', 'papel.nao:Costureira,Engenheiro', 'subscri
         });
         Route::middleware('permission:faturacao.catalogo.gerir')->group(function () {
             Route::post('/produtos', [ProdutoController::class, 'store'])->name('produtos.store');
+            Route::put('/produtos/{produto}/saft', [ProdutoController::class, 'atualizarDadosSafT'])->whereNumber('produto')->name('produtos.saft.update');
             Route::post('/produtos/categorias', [ProdutoController::class, 'storeCategoria'])->name('produtos.categorias.store');
         });
 

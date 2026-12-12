@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
@@ -56,11 +57,39 @@ class FluxoFiscalIntegradoTest extends TestCase
             'faturacao.chave_privada_path' => $this->tmp.'/chave.pem',
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0, 0.0],
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '5001636863',
+            'faturacao.saft_software_validation_number' => '0',
         ]);
 
-        $this->empresa = Empresa::create(['nome_comercial' => 'Loja A', 'nif' => '5001636863']);
+        $this->empresa = Empresa::create([
+            'nome_comercial' => 'Loja A',
+            'nif' => '5001636863',
+            'numero_registo_comercial' => 'RC-5001636863',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'provincia' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
         file_put_contents($this->tmp.'/'.$this->empresa->nif.'.pem', $pem);
-        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente A', 'nif' => null]);
+        $this->cliente = Cliente::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Cliente A',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 2',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
     }
 
     protected function garantirChaveDaEmpresa(Empresa $empresa): void
@@ -72,16 +101,33 @@ class FluxoFiscalIntegradoTest extends TestCase
         }
     }
 
+    protected function produtoFiscal(Empresa $empresa): Produto
+    {
+        return Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => 'SERV-'.uniqid(),
+            'nome' => 'Serviço de teste',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-'.uniqid(),
+        ]);
+    }
+
     /** FA de 1140.00 (1000 + 14%), emitido e totalmente recebido. */
     protected function adiantamentoRecebido(?Empresa $empresa = null, ?Cliente $cliente = null): Fatura
     {
         $empresa ??= $this->empresa;
         $cliente ??= $this->cliente;
         $this->garantirChaveDaEmpresa($empresa);
+        $produto = $this->produtoFiscal($empresa);
 
         $faturas = app(FaturaService::class);
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($empresa, $cliente, [
-            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['produto_id' => $produto->id, 'descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         app(ReciboService::class)->emitir($empresa->id, $cliente->id, '1140.00', 'dinheiro', $fa->id);
@@ -95,10 +141,11 @@ class FluxoFiscalIntegradoTest extends TestCase
         $empresa ??= $this->empresa;
         $cliente ??= $this->cliente;
         $this->garantirChaveDaEmpresa($empresa);
+        $produto = $this->produtoFiscal($empresa);
 
         $faturas = app(FaturaService::class);
         $ft = $faturas->emitir($faturas->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['produto_id' => $produto->id, 'descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
@@ -153,35 +200,17 @@ class FluxoFiscalIntegradoTest extends TestCase
             $this->cliente->id,
             'credito',
             'Ajuste',
-            [['fatura_linha_id' => $fa->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '100.00', 'descricao' => 'Correção', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14]],
+            [['fatura_linha_id' => $fa->linhas()->firstOrFail()->id, 'tipo_ajuste' => 'valor', 'valor_ajuste' => '100.00', 'descricao' => 'Correção', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]],
             $fa->id,
         ));
         $this->assertSame('emitida', $nota->estado);
 
-        // A coerência interna tem de passar antes de qualquer exportação.
-        $this->assertSame([], app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear()));
-
-        $x = $this->saft($this->empresa);
-
-        // Documentos de venda: FA + FT (crédito, valores líquidos) e NC (débito).
-        $this->assertSame('3', $x->evaluate('string(//SalesInvoices/NumberOfEntries)'));
-        $this->assertSame('2000.00', $x->evaluate('string(//SalesInvoices/TotalCredit)'));
-        $this->assertSame('100.00', $x->evaluate('string(//SalesInvoices/TotalDebit)'));
-
-        // Recibos: 1140.00 (FA) + 640.00 (FT), cada um ligado ao documento de origem.
-        $this->assertSame('2', $x->evaluate('string(//Payments/NumberOfEntries)'));
-        $this->assertSame('1780.00', $x->evaluate('string(//Payments/TotalCredit)'));
-
-        $esperados = [$fa->numero_documento, $ft->numero_documento];
-        sort($esperados);
-        $this->assertSame($esperados, $this->valores($x, '//Payment/Line/SourceDocumentID/OriginatingON'));
-
-        // Os totais do ficheiro batem com a soma dos próprios documentos exportados.
-        $somaGross = 0;
-        foreach ($x->query('//Payment/DocumentTotals/GrossTotal') as $no) {
-            $somaGross += (int) round(((float) $no->nodeValue) * 100);
-        }
-        $this->assertSame(178000, $somaGross);
+        // Os movimentos internos reconciliam; a exportação continua bloqueada porque
+        // FA não pertence ao enum InvoiceType e Payments ainda não está serializado.
+        $errosSafT = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $textoSafT = implode("\n", $errosSafT);
+        $this->assertStringContainsString('FA não pertence ao enum InvoiceType', $textoSafT);
+        $this->assertStringContainsString('serializador SAF-T de Payments está bloqueado', $textoSafT);
     }
 
     public function test_abatimento_repetido_com_a_mesma_chave_devolve_o_original_sem_duplicar(): void
@@ -204,24 +233,53 @@ class FluxoFiscalIntegradoTest extends TestCase
 
     public function test_saft_e_abatimentos_ficam_isolados_por_empresa(): void
     {
-        $empresaB = Empresa::create(['nome_comercial' => 'Loja B', 'nif' => '5001636864']);
-        $clienteB = Cliente::create(['empresa_id' => $empresaB->id, 'nome' => 'Cliente B', 'nif' => null]);
+        $empresaB = Empresa::create([
+            'nome_comercial' => 'Loja B',
+            'nif' => '5001636864',
+            'numero_registo_comercial' => 'RC-5001636864',
+            'morada' => 'Rua de Teste, 3',
+            'municipio' => 'Luanda',
+            'provincia' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
+        $clienteB = Cliente::create([
+            'empresa_id' => $empresaB->id,
+            'nome' => 'Cliente B',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 4',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
 
         $fa = $this->adiantamentoRecebido();
         $this->faturaFinal($empresaB, $clienteB);
         $this->faturaFinal($empresaB, $clienteB);
 
-        $a = $this->saft($this->empresa);
+        // A empresa A tem FA e recibo: a pré-validação deve bloqueá-los até existir
+        // representação fiscal confirmada. A empresa B não pode herdar esses erros.
+        $errosA = app(SafTPreValidacao::class)->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
+        $textoA = implode("\n", $errosA);
+        $this->assertStringContainsString('FA não pertence ao enum InvoiceType', $textoA);
+        $this->assertStringContainsString('serializador SAF-T de Payments está bloqueado', $textoA);
+
+        $errosB = app(SafTPreValidacao::class)->validar($empresaB, now()->startOfYear(), now()->endOfYear());
+        $this->assertSame([], $errosB, implode("\n", $errosB));
+
         $b = $this->saft($empresaB);
-
-        // A empresa A tem só o FA; a B tem só as suas duas FT. Nada atravessa a fronteira.
-        $this->assertSame('5001636863', $a->evaluate('string(//Header/TaxRegistrationNumber)'));
-        $this->assertSame('1', $a->evaluate('string(//SalesInvoices/NumberOfEntries)'));
-        $this->assertSame('1', $a->evaluate('string(//Payments/NumberOfEntries)'));
-
         $this->assertSame('5001636864', $b->evaluate('string(//Header/TaxRegistrationNumber)'));
         $this->assertSame('2', $b->evaluate('string(//SalesInvoices/NumberOfEntries)'));
-        $this->assertSame('0', $b->evaluate('string(//Payments/NumberOfEntries)'));
+        // O serializador omite a secção Payments quando a empresa não tem pagamentos.
+        // A contagem XPath confirma o isolamento sem exigir uma secção vazia no XML.
+        $this->assertSame(0.0, (float) $b->evaluate('count(//Payments/Payment)'));
 
         // Um abatimento nunca liga documentos de empresas diferentes.
         $ftB = Fatura::withoutGlobalScopes()->where('empresa_id', $empresaB->id)->firstOrFail();

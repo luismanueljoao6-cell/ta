@@ -12,6 +12,7 @@ use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\EstudioMusica\Tests\Support\CriaDocumentosFiscais;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Tests\TestCase;
 
 require_once __DIR__.'/../Support/ComEstudioAutenticado.php';
@@ -41,7 +42,25 @@ class SessoesHttpTest extends TestCase
         $this->noTenantDe($this->admin);
 
         $this->cliente = Cliente::create(['empresa_id' => $this->admin->empresa_id, 'nome' => 'Artista Sessões']);
-        $this->sala = SalaEstudio::create(['empresa_id' => $this->admin->empresa_id, 'nome' => 'Sala A', 'preco_hora' => 5000]);
+        $codigoProduto = 'SALA-SESSOES-'.uniqid();
+        $produto = Produto::create([
+            'empresa_id' => $this->admin->empresa_id,
+            'codigo' => $codigoProduto,
+            'nome' => 'Serviço de sala',
+            'unidade' => 'UN',
+            'preco_unitario' => '5000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigoProduto,
+        ]);
+        $this->sala = SalaEstudio::create([
+            'empresa_id' => $this->admin->empresa_id,
+            'nome' => 'Sala A',
+            'preco_hora' => 5000,
+            'produto_faturacao_id' => $produto->id,
+        ]);
     }
 
     protected function projeto(string $tipo = 'hora', array $extra = []): ProjetoMusical

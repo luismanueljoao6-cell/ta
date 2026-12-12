@@ -7,6 +7,7 @@ use Illuminate\Support\Carbon;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\SafTExportService;
 use Tests\TestCase;
@@ -32,7 +33,13 @@ class ExportacaoSafTFronteirasDoPeriodoTest extends TestCase
         $caminho = sys_get_temp_dir().'/faturacao-teste-'.uniqid().'.pem';
         file_put_contents($caminho, $chavePrivadaPem);
 
-        config(['faturacao.chave_privada_path' => $caminho]);
+        config([
+            'faturacao.chave_privada_path' => $caminho,
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '4000000002',
+            'faturacao.saft_software_validation_number' => '0',
+        ]);
 
         $this->beforeApplicationDestroyed(function () use ($caminho) {
             @unlink($caminho);
@@ -51,12 +58,47 @@ class ExportacaoSafTFronteirasDoPeriodoTest extends TestCase
     {
         Carbon::setTestNow($agora);
 
-        $empresa = Empresa::create(['nome_comercial' => 'Empresa SAF-T', 'nif' => '400000002']);
-        $cliente = Cliente::create(['empresa_id' => $empresa->id, 'nome' => 'Cliente SAF-T', 'nif' => null]);
+        $empresa = Empresa::create([
+            'nome_comercial' => 'Empresa SAF-T',
+            'nif' => '4000000002',
+            'numero_registo_comercial' => 'RC-4000000002',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
+        $cliente = Cliente::create([
+            'empresa_id' => $empresa->id,
+            'nome' => 'Cliente SAF-T',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 2',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
+        $produto = Produto::create([
+            'empresa_id' => $empresa->id,
+            'codigo' => 'SERV-FRONTEIRA',
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '5000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-FRONTEIRA',
+        ]);
 
         app(FaturaService::class)->emitir(
             app(FaturaService::class)->criarRascunho($empresa, $cliente, [
-                ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 5000, 'taxa_iva' => 14],
+                ['produto_id' => $produto->id, 'descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 5000, 'taxa_iva' => 14, 'tax_point_date' => Carbon::now()->toDateString()],
             ])
         );
 

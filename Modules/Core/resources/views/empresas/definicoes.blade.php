@@ -8,7 +8,7 @@
             <h1 class="text-xl font-semibold text-slate-900">Definições da empresa</h1>
             <a href="{{ route('core.painel') }}" class="text-sm font-medium text-indigo-600 hover:text-indigo-500">&larr; Painel</a>
         </div>
-        <p class="mt-1 text-sm text-slate-500">Estes dados são usados nos documentos fiscais emitidos pela plataforma — confirma-os com atenção.</p>
+        <p class="mt-1 text-sm text-slate-500">Estes dados são usados nos documentos fiscais e no SAF-T — confirma-os com atenção.</p>
 
         @if ($errors->any())
             <div class="mt-4 rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
@@ -39,6 +39,12 @@
             <div>
                 <label for="nif" class="block text-sm font-medium text-slate-700">NIF</label>
                 <input id="nif" name="nif" value="{{ old('nif', $empresa->nif) }}" required
+                       class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+            </div>
+
+            <div>
+                <label for="numero_registo_comercial" class="block text-sm font-medium text-slate-700">N.º de registo comercial</label>
+                <input id="numero_registo_comercial" name="numero_registo_comercial" value="{{ old('numero_registo_comercial', $empresa->numero_registo_comercial) }}"
                        class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
             </div>
 
@@ -102,6 +108,23 @@
                         <p class="mt-1 text-xs text-slate-500">A taxa é uma preferência inicial; as taxas permitidas continuam limitadas pela configuração validada do sistema.</p>
                     </div>
                 </div>
+                <div class="mt-4">
+                    <label for="saft_tax_entity" class="block text-sm font-medium text-slate-700">Código da entidade fiscal (SAF-T)</label>
+                    <input id="saft_tax_entity" name="configuracoes_fiscais[saft_tax_entity]" value="{{ old('configuracoes_fiscais.saft_tax_entity', $fiscalEmpresa['saft_tax_entity'] ?? '') }}" maxlength="20"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <fieldset class="mt-4">
+                    <legend class="text-sm font-medium text-slate-700">Regimes especiais SAF-T</legend>
+                    <p class="mb-2 text-xs text-slate-500">Declara explicitamente os indicadores aplicáveis à empresa. Não actives opções sem confirmação do enquadramento.</p>
+                    @foreach (['saft_autofaturacao' => 'Autofaturação', 'saft_iva_caixa' => 'Regime de IVA de caixa', 'saft_faturacao_terceiros' => 'Faturação por terceiros'] as $campo => $rotulo)
+                        <label class="mb-2 flex items-center gap-2 text-sm text-slate-700">
+                            <input type="hidden" name="configuracoes_fiscais[{{ $campo }}]" value="0">
+                            <input type="checkbox" name="configuracoes_fiscais[{{ $campo }}]" value="1"
+                                   @checked(old('configuracoes_fiscais.'.$campo, $fiscalEmpresa[$campo] ?? false))>
+                            {{ $rotulo }}
+                        </label>
+                    @endforeach
+                </fieldset>
                 <fieldset class="mt-4">
                     <legend class="text-sm font-medium text-slate-700">Motivos de isenção/não sujeição disponíveis</legend>
                     <p class="mb-2 text-xs text-slate-500">A seleção apenas controla o que aparece nos formulários desta empresa; não altera a tabela legal central.</p>

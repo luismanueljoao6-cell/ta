@@ -18,6 +18,7 @@ use Modules\EstudioMusica\Services\NotificacaoEstudioService;
 use Modules\EstudioMusica\Services\PerfilArtistaService;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 
 /**
  * Nota sobre os parâmetros de rota: recebem sempre o id (int), nunca o
@@ -54,6 +55,7 @@ class ProjetoMusicalController extends Controller
     {
         return view('estudiomusica::projetos.criar', [
             'clientes' => Cliente::orderBy('nome')->get(),
+            'produtosServico' => Produto::query()->where('empresa_id', $request->user()->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'membrosEquipa' => User::query()
                 ->where('empresa_id', $request->user()->empresa_id)
                 ->where('ativo', true)
@@ -78,6 +80,7 @@ class ProjetoMusicalController extends Controller
         return view('estudiomusica::projetos.show', [
             'projeto' => $projeto,
             'estadosDisponiveis' => config('estudiomusica.estados_projeto'),
+            'produtosServico' => Produto::query()->where('empresa_id', $projeto->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
         ]);
     }
 
@@ -94,6 +97,31 @@ class ProjetoMusicalController extends Controller
         return back()->with('sucesso', $projeto->destaque_portfolio
             ? 'Projeto marcado como destaque na página pública.'
             : 'Projeto retirado do portfólio público.');
+    }
+
+    public function atualizarProdutoFiscal(Request $request, int $projeto): RedirectResponse
+    {
+        $projeto = ProjetoMusical::findOrFail($projeto);
+
+        if ($projeto->tipo_cobranca !== 'pacote') {
+            return back()->with('erro', 'O produto fiscal do pacote só se aplica a projetos com cobrança por pacote.');
+        }
+
+        $dados = $request->validate([
+            'produto_faturacao_id' => [
+                'required',
+                'integer',
+                Rule::exists('produtos', 'id')
+                    ->where('empresa_id', $projeto->empresa_id)
+                    ->where('ativo', true)
+                    ->where('saft_product_type', 'S')
+                    ->whereNotNull('saft_product_number_code'),
+            ],
+        ]);
+
+        $projeto->update($dados);
+
+        return back()->with('sucesso', 'Produto fiscal do pacote actualizado.');
     }
 
     public function atualizarEstado(Request $request, int $projeto, NotificacaoEstudioService $notificacao): RedirectResponse
@@ -136,6 +164,7 @@ class ProjetoMusicalController extends Controller
         $dados = $request->validate([
             'fatura_id' => ['required', 'integer'],
             'meio_pagamento' => ['required', Rule::in(['dinheiro', 'transferencia', 'multicaixa', 'outro'])],
+            'saft_payment_mechanism' => ['nullable', 'required_if:meio_pagamento,multicaixa', 'string', Rule::in(['MB', 'CD', 'CC'])],
             'valor' => ['nullable', 'numeric', 'gt:0', 'max:999999999999'],
         ]);
 
@@ -148,6 +177,7 @@ class ProjetoMusicalController extends Controller
                 $fatura,
                 $dados['meio_pagamento'],
                 $dados['valor'] ?? null,
+                $dados['saft_payment_mechanism'] ?? null,
             );
         } catch (InvalidArgumentException|DomainException $e) {
             return back()->with('erro', $e->getMessage());

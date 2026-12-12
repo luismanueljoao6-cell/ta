@@ -12,6 +12,7 @@ use Modules\EstudioMusica\Models\SessaoEstudio;
 use Modules\EstudioMusica\Models\SolicitacaoOrcamento;
 use Modules\EstudioMusica\Models\VersaoAudio;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Models\Produto;
 
 /**
  * Cria um estúdio completo — Administrador + um exemplar de cada recurso —
@@ -36,7 +37,25 @@ trait CriaEstudioComDados
         app(TenantManager::class)->clear();
 
         $cliente = Cliente::create(['empresa_id' => $empresaId, 'nome' => "Artista {$marca}"]);
-        $sala = SalaEstudio::create(['empresa_id' => $empresaId, 'nome' => "Sala {$marca}", 'preco_hora' => 5000]);
+        $codigoProduto = 'EST-SALA-'.$empresaId;
+        $produto = Produto::create([
+            'empresa_id' => $empresaId,
+            'codigo' => $codigoProduto,
+            'nome' => "Serviço de sala {$marca}",
+            'unidade' => 'UN',
+            'preco_unitario' => '5000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => $codigoProduto,
+        ]);
+        $sala = SalaEstudio::create([
+            'empresa_id' => $empresaId,
+            'nome' => "Sala {$marca}",
+            'preco_hora' => 5000,
+            'produto_faturacao_id' => $produto->id,
+        ]);
 
         $projeto = ProjetoMusical::create([
             'empresa_id' => $empresaId,

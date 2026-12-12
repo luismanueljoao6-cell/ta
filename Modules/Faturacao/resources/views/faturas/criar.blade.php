@@ -92,6 +92,11 @@
                              data-fatura-linha data-indice="{{ $indice }}">
                             <input type="text" name="linhas[{{ $indice }}][descricao]" value="{{ $linha['descricao'] ?? '' }}" placeholder="Descrição" required
                                    class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-4">
+                            <label class="col-span-12 text-xs text-slate-600 sm:col-span-4">
+                                Data do facto tributário
+                                <input type="date" name="linhas[{{ $indice }}][tax_point_date]" value="{{ $linha['tax_point_date'] ?? '' }}" required
+                                       class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                            </label>
                             <input type="number" name="linhas[{{ $indice }}][quantidade]" value="{{ $linha['quantidade'] ?? 1 }}" step="0.001" min="0.001" placeholder="Qtd" required
                                    class="col-span-4 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-1">
                             <input type="number" name="linhas[{{ $indice }}][preco_unitario_base]" value="{{ $precoBase }}" step="0.01" min="0" placeholder="Preço base (opcional)"
@@ -106,7 +111,12 @@
                                     <option value="{{ $codigo }}" @selected(($linha['operation_type'] ?? 'SG') === $codigo)>{{ $codigo }} — {{ $rotulo }}</option>
                                 @endforeach
                             </select>
-                            <input type="hidden" name="linhas[{{ $indice }}][produto_id]" value="{{ $linha['produto_id'] ?? '' }}">
+                            <select name="linhas[{{ $indice }}][produto_id]" required class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-4">
+                                <option value="">Seleccionar produto/serviço</option>
+                                @foreach ($produtos as $produto)
+                                    <option value="{{ $produto->id }}" @selected((string) ($linha['produto_id'] ?? '') === (string) $produto->id)>{{ $produto->nome }} — {{ $produto->codigo }}</option>
+                                @endforeach
+                            </select>
                             <button type="button" data-acao="remover-linha-fatura" class="col-span-1 text-red-500 hover:text-red-700" title="Remover" aria-label="Remover linha">✕</button>
                             @if ($aceitaIsencao)
                                 <label class="col-span-12" data-fatura-motivo @if ((float) $taxaLinha !== 0.0) hidden @endif>
@@ -132,6 +142,11 @@
                      data-fatura-linha data-indice="__INDICE__">
                     <input type="text" name="linhas[__INDICE__][descricao]" placeholder="Descrição" required
                            class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-4">
+                    <label class="col-span-12 text-xs text-slate-600 sm:col-span-4">
+                        Data do facto tributário
+                        <input type="date" name="linhas[__INDICE__][tax_point_date]" required
+                               class="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm">
+                    </label>
                     <input type="number" name="linhas[__INDICE__][quantidade]" value="1" step="0.001" min="0.001" placeholder="Qtd" required
                            class="col-span-4 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-1">
                     <input type="number" name="linhas[__INDICE__][preco_unitario_base]" step="0.01" min="0" placeholder="Preço base (opcional)"
@@ -146,7 +161,12 @@
                             <option value="{{ $codigo }}" @selected($codigo === 'SG')>{{ $codigo }} — {{ $rotulo }}</option>
                         @endforeach
                     </select>
-                    <input type="hidden" name="linhas[__INDICE__][produto_id]" value="">
+                    <select name="linhas[__INDICE__][produto_id]" required class="col-span-12 rounded-md border border-slate-300 px-2 py-1.5 text-sm sm:col-span-4">
+                        <option value="">Seleccionar produto/serviço</option>
+                        @foreach ($produtos as $produto)
+                            <option value="{{ $produto->id }}">{{ $produto->nome }} — {{ $produto->codigo }}</option>
+                        @endforeach
+                    </select>
                     <button type="button" data-acao="remover-linha-fatura" class="col-span-1 text-red-500 hover:text-red-700" title="Remover" aria-label="Remover linha">✕</button>
                     @if ($aceitaIsencao)
                         <label class="col-span-12" data-fatura-motivo hidden>

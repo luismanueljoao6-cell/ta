@@ -23,6 +23,31 @@ class AbatimentoAdiantamentoService
     public function __construct(protected ReciboService $recibos) {}
 
     /**
+     * Montante já recebido da FA e ainda disponível para abater numa FT,
+     * líquido de notas de crédito e de abatimentos anteriores.
+     */
+    public function disponivelCentimos(Fatura $adiantamento): int
+    {
+        GuardaEmissao::garantirTenant((int) $adiantamento->empresa_id);
+
+        $fa = Fatura::withoutGlobalScopes()
+            ->where('empresa_id', $adiantamento->empresa_id)
+            ->findOrFail($adiantamento->id);
+
+        if ($fa->tipoDocumentoFiscal() !== 'FA' || ! $fa->estaEmitido()) {
+            throw new \DomainException('O documento tem de ser uma fatura de adiantamento (FA) emitida.');
+        }
+
+        $resumo = $this->recibos->resumoDaFatura($fa);
+        $jaAbatido = (int) DB::table('adiantamento_abatimentos')
+            ->where('empresa_id', $fa->empresa_id)
+            ->where('fatura_adiantamento_id', $fa->id)
+            ->sum('valor_centimos');
+
+        return max(0, (int) $resumo['recebido'] - (int) $resumo['creditado'] - $jaAbatido);
+    }
+
+    /**
      * @param  string|int  $valor  em unidades monetárias (ex.: '500.00')
      * @param  string  $chave  chave de idempotência (8-64 caracteres: letras, números, _ e -)
      * @return array<string, mixed> linha do abatimento
@@ -48,6 +73,15 @@ class AbatimentoAdiantamentoService
 
         if ($faturaAdiantamentoId === $faturaFinalId) {
             throw new \InvalidArgumentException('O adiantamento e a fatura final têm de ser documentos diferentes.');
+        }
+
+        // O abatimento actual é apenas um movimento interno: não cria a nota
+        // de crédito exigida para regularizar fiscalmente a FA, nem gera um
+        // movimento correspondente na comunicação AGT. Não o apresentar como
+        // regularização fiscal enquanto a representação e homologação não
+        // estiverem confirmadas.
+        if (config('faturacao.agt.ativo') && ! config('faturacao.agt.abatimentos_homologados', false)) {
+            throw new \DomainException('O abatimento FA→FT ainda não está homologado como regularização fiscal AGT. A operação foi bloqueada; não basta o registo contabilístico interno.');
         }
 
         return DB::transaction(function () use ($empresaId, $faturaAdiantamentoId, $faturaFinalId, $centimos, $chave) {

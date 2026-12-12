@@ -56,7 +56,7 @@ class RegimeIvaEmissaoTest extends TestCase
             ])->save();
 
             $fatura = $faturas->criarRascunho($this->empresa, $this->cliente, [
-                ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14],
+                ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
             ]);
 
             try {

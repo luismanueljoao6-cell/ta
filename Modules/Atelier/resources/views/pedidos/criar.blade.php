@@ -35,6 +35,16 @@
         </div>
 
         <div>
+            <label class="mb-1 block text-xs font-medium text-slate-600">Produto/serviço fiscal *</label>
+            <select name="produto_faturacao_id" required class="w-full rounded-md border-slate-300 text-sm">
+                <option value="">Selecciona um produto do tipo serviço já classificado</option>
+                @foreach ($produtosServico as $produto)
+                    <option value="{{ $produto->id }}" @selected(old('produto_faturacao_id') == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div>
             <label class="mb-1 block text-xs font-medium text-slate-600">Descrição da peça *</label>
             <textarea name="descricao" required rows="3" class="w-full rounded-md border-slate-300 text-sm"
                       placeholder="Ex.: Vestido de noiva em cetim, decote coração, cauda média...">{{ old('descricao') }}</textarea>
@@ -91,6 +101,12 @@
             <div data-atelier-lista class="space-y-2">
                 @foreach (old('materiais', []) as $indice => $material)
                     <div data-atelier-linha class="mb-2 grid grid-cols-12 gap-2">
+                        <select name="materiais[{{ $indice }}][produto_faturacao_id]" required class="col-span-12 rounded-md border-slate-300 text-sm">
+                            <option value="">Produto fiscal (artigo)</option>
+                            @foreach ($produtosMaterial as $produto)
+                                <option value="{{ $produto->id }}" @selected(($material['produto_faturacao_id'] ?? '') == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                            @endforeach
+                        </select>
                         <input type="text" name="materiais[{{ $indice }}][descricao]" value="{{ $material['descricao'] ?? '' }}" placeholder="Descrição" class="col-span-6 rounded-md border-slate-300 text-sm">
                         <input type="number" step="0.01" name="materiais[{{ $indice }}][quantidade]" value="{{ $material['quantidade'] ?? 1 }}" placeholder="Qtd" class="col-span-2 rounded-md border-slate-300 text-sm">
                         <input type="number" step="0.01" name="materiais[{{ $indice }}][valor_unitario]" value="{{ $material['valor_unitario'] ?? '' }}" placeholder="Valor unit." class="col-span-3 rounded-md border-slate-300 text-sm">
@@ -100,6 +116,12 @@
             </div>
             <template data-atelier-template>
                 <div data-atelier-linha class="mb-2 grid grid-cols-12 gap-2">
+                    <select name="materiais[__INDICE__][produto_faturacao_id]" required class="col-span-12 rounded-md border-slate-300 text-sm">
+                        <option value="">Produto fiscal (artigo)</option>
+                        @foreach ($produtosMaterial as $produto)
+                            <option value="{{ $produto->id }}">{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                        @endforeach
+                    </select>
                     <input type="text" name="materiais[__INDICE__][descricao]" placeholder="Descrição" class="col-span-6 rounded-md border-slate-300 text-sm">
                     <input type="number" step="0.01" name="materiais[__INDICE__][quantidade]" value="1" placeholder="Qtd" class="col-span-2 rounded-md border-slate-300 text-sm">
                     <input type="number" step="0.01" name="materiais[__INDICE__][valor_unitario]" placeholder="Valor unit." class="col-span-3 rounded-md border-slate-300 text-sm">

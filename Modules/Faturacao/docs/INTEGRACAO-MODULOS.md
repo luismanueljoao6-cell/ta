@@ -20,7 +20,7 @@ A implementação delega nos serviços de domínio do módulo Faturação. Os m�
 ## Linhas fiscais
 
 Cada linha pode declarar:
-- `operation_type`: classificação AGT da operação (por exemplo, `SG` serviço geral ou `TB` transmissão de bens);
+- `operation_type`: classificação AGT da operação (por exemplo, `SG` serviço geral ou `TB` transmissão de bens). Com a comunicação AGT activa, é obrigatório declará-la nas linhas ligadas a produtos do catálogo, pois o modelo de produto ainda não permite inferir com segurança se se trata de bem ou serviço;
 - `preco_unitario_base`: preço unitário antes de descontos;
 - `preco_unitario`: preço unitário líquido, depois de descontos.
 

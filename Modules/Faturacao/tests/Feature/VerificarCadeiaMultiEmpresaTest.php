@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
@@ -69,7 +70,7 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
         $faturas = app(FaturaService::class);
 
         return $faturas->emitir($faturas->criarRascunho($empresa, $cliente, [
-            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
     }
 
@@ -140,6 +141,9 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
 
     protected function prepararAgt(Empresa $empresa): void
     {
+        // A auditoria só precisa do registo pendente; não deve executar jobs que contactem a AGT.
+        Queue::fake();
+
         $software = $this->gerarChave($this->dir.'/software.pem');
 
         config([
@@ -148,8 +152,8 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.software.chave_privada_path' => $software,
-            'faturacao.agt.software.signature_version' => null,
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.agt.software.signature_version' => 1,
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
 
         Http::fake([

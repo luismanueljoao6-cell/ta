@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
+use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Services\AbatimentoAdiantamentoService;
@@ -56,7 +57,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $fa = $faturas->emitir($faturas->criarRascunhoAdiantamento($this->empresa, $this->cliente, [
-            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Adiantamento', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '1140.00', 'dinheiro', $fa->id);
@@ -68,7 +69,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
     {
         $faturas = app(FaturaService::class);
         $ft = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Venda final', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         return Fatura::withoutGlobalScopes()->findOrFail($ft->id);
@@ -89,7 +90,7 @@ class AdiantamentoNotaCreditoTest extends TestCase
             'descricao' => 'Correção',
             'quantidade' => 1,
             'preco_unitario' => $valor,
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
         ]];
     }
 
@@ -116,6 +117,47 @@ class AdiantamentoNotaCreditoTest extends TestCase
         } finally {
             $tenant->clear();
         }
+    }
+
+    public function test_gateway_calcula_disponivel_da_fa_liquido_de_notas_de_credito_e_abatimentos(): void
+    {
+        $fa = $this->adiantamentoRecebido();
+        $ft = $this->faturaFinal();
+        $gateway = app(FaturacaoGateway::class);
+
+        $this->assertSame(114000, $gateway->disponivelAdiantamentoCentimos($fa));
+
+        $this->abater($fa, $ft, '500.00');
+        $this->assertSame(64000, $gateway->disponivelAdiantamentoCentimos($fa));
+
+        $notas = app(NotaCreditoDebitoService::class);
+        $nota = $notas->emitir($notas->criarRascunho(
+            $this->empresa->id,
+            $this->cliente->id,
+            'credito',
+            'Regularização parcial do adiantamento',
+            $this->linhaNc($fa, '100.00'),
+            $fa->id,
+        ));
+
+        $this->assertSame('emitida', $nota->estado);
+        $this->assertSame(52600, $gateway->disponivelAdiantamentoCentimos($fa));
+    }
+
+    public function test_abatimento_fa_ft_fica_bloqueado_quando_agt_esta_ativa_sem_homologacao(): void
+    {
+        $fa = $this->adiantamentoRecebido();
+        $ft = $this->faturaFinal();
+
+        config([
+            'faturacao.agt.ativo' => true,
+            'faturacao.agt.abatimentos_homologados' => false,
+        ]);
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('não está homologado como regularização fiscal AGT');
+
+        $this->abater($fa, $ft, '500.00');
     }
 
     public function test_anulacao_total_de_adiantamento_abatido_e_recusada(): void

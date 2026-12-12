@@ -48,44 +48,7 @@ class FaturacaoEstudioService
     {
         $this->exigirCobrancaPorPacote($projeto);
 
-        // Sinal/adiantamento não pode ser emitido como FT. A AGT prevê FA;
-        // aguardar o suporte fiscal explícito desse tipo no módulo Faturação.
-        if (config('faturacao.agt.ativo')) {
-            throw new DomainException('A faturação de sinais do Estúdio ainda não está habilitada com a AGT ativa: o adiantamento deve usar o tipo FA, não uma fatura FT normal.');
-        }
-
-        return DB::transaction(function () use ($projeto) {
-            // Lock na linha do projeto: um duplo clique (ou dois pedidos em
-            // simultâneo) não pode emitir dois sinais — um documento fiscal
-            // emitido não se apaga, só se anula com nota de crédito.
-            $projeto = ProjetoMusical::query()->lockForUpdate()->findOrFail($projeto->id);
-
-            $this->exigirProjetoAtivo($projeto);
-
-            // "Viva" = emitida e não totalmente creditada: um sinal anulado por nota de crédito
-            // pode ser emitido outra vez.
-            if ($projeto->faturasAtivas('sinal')->isNotEmpty()) {
-                throw new InvalidArgumentException('O sinal deste projeto já foi emitido.');
-            }
-
-            $percentual = $projeto->percentualSinalEfetivo();
-            $sinal = $this->percentagemEmCentimos(Dinheiro::centimos($projeto->valor_pacote), $percentual);
-
-            if ($sinal <= 0) {
-                throw new InvalidArgumentException('O valor do sinal tem de ser superior a zero — confirma o valor do pacote e a percentagem do sinal.');
-            }
-
-            $fatura = $this->criarEEmitirFatura($projeto->empresa, $projeto->cliente, [[
-                'descricao' => "Sinal ({$percentual}%) - Projeto \"{$projeto->nome}\"",
-                'quantidade' => 1,
-                'preco_unitario' => Dinheiro::formatar($sinal),
-                'taxa_iva' => (string) config('faturacao.taxa_iva_geral'),
-            ]]);
-
-            $projeto->faturas()->attach($fatura->id, ['tipo' => 'sinal']);
-
-            return $fatura;
-        });
+        throw new DomainException('A emissão de sinais está bloqueada: o adiantamento exige uma FA e a regularização fiscal correspondente. O SAF-T AO 1.01_01 adoptado ainda não suporta esse fluxo; não será emitida uma FT normal como substituição.');
     }
 
     /**
@@ -107,7 +70,23 @@ class FaturacaoEstudioService
 
             $this->exigirProjetoAtivo($projeto);
 
-            // Tudo sem IVA: o IVA é acrescentado pela fatura (sinal + saldo = pacote + IVA).
+            if ($projeto->estado !== 'concluido' || $projeto->concluido_em === null) {
+                throw new InvalidArgumentException('O projecto tem de estar concluído e ter data de conclusão antes da factura final.');
+            }
+            if ($projeto->faturasAtivas('sinal')->isNotEmpty()) {
+                throw new DomainException('Existe um sinal fiscal emitido sem fluxo FA/regularização homologado; a factura final fica bloqueada para evitar dupla facturação.');
+            }
+            if ($projeto->produto_faturacao_id === null) {
+                throw new InvalidArgumentException('Associa um produto fiscal de serviço ao projecto antes de emitir a factura final.');
+            }
+
+            $produtoPacote = $this->faturacao->obterProdutoFiscal(
+                (int) $projeto->empresa_id,
+                (int) $projeto->produto_faturacao_id,
+                'S',
+            );
+
+            // Tudo sem IVA: a factura final só é emitida após a prestação concluída.
             $restante = Dinheiro::centimos($projeto->valor_pacote) - $projeto->faturadoSemIvaCentimos();
 
             if ($restante <= 0) {
@@ -115,10 +94,13 @@ class FaturacaoEstudioService
             }
 
             $fatura = $this->criarEEmitirFatura($projeto->empresa, $projeto->cliente, [[
+                'produto_id' => $produtoPacote->id,
                 'descricao' => "Saldo final - Projeto \"{$projeto->nome}\"",
                 'quantidade' => 1,
                 'preco_unitario' => Dinheiro::formatar($restante),
-                'taxa_iva' => (string) config('faturacao.taxa_iva_geral'),
+                'taxa_iva' => (string) $produtoPacote->taxa_iva,
+                'operation_type' => 'SG',
+                'tax_point_date' => $projeto->concluido_em->toDateString(),
             ]]);
 
             $projeto->faturas()->attach($fatura->id, ['tipo' => 'saldo_final']);
@@ -155,6 +137,19 @@ class FaturacaoEstudioService
         }
 
         $sala = $sessao->salaEstudio;
+        if ($sessao->fim_real === null) {
+            throw new InvalidArgumentException('Regista o check-out real da sessão antes de emitir a factura.');
+        }
+        if ($sala->produto_faturacao_id === null) {
+            throw new InvalidArgumentException('Associa um produto fiscal de serviço à sala antes de cobrar sessões.');
+        }
+        $produtoSessao = $this->faturacao->obterProdutoFiscal(
+            (int) $sessao->empresa_id,
+            (int) $sala->produto_faturacao_id,
+            'S',
+        );
+        $dataFactoTributario = $sessao->fim_real->toDateString();
+
         $minutos = $sessao->duracaoMinutos();
         $precoHora = Dinheiro::centimos($sala->preco_hora);
         $total = Dinheiro::porMinutos($minutos, $precoHora);
@@ -200,11 +195,14 @@ class FaturacaoEstudioService
         }
 
         $fatura = $this->criarEEmitirFatura($sessao->empresa, $sessao->cliente, [[
+            'produto_id' => $produtoSessao->id,
             'descricao' => $descricao,
             'quantidade' => 1,
             'preco_unitario' => Dinheiro::formatar($total),
             'preco_unitario_base' => Dinheiro::formatar($precoUnitarioBase),
-            'taxa_iva' => (string) config('faturacao.taxa_iva_geral'),
+            'taxa_iva' => (string) $produtoSessao->taxa_iva,
+            'operation_type' => 'SG',
+            'tax_point_date' => $dataFactoTributario,
         ]]);
 
         $cupom?->marcarComoUsado();
@@ -225,9 +223,9 @@ class FaturacaoEstudioService
      *
      * @throws InvalidArgumentException|DomainException
      */
-    public function registrarRecibo(ProjetoMusical $projeto, Fatura $fatura, string $meioPagamento, string|int|null $valor = null): Recibo
+    public function registrarRecibo(ProjetoMusical $projeto, Fatura $fatura, string $meioPagamento, string|int|null $valor = null, ?string $saftPaymentMechanism = null): Recibo
     {
-        return DB::transaction(function () use ($projeto, $fatura, $meioPagamento, $valor) {
+        return DB::transaction(function () use ($projeto, $fatura, $meioPagamento, $valor, $saftPaymentMechanism) {
             $pertenceAoProjeto = (int) $fatura->empresa_id === (int) $projeto->empresa_id
                 && $projeto->faturas()->where('faturas.id', $fatura->id)->exists();
 
@@ -253,6 +251,7 @@ class FaturacaoEstudioService
                 $valor,
                 $meioPagamento,
                 (int) $fatura->id,
+                $saftPaymentMechanism,
             );
 
             $projeto->recibos()->attach($recibo->id);
@@ -262,7 +261,7 @@ class FaturacaoEstudioService
     }
 
     /**
-     * @param  array<int, array{descricao: string, quantidade: int|float, preco_unitario: string, taxa_iva: string}>  $linhas
+     * @param  array<int, array{produto_id: int, descricao: string, quantidade: int|float, preco_unitario: string, taxa_iva: string, tax_point_date: string}>  $linhas
      */
     protected function criarEEmitirFatura(Empresa $empresa, Cliente $cliente, array $linhas): Fatura
     {

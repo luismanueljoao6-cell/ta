@@ -87,8 +87,8 @@ class AgtClient
             throw AgtException::configuracaoInvalida("ambiente '{$ambiente}' (usa homologacao ou producao).");
         }
 
-        if ($ambiente === 'producao' && (string) config('faturacao.saft_numero_certificado', '0') === '0') {
-            throw AgtException::configuracaoInvalida('produção exige o número de certificação do software (FATURACAO_SAFT_NUMERO_CERTIFICADO).');
+        if ($ambiente === 'producao' && (string) config('faturacao.saft_software_validation_number', '0') === '0') {
+            throw AgtException::configuracaoInvalida('produção exige o número de validação do software atribuído pela AGT (FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER).');
         }
 
         $base = rtrim((string) config("faturacao.agt.urls.{$ambiente}"), '/');

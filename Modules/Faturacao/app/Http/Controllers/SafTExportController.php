@@ -28,6 +28,24 @@ class SafTExportController extends Controller
         $disco = Storage::disk('local');
 
         $ficheiros = collect($disco->files("faturacao/saft/{$empresaId}"))
+            ->filter(function (string $c) use ($disco, $empresaId): bool {
+                if (! preg_match('/^faturacao\\/saft\\/'.$empresaId.'\\/SAFT_\\d{4}-\\d{2}-\\d{2}_\\d{4}-\\d{2}-\\d{2}\\.xml$/', $c)) {
+                    return false;
+                }
+
+                $base = pathinfo($c, PATHINFO_FILENAME);
+                $meta = "faturacao/saft/{$empresaId}/meta/{$base}.json";
+
+                if (! $disco->exists($meta)) {
+                    return false;
+                }
+
+                $dados = json_decode((string) $disco->get($meta), true);
+
+                return is_array($dados)
+                    && ($dados['estado'] ?? null) === GerarSafTJob::ESTADO_VALIDADO
+                    && ($dados['xsd_referencia_1_01_01_verificada'] ?? false) === true;
+            })
             ->map(fn (string $c) => [
                 'nome' => basename($c),
                 'tamanho' => $disco->size($c),
@@ -75,9 +93,23 @@ class SafTExportController extends Controller
     {
         abort_unless(preg_match('/^SAFT_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}\.xml$/', $ficheiro) === 1, 404);
 
-        $caminho = "faturacao/saft/{$this->empresaId($request)}/{$ficheiro}";
-        abort_unless(Storage::disk('local')->exists($caminho), 404);
+        $empresaId = $this->empresaId($request);
+        $disco = Storage::disk('local');
+        $caminho = "faturacao/saft/{$empresaId}/{$ficheiro}";
+        abort_unless($disco->exists($caminho), 404);
 
-        return Storage::disk('local')->download($caminho, $ficheiro, ['Content-Type' => 'application/xml']);
+        $base = pathinfo($ficheiro, PATHINFO_FILENAME);
+        $meta = "faturacao/saft/{$empresaId}/meta/{$base}.json";
+        abort_unless($disco->exists($meta), 404);
+
+        $dados = json_decode((string) $disco->get($meta), true);
+        abort_unless(
+            is_array($dados)
+            && ($dados['estado'] ?? null) === GerarSafTJob::ESTADO_VALIDADO
+            && ($dados['xsd_referencia_1_01_01_verificada'] ?? false) === true,
+            404,
+        );
+
+        return $disco->download($caminho, $ficheiro, ['Content-Type' => 'application/xml']);
     }
 }

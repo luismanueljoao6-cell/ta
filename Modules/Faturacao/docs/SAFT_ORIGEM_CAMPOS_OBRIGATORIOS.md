@@ -29,13 +29,13 @@ Esta fase é exclusivamente documental. Não altera modelos, migrations, snapsho
 | Header.ProductCompanyTaxID | Sem origem confirmada | Não congelado | Identificar NIF legal do produtor do software e gerir configuração auditável |
 | Header.SoftwareValidationNumber | Configuração actual `faturacao.saft_numero_certificado` é emitida como `SoftwareCertificateNumber` | Não existe prova de equivalência entre certificado interno e número de validação XSD | Mapear o campo correcto; usar valor permitido pelo XSD apenas quando a regra aplicável estiver confirmada |
 | Header.ProductID / ProductVersion | Configuração `faturacao.agt.software.product_id` e `product_version` | Configuração actual, não snapshot por documento | Confirmar identidade formal da aplicação e empresa produtora; versionar a informação usada em cada exportação |
-| Customer.CustomerID | Snapshot v3 novo: `identificadores_saft.customer_id` (sha256-v1); não consultar `cliente.id` durante exportação | Snapshots anteriores a FATURAÇÃO-17 não têm o ID e continuam legados | Consumir o ID congelado; bloquear snapshots sem ID válido |
+| Customer.CustomerID | Snapshot v3 novo: `identificadores_saft.customer_id` (sha256-v2); não consultar `cliente.id` durante exportação | Snapshots anteriores a FATURAÇÃO-17 não têm o ID e continuam legados | Consumir o ID congelado; bloquear snapshots sem ID válido |
 | Customer.AccountID | Sem campo contabilístico confirmado no modelo/snapshot consultado | Não congelado | Integrar plano de contas/mapeamento contabilístico ou bloquear se não existir conta válida |
 | Customer.CustomerTaxID / CompanyName | Cadastro actual no MasterFiles; snapshot v3 guarda NIF e nome | Dados históricos disponíveis no snapshot de factura/nota e recibo | Construir Customer a partir dos snapshots e aplicar regra explícita para NIF ausente |
 | Customer.BillingAddress | Cadastro/snapshot guarda morada em texto, país e alguns dados do emitente; não há estrutura BillingAddress confirmada | Morada histórica em texto, sem todos os componentes estruturados | Definir estrutura e capturar componentes no momento da emissão; não decompor texto antigo por heurística |
 | Customer.SelfBillingIndicator | Sem campo de autofacturação confirmado | Não congelado | Definir origem no processo/documento e capturar explicitamente; não assumir sempre falso |
 | Product.ProductType | Modelo Produto não tem classificação SAF-T explícita; existe `controla_stock` | Não congelado | Criar classificação explícita com valores aceites pelo XSD e regra de atribuição; nunca inferir de stock |
-| Product.ProductCode | Snapshot v3 novo: `linhas[].produto.identificadores_saft.product_code` (sha256-v1), quando há produto persistido | Snapshots anteriores a FATURAÇÃO-17 não têm o ID; linhas livres mantêm ProductCode nulo | Consumir o ID congelado; bloquear produtos sem ID válido e não inventar produto para linhas livres |
+| Product.ProductCode | Snapshot v3 novo: `linhas[].produto.identificadores_saft.product_code` (sha256-v2), quando há produto persistido | Snapshots anteriores a FATURAÇÃO-17 não têm o ID; linhas livres mantêm ProductCode nulo | Consumir o ID congelado; bloquear produtos sem ID válido e não inventar produto para linhas livres |
 | Product.ProductDescription | Cadastro actual; snapshot v3 guarda descrição congelada | Informação histórica disponível para linhas com produto | Gerar MasterFiles a partir dos snapshots efectivamente referenciados |
 | Product.ProductNumberCode | Sem campo de origem confirmado no modelo/snapshot consultado | Não congelado | Identificar a semântica operacional e fonte verificável; não copiar automaticamente código interno ou código de barras |
 | Invoice.DocumentStatus | Exportador coloca `InvoiceStatus` directamente em Invoice; não constrói o grupo completo | Modelo guarda estado actual e datas do documento; snapshot não demonstra todos os componentes | Mapear estado, data de estado, origem e origem de facturação; definir legado sem data histórica |
@@ -56,7 +56,7 @@ Esta fase é exclusivamente documental. Não altera modelos, migrations, snapsho
 O código de captura congela, entre outros:
 - Emitente: empresa, nomes legal/comercial, NIF, regime fiscal, morada, município e província.
 - Adquirente: ID interno, nome, NIF, país e morada.
-- Linhas: ID/código/descrição/unidade do produto quando existe, ProductCode SAF-T sha256-v1 quando existe produto persistido, descrição da linha, quantidade, preço, taxa, valores e motivo de isenção. O CustomerID SAF-T também é congelado no bloco identificadores_saft.
+- Linhas: ID/código/descrição/unidade do produto quando existe, ProductCode SAF-T sha256-v2 quando existe produto persistido, descrição da linha, quantidade, preço, taxa, valores e motivo de isenção. O CustomerID SAF-T também é congelado no bloco identificadores_saft.
 
 Não congela actualmente todos os elementos XSD. Desde FATURAÇÃO-17, CustomerID e ProductCode são congelados para novas emissões; continuam sem origem aprovada AccountID, morada estruturada, SelfBillingIndicator, ProductType, ProductNumberCode e TaxPointDate. Snapshots anteriores à implementação não são enriquecidos retroactivamente.
 
@@ -93,3 +93,40 @@ Antes de alterar snapshots ou XML, têm de estar aprovadas e testáveis:
 ## Limites
 
 Documento de análise técnica. Não altera o comportamento da aplicação, não valida XML e não declara conformidade SAF-T, homologação ou aceitação AGT.
+
+
+## Actualização de origens e captura — 2026-12-07
+
+A implementação agora dispõe das seguintes origens para novas emissões:
+
+| Campo SAF-T | Origem congelada / configuração | Regra de segurança |
+|---|---|---|
+| Header.CompanyID | `Empresa.numero_registo_comercial` | Obrigatório; não reutilizar NIF |
+| Header.TaxEntity | `Empresa.configuracoes.faturacao.saft_tax_entity` | Obrigatório por empresa; sem valor presumido |
+| Header.ProductCompanyTaxID | `FATURACAO_SAFT_PRODUCT_COMPANY_TAX_ID` | NIF do produtor do software; obrigatório |
+| Header.SoftwareValidationNumber | `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER` (fallback legado `FATURACAO_SAFT_NUMERO_CERTIFICADO`) | Fonte única partilhada com a API AGT; `0` bloqueia produção |
+| Header.ProductID | `FATURACAO_SAFT_PRODUCT_ID` | Formato exigido pelo XSD: Nome da aplicação/Nome da empresa produtora |
+| Customer.AccountID | Campo opcional `clientes.saft_account_id` | Se não houver plano de contas, usar o literal XSD `Desconhecido` |
+| Customer.BillingAddress | `morada_detalhe`, `morada_cidade`, código postal, província e país | Capturado na emissão; país em ISO alfa-2 |
+| Customer.SelfBillingIndicator | `clientes.saft_self_billing_indicator` | Capturado explicitamente; autofaturação activa permanece bloqueada |
+| Product.ProductType / ProductNumberCode | `produtos.saft_product_type` e `produtos.saft_product_number_code` | Capturados no snapshot; não inferir de `controla_stock` |
+| Invoice.Line.TaxPointDate | `fatura_linhas.tax_point_date` / `notas_credito_debito_linhas.tax_point_date` | Data exigida na emissão; notas de crédito herdam a data da linha original |
+| Invoice.SourceID / SourceBilling | `FATURACAO_SAFT_SOURCE_ID` e origem `P` | Congelados no snapshot; origem integrada/manual exige mapeamento próprio |
+| Invoice.SpecialRegimes | Configuração fiscal por empresa | Todos os indicadores são declarados; regimes activos sem tratamento fiscal completo bloqueiam exportação |
+
+Facturas/notas usam snapshot v4 e recibos snapshot v2. O auditor integrado na pré-validação bloqueia snapshots antigos/incompletos, sem os completar com dados actuais. O serializador Payments permanece bloqueado para períodos com recibos. A implementação ainda aguarda execução dos testes e validação integral pelo XSD 1.01_01.
+
+
+### Versão dos identificadores
+
+O algoritmo activo passou a `sha256-v2`. CustomerID inclui morada estruturada, conta SAF-T, contactos e indicador de autofaturação; ProductCode inclui ProductType e ProductNumberCode. Facturas/notas usam snapshot v4 e recibos v2. Os snapshots anteriores não são reescritos.
+
+### Origens nos módulos Atelier e Estúdio
+
+| Documento | Produto mestre | TaxPointDate | Bloqueio |
+|---|---|---|---|
+| Factura de pedido Atelier | `atelier_pedidos.produto_faturacao_id` (S) e `atelier_pedido_materiais.produto_faturacao_id` (P) | `atelier_pedidos.servico_concluido_em` | Não factura antes de Pronto para Retirada; cada material tem de estar mapeado |
+| Factura de sessão Estúdio | `salas_estudio.produto_faturacao_id` (S) | `sessoes_estudio.fim_real` | Exige check-out real e produto fiscal activo |
+| Factura de pacote Estúdio | `projetos_musicais.produto_faturacao_id` (S) | `projetos_musicais.concluido_em` | Exige projecto concluído; sinal/FA permanece bloqueado |
+
+A fachada `FaturacaoGateway::obterProdutoFiscal` valida empresa, estado activo, tipo, ProductNumberCode e taxa IVA permitida. Produtos isentos não podem ser usados nestas integrações sem fundamento fiscal explícito por linha.

@@ -220,6 +220,7 @@ class NotaCreditoDebitoService
             foreach (array_values($linhas) as $indice => $dadosLinha) {
                 (new NotaCreditoDebitoLinha([
                     'nota_credito_debito_id' => $nota->id,
+                    'produto_id' => $dadosLinha['produto_id'] ?? null,
                     'fatura_linha_id' => $dadosLinha['fatura_linha_id'] ?? null,
                     'tipo_ajuste' => $dadosLinha['tipo_ajuste'] ?? null,
                     'descricao' => $dadosLinha['descricao'],
@@ -230,6 +231,7 @@ class NotaCreditoDebitoService
                     'operation_type' => isset($dadosLinha['operation_type']) ? strtoupper(trim((string) $dadosLinha['operation_type'])) : null,
                     'motivo_isencao' => $debitoSemIva ? null : ValidacaoLinhas::normalizarMotivo($dadosLinha['motivo_isencao'] ?? null),
                     'ordem' => $indice,
+                    'tax_point_date' => $dadosLinha['tax_point_date'] ?? null,
                 ]))->calcularValores()->save();
             }
 
@@ -284,6 +286,7 @@ class NotaCreditoDebitoService
 
             return [
                 'fatura_linha_id' => $original->id,
+                'produto_id' => $original->produto_id,
                 'tipo_ajuste' => $tipoAjuste,
                 'descricao' => $original->descricao,
                 'quantidade' => $quantidade,
@@ -291,6 +294,7 @@ class NotaCreditoDebitoService
                 'preco_unitario_base' => $tipoAjuste === 'valor' ? $preco : ($original->preco_unitario_base ?? $original->preco_unitario),
                 'taxa_iva' => $original->taxa_iva,
                 'operation_type' => $original->operation_type,
+                'tax_point_date' => $original->tax_point_date?->format('Y-m-d'),
                 'motivo_isencao' => $original->motivo_isencao,
             ];
         }, $linhas));
@@ -322,6 +326,26 @@ class NotaCreditoDebitoService
                 }
 
                 $this->reconstruirRascunhoCreditoAntesDaEmissao($nota);
+
+                // Uma ND pode estar associada a uma factura. Revalidar essa ligação
+                // no momento irreversível da emissão, não confiar apenas no rascunho.
+                if ($nota->tipo === 'debito' && $nota->fatura_id !== null) {
+                    $origem = Fatura::withoutGlobalScopes()
+                        ->where('empresa_id', $nota->empresa_id)
+                        ->lockForUpdate()
+                        ->find($nota->fatura_id);
+
+                    if (! $origem
+                        || ! $origem->estaEmitido()
+                        || (int) $origem->cliente_id !== (int) $nota->cliente_id) {
+                        throw new \DomainException('A factura de origem da nota de débito deixou de ser válida para esta empresa e cliente.');
+                    }
+                }
+                // NC herda a data original; ND tem de a declarar no próprio rascunho.
+                ValidacaoLinhas::validarDatasFactoTributario(
+                    $nota->linhas()->orderBy('ordem')->get(),
+                    $nota->tipoDocumentoFiscal(),
+                );
                 $this->recalcularTotais($nota);
                 $this->garantirDebitoSemIva($nota);
                 $this->garantirLimiteDeCredito($nota);

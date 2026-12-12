@@ -73,7 +73,7 @@ class AssinaturaJwsTest extends TestCase
     protected function emitir(Empresa $empresa, Cliente $cliente): Fatura
     {
         $servico = app(FaturaService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
 
         return $servico->emitir($servico->criarRascunho($empresa, $cliente, $linhas));
     }
@@ -155,7 +155,7 @@ class AssinaturaJwsTest extends TestCase
         config(['faturacao.agt.ativo' => true]);
 
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('tipo RG');
+        $this->expectExceptionMessage('A comunicação AGT de recibos RC permanece bloqueada');
 
         app(ReciboService::class)->emitir(1, 1, '100.00', 'dinheiro');
     }

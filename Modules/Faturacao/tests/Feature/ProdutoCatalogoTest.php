@@ -73,6 +73,8 @@ class ProdutoCatalogoTest extends TestCase
                 'unidade' => 'un',
                 'preco_unitario' => '250.00',
                 'taxa_iva' => '14',
+                'saft_product_type' => 'P',
+                'saft_product_number_code' => 'AGUA-15',
             ])
             ->assertSessionHasNoErrors();
 
@@ -90,6 +92,9 @@ class ProdutoCatalogoTest extends TestCase
         $this->actingAs($this->utilizador)
             ->post(route('faturacao.produtos.store'), [
                 'nome' => 'Produto A',
+                'codigo' => 'PROD-A',
+                'saft_product_type' => 'P',
+                'saft_product_number_code' => 'PROD-A',
                 'codigo_barras' => '5601234567890',
                 'preco_unitario' => '100.00',
             ])
@@ -98,6 +103,9 @@ class ProdutoCatalogoTest extends TestCase
         $this->actingAs($this->utilizador)
             ->post(route('faturacao.produtos.store'), [
                 'nome' => 'Produto B',
+                'codigo' => 'PROD-B',
+                'saft_product_type' => 'P',
+                'saft_product_number_code' => 'PROD-B',
                 'codigo_barras' => '5601234567890',
                 'preco_unitario' => '200.00',
             ])
@@ -120,6 +128,9 @@ class ProdutoCatalogoTest extends TestCase
         $this->actingAs($this->utilizador)
             ->post(route('faturacao.produtos.store'), [
                 'nome' => 'Produto inválido',
+                'codigo' => 'INVALIDO',
+                'saft_product_type' => 'P',
+                'saft_product_number_code' => 'INVALIDO',
                 'categoria_id' => $categoriaAlheia->id,
                 'preco_unitario' => '100.00',
             ])

@@ -6,12 +6,16 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\AgtDocumentoBuilder;
 use Modules\Faturacao\Services\AgtSerieService;
@@ -40,9 +44,14 @@ class AgtSubmissaoTest extends TestCase
 
     protected bool $falharRedeEstado = false;
 
+    protected int $httpStatusEstado = 200;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        // O envio automático é assíncrono; estes testes exercitam o serviço manualmente.
+        Queue::fake();
 
         [$privadaEmpresa] = $this->gerarPar();
         [$privadaSoftware] = $this->gerarPar();
@@ -57,7 +66,7 @@ class AgtSubmissaoTest extends TestCase
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.software.chave_privada_path' => $privadaSoftware,
             'faturacao.agt.software.signature_version' => 1,
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
 
         $this->empresa = Empresa::create(['nome_comercial' => 'Loja AGT', 'nif' => '5001636863']);
@@ -117,7 +126,7 @@ class AgtSubmissaoTest extends TestCase
                 : Http::response($this->respostaRegistar, isset($this->respostaRegistar['requestID']) ? 200 : 400),
             '*obterEstado' => fn () => $this->falharRedeEstado
                 ? throw new ConnectionException('timeout')
-                : Http::response($this->respostaEstado, 200),
+                : Http::response($this->respostaEstado, $this->httpStatusEstado),
         ]);
     }
 
@@ -128,7 +137,27 @@ class AgtSubmissaoTest extends TestCase
         }
 
         $servico = app(FaturaService::class);
-        $linhas = [['descricao' => 'Serviço', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SERV-'.uniqid(),
+            'nome' => 'Serviço',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-'.uniqid(),
+        ]);
+        $linhas = [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Serviço',
+            'quantidade' => 1,
+            'preco_unitario' => 1000,
+            'taxa_iva' => 14,
+            'operation_type' => 'SG',
+            'tax_point_date' => now()->toDateString(),
+        ]];
 
         return $servico->emitir($servico->criarRascunho($this->empresa, $this->cliente, $linhas));
     }
@@ -136,6 +165,19 @@ class AgtSubmissaoTest extends TestCase
     protected function pedidoPara(string $servico): Request
     {
         return collect(Http::recorded())->map(fn ($par) => $par[0])->first(fn (Request $r) => str_contains($r->url(), $servico));
+    }
+
+    /** @param array<int, array<string, mixed>> $alocacoes */
+    protected function valoresDasAlocacoes(array $alocacoes): array
+    {
+        return array_map(static fn (array $alocacao): array => [
+            'lineNo' => $alocacao['lineNo'],
+            'sourceDocumentNo' => $alocacao['sourceDocumentNo'],
+            'sourceDocumentDate' => $alocacao['sourceDocumentDate'],
+            'valor_sem_iva_centimos' => $alocacao['valor_sem_iva_centimos'],
+            'valor_iva_centimos' => $alocacao['valor_iva_centimos'],
+            'valor_total_centimos' => $alocacao['valor_total_centimos'],
+        ], $alocacoes);
     }
 
     public function test_emitir_com_agt_ativa_cria_submissao_pendente(): void
@@ -146,6 +188,51 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame('pendente', $submissao->estado);
         $this->assertSame('FT FT6325S2C/1', $submissao->documento_no);
         $this->assertSame($fatura->id, $submissao->documento_id);
+    }
+
+    public function test_estado_enviado_e_request_id_sao_persistidos_dentro_de_uma_transaccao(): void
+    {
+        $this->emitirFatura();
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if ($submissao->estado === AgtSubmissao::ENVIADO) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+
+        $this->assertSame(1, $resultado['enviados']);
+        $this->assertDatabaseHas('agt_submissoes', [
+            'estado' => AgtSubmissao::ENVIADO,
+            'request_id' => '202500000010689',
+        ]);
+    }
+
+    public function test_identidade_e_hash_de_todos_os_documentos_do_lote_sao_persistidos_atomicamente(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            $alterados = array_keys($submissao->getDirty());
+            if (array_intersect($alterados, ['submission_uuid', 'submission_timestamp', 'submission_payload_hash']) !== []) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+
+        $this->assertSame(2, $resultado['enviados']);
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertCount(2, $submissoes);
+        $this->assertNotEmpty($submissoes[0]->submission_uuid);
+        $this->assertSame($submissoes[0]->submission_uuid, $submissoes[1]->submission_uuid);
+        $this->assertSame($submissoes[0]->submission_timestamp->toISOString(), $submissoes[1]->submission_timestamp->toISOString());
+        $this->assertSame($submissoes[0]->submission_payload_hash, $submissoes[1]->submission_payload_hash);
+        $this->assertSame(AgtSubmissao::ENVIADO, $submissoes[0]->estado);
+        $this->assertSame(AgtSubmissao::ENVIADO, $submissoes[1]->estado);
     }
 
     public function test_enviar_pendentes_monta_o_documento_segundo_a_especificacao(): void
@@ -194,14 +281,20 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame($assinado['documentNo'], $documento['documentNo']);
     }
 
-    public function test_recibo_rc_nao_e_enviado_como_payment_receipt(): void
+    public function test_recibo_rc_permanece_bloqueado_ate_resolver_divergencia_do_schema_agt(): void
     {
         $fatura = $this->emitirFatura();
 
         $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('tipo RG');
+        $this->expectExceptionMessage('schema vivo 2.0 da AGT indica lines para RC');
 
-        app(ReciboService::class)->emitir($this->empresa->id, $this->cliente->id, '500.00', 'dinheiro', $fatura->id);
+        app(ReciboService::class)->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '500.00',
+            'dinheiro',
+            $fatura->id,
+        );
     }
 
     public function test_rg_fica_bloqueado_ate_homologacao_da_alocacao(): void
@@ -233,8 +326,8 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $rascunho = $faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]);
         $fatura = $faturas->emitir($rascunho);
 
@@ -246,20 +339,24 @@ class AgtSubmissaoTest extends TestCase
             $fatura->id,
         );
 
-        $this->assertSame([
+        $this->assertEquals([
             [
                 'lineNo' => 1,
                 'sourceDocumentNo' => $fatura->numero_documento,
                 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
                 'valor_sem_iva_centimos' => 43860,
+                'valor_iva_centimos' => 6141,
+                'valor_total_centimos' => 50001,
             ],
             [
                 'lineNo' => 2,
                 'sourceDocumentNo' => $fatura->numero_documento,
                 'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
                 'valor_sem_iva_centimos' => 43859,
+                'valor_iva_centimos' => 6140,
+                'valor_total_centimos' => 49999,
             ],
-        ], $recibo->alocacoes_fiscais);
+        ], $this->valoresDasAlocacoes($recibo->alocacoes_fiscais));
 
         $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
 
@@ -299,8 +396,8 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço A', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço B', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $recibos = app(ReciboService::class);
@@ -323,11 +420,13 @@ class AgtSubmissaoTest extends TestCase
         $this->assertLessThanOrEqual(100000, $acumulado[2]);
     }
 
-    public function test_rg_com_taxas_de_iva_mistas_fica_bloqueado(): void
+    public function test_rg_com_taxas_de_iva_mistas_aloca_base_e_imposto_por_linha(): void
     {
+        // No XSD 1.01_01, TaxCode de movimento tributável aceita NOR;
+        // a percentagem (incluindo 7%) é transportada separadamente em TaxPercentage.
         config([
             'faturacao.taxas_iva_permitidas' => [14.0, 7.0],
-            'faturacao.agt.codigos_taxa' => ['14.00' => 'NOR', '7.00' => 'RED'],
+            'faturacao.agt.codigos_taxa' => ['14.00' => 'NOR', '7.00' => 'NOR'],
         ]);
 
         app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
@@ -335,18 +434,55 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço normal', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
-            ['descricao' => 'Serviço reduzido', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 7],
+            ['descricao' => 'Serviço normal', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
+            ['descricao' => 'Serviço reduzido', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 7, 'tax_point_date' => now()->toDateString()],
         ]));
 
-        try {
-            app(ReciboService::class)->emitirRegularizacao($this->empresa->id, $this->cliente->id, '500.00', 'transferencia', $fatura->id);
-            $this->fail('Uma factura com taxas de IVA diferentes não pode gerar RG AGT sem regra homologada de repartição fiscal.');
-        } catch (\DomainException $exception) {
-            $this->assertStringContainsString('várias taxas de IVA', $exception->getMessage());
-        }
+        $recibo = app(ReciboService::class)->emitirRegularizacao(
+            $this->empresa->id,
+            $this->cliente->id,
+            '500.00',
+            'transferencia',
+            $fatura->id,
+        );
 
-        $this->assertDatabaseMissing('recibos', ['fatura_id' => $fatura->id, 'tipo_documento' => 'RG']);
+        $this->assertEquals([
+            [
+                'lineNo' => 1,
+                'tax_code' => 'NOR',
+                'tax_type' => 'IVA',
+                'tax_percentage' => '14.00',
+                'sourceDocumentNo' => $fatura->numero_documento,
+                'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+                'tax_exemption_code' => null,
+                'valor_iva_centimos' => 3168,
+                'tax_exemption_reason' => null,
+                'valor_total_centimos' => 25792,
+                'valor_sem_iva_centimos' => 22624,
+            ],
+            [
+                'lineNo' => 2,
+                'tax_code' => 'NOR',
+                'tax_type' => 'IVA',
+                'tax_percentage' => '7.00',
+                'sourceDocumentNo' => $fatura->numero_documento,
+                'sourceDocumentDate' => $fatura->data_emissao->format('Y-m-d'),
+                'tax_exemption_code' => null,
+                'valor_iva_centimos' => 1584,
+                'tax_exemption_reason' => null,
+                'valor_total_centimos' => 24208,
+                'valor_sem_iva_centimos' => 22624,
+            ],
+        ], $recibo->alocacoes_fiscais);
+
+        $documento = app(AgtDocumentoBuilder::class)->construir($recibo);
+        $this->assertSame('47.52', $documento['documentTotals']['taxPayable']->literal);
+        $this->assertSame('452.48', $documento['documentTotals']['netTotal']->literal);
+        $this->assertSame('500', $documento['documentTotals']['grossTotal']->literal);
+        $this->assertSame(
+            ['226.24', '226.24'],
+            array_map(fn (NumeroJson $valor): string => $valor->literal, array_column($documento['paymentReceipt']['sourceDocuments'], 'creditAmount')),
+        );
     }
 
     public function test_rg_legado_sem_snapshot_de_alocacao_nao_e_submetido(): void
@@ -370,6 +506,45 @@ class AgtSubmissaoTest extends TestCase
         app(AgtDocumentoBuilder::class)->construir($recibo);
     }
 
+    public function test_documento_legado_com_produto_sem_classificacao_agt_fica_bloqueado(): void
+    {
+        config(['faturacao.agt.ativo' => false]);
+
+        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'P-LEGADO',
+            'nome' => 'Produto legado',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => 14,
+            'ativo' => true,
+        ]);
+
+        $servico = app(FaturaService::class);
+        $fatura = $servico->criarRascunho($this->empresa, $this->cliente, [[
+            'produto_id' => $produto->id,
+            'descricao' => 'Produto legado',
+            'quantidade' => 1,
+            'preco_unitario' => 1000,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
+        ]]);
+
+        // Simula a linha de um documento legado ainda em rascunho.
+        // Nunca se altera uma linha depois de a fatura estar emitida.
+        DB::table('fatura_linhas')
+            ->where('fatura_id', $fatura->id)
+            ->update(['operation_type' => null]);
+
+        $fatura = $servico->emitir($fatura);
+        config(['faturacao.agt.ativo' => true]);
+
+        $this->expectException(AgtException::class);
+        $this->expectExceptionMessage('sem classificação AGT explícita');
+
+        app(AgtDocumentoBuilder::class)->construir($fatura->fresh('linhas'));
+    }
+
     public function test_tipo_de_operacao_da_linha_e_preservado_no_payload_agt(): void
     {
         app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
@@ -379,7 +554,7 @@ class AgtSubmissaoTest extends TestCase
             'descricao' => 'Material de produção',
             'quantidade' => 1,
             'preco_unitario' => 1000,
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
             'operation_type' => 'TB',
         ]]);
         $servico->emitir($fatura);
@@ -401,7 +576,7 @@ class AgtSubmissaoTest extends TestCase
             'quantidade' => 2,
             'preco_unitario_base' => '1000.00',
             'preco_unitario' => '900.00',
-            'taxa_iva' => 14,
+            'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
             'operation_type' => 'SG',
         ]]);
         $servico->emitir($fatura);
@@ -477,10 +652,91 @@ class AgtSubmissaoTest extends TestCase
         $dados = $this->pedidoPara('obterEstado')->data();
 
         $this->assertSame('202500000010689', $dados['requestID']);
+        $this->assertArrayNotHasKey('signatureVersion', $dados['softwareInfo']['softwareInfoDetail']);
+        $this->assertSame(
+            Jws::canonico($dados['softwareInfo']['softwareInfoDetail']),
+            Jws::payload($dados['softwareInfo']['jwsSoftwareSignature']),
+        );
         $this->assertSame(
             '{"taxRegistrationNumber":"5001636863","requestID":"202500000010689"}',
             Jws::payload($dados['jwsSignature']),
         );
+    }
+
+    public function test_rejeicao_por_documento_persiste_todas_as_decisoes_do_lote_atomicamente(): void
+    {
+        $primeira = $this->emitirFatura();
+        $segunda = $this->emitirFatura();
+        $this->respostaRegistar = ['errorList' => [[
+            'idError' => 'E16',
+            'descriptionError' => 'Soma a crédito inválida',
+            'documentNo' => $primeira->numero_documento,
+        ]]];
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            $alterados = array_keys($submissao->getDirty());
+            if (array_intersect($alterados, ['estado', 'erros', 'tentativas', 'submission_uuid', 'submission_timestamp', 'submission_payload_hash']) !== []) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertSame(1, $resultado['rejeitados']);
+        $this->assertCount(2, $submissoes);
+        $this->assertSame(AgtSubmissao::REJEITADO, $submissoes[0]->estado);
+        $this->assertSame('E16', $submissoes[0]->erros[0]['codigo']);
+        $this->assertNull($submissoes[1]->submission_uuid);
+        $this->assertNull($submissoes[1]->submission_timestamp);
+        $this->assertNull($submissoes[1]->submission_payload_hash);
+        $this->assertSame(AgtSubmissao::PENDENTE, $submissoes[1]->estado);
+    }
+
+    public function test_falha_transitoria_persiste_tentativas_do_lote_atomicamente(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+        config(['faturacao.agt.max_tentativas' => 1]);
+        $this->falharRede = true;
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if (array_key_exists('tentativas', $submissao->getDirty())) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertSame(2, $resultado['erros']);
+        $this->assertCount(2, $submissoes);
+        foreach ($submissoes as $submissao) {
+            $this->assertSame(AgtSubmissao::ERRO, $submissao->estado);
+            $this->assertSame(1, $submissao->tentativas);
+            $this->assertSame('REDE', $submissao->erros[0]['codigo']);
+        }
+    }
+
+    public function test_consulta_pendente_actualiza_todo_o_lote_na_mesma_transaccao(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        AgtSubmissao::query()->update(['ultima_consulta_em' => null]);
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if (array_key_exists('ultima_consulta_em', $submissao->getDirty())) {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $resultado = $servico->consultarEstados();
+
+        $this->assertSame(2, $resultado['pendentes']);
+        $this->assertSame(2, AgtSubmissao::query()->whereNotNull('ultima_consulta_em')->count());
+        $this->assertSame(2, AgtSubmissao::query()->where('estado', AgtSubmissao::ENVIADO)->count());
     }
 
     public function test_rejeicao_por_documento_marca_so_esse_documento(): void
@@ -577,6 +833,29 @@ class AgtSubmissaoTest extends TestCase
         $this->assertStringContainsString('codigos_taxa', $submissao->erros[0]['descricao']);
     }
 
+    public function test_marcar_sem_resposta_actualiza_todas_as_submissoes_atomicamente(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        AgtSubmissao::query()->update(['enviado_em' => now()->subHours(25)]);
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if ($submissao->estado === AgtSubmissao::AGUARDA_INTERVENCAO
+                && ($submissao->erros[0]['codigo'] ?? null) === 'SEM_RESPOSTA') {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $this->assertSame(2, $servico->marcarSemResposta());
+        $this->assertSame(2, AgtSubmissao::query()->where('estado', AgtSubmissao::AGUARDA_INTERVENCAO)->count());
+        $comErroSemResposta = AgtSubmissao::query()->get()
+            ->filter(fn (AgtSubmissao $submissao) => ($submissao->erros[0]['codigo'] ?? null) === 'SEM_RESPOSTA');
+
+        $this->assertCount(2, $comErroSemResposta);
+    }
+
     public function test_enviado_sem_resposta_ha_muito_tempo_fica_a_aguardar_intervencao(): void
     {
         $this->emitirFatura();
@@ -606,6 +885,121 @@ class AgtSubmissaoTest extends TestCase
 
         $this->assertSame(1, $res['validos']);
         $this->assertSame(AgtSubmissao::VALIDO, AgtSubmissao::query()->firstOrFail()->estado);
+    }
+
+    public function test_estado_documental_desconhecido_nao_e_classificado_como_invalido(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [['documentNo' => $submissao->documento_no, 'documentStatus' => 'X']],
+        ];
+
+        $resultado = $servico->consultarEstados();
+        $submissao->refresh();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('RESPOSTA_AGT_INCONSISTENTE', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+        $this->assertFalse($submissao->confirmadoFiscalmente());
+    }
+
+    public function test_documento_invalido_sem_lista_de_erros_nao_e_confirmado_como_rejeitado(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+
+        $this->respostaEstado = [
+            'resultCode' => '2',
+            'documentStatusList' => [['documentNo' => $submissao->documento_no, 'documentStatus' => 'I', 'errorList' => []]],
+        ];
+
+        $resultado = $servico->consultarEstados();
+        $submissao->refresh();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('RESPOSTA_AGT_INCONSISTENTE', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+    }
+
+    public function test_resultado_9_da_agt_fica_em_estado_terminal_sem_reenvio(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+        $this->assertNotEmpty($requestIdOriginal);
+
+        $this->respostaEstado = ['resultCode' => '9'];
+        $resultado = $servico->consultarEstados();
+
+        $submissao->refresh();
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::CANCELADO_AGT, $submissao->estado);
+        $this->assertSame('E99', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+        $this->assertSame('Processamento cancelado pela AGT — reconciliação manual necessária', $submissao->rotulo());
+        $this->assertFalse($submissao->confirmadoFiscalmente());
+
+        $consultasAntes = collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'obterEstado'))->count();
+        $resultadoSeguinte = $servico->consultarEstados();
+        $consultasDepois = collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'obterEstado'))->count();
+        $this->assertSame(0, $resultadoSeguinte['erros']);
+        $this->assertSame($consultasAntes, $consultasDepois, 'Um pedido cancelado é terminal e não volta a ser consultado automaticamente.');
+
+        try {
+            $servico->reenviar($submissao);
+            $this->fail('Um pedido cancelado pela AGT não pode ser reenviado automaticamente nem pelo fluxo de reenvio técnico.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('sem requestID', $e->getMessage());
+        }
+
+        $envios = collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count();
+        $this->assertSame(1, $envios, 'O cancelamento não pode originar uma segunda submissão fiscal.');
+    }
+
+    public function test_erro_de_consulta_com_request_id_pode_ser_recuperado_sem_novo_envio(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        // E95 é uma falha da consulta, não uma rejeição fiscal do documento.
+        $this->httpStatusEstado = 422;
+        $this->respostaEstado = ['errorCode' => 'E95'];
+        $servico->consultarEstados();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('E95', $submissao->erros[0]['codigo']);
+        $this->assertSame('202500000010689', $submissao->request_id);
+
+        // Após corrigir a configuração do emissor, consulta-se o mesmo requestID.
+        $this->httpStatusEstado = 200;
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [['documentNo' => $submissao->documento_no, 'documentStatus' => 'V']],
+        ];
+        $submissao->update(['ultima_consulta_em' => now()->subMinutes(2)]);
+
+        $resultado = $servico->consultarEstados();
+
+        $this->assertSame(1, $resultado['validos']);
+        $this->assertSame(AgtSubmissao::VALIDO, $submissao->fresh()->estado);
+        $this->assertSame('202500000010689', $submissao->fresh()->request_id);
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
     }
 
     public function test_enviado_recentemente_continua_a_aguardar_a_agt(): void
@@ -850,6 +1244,106 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame('A aguardar intervenção', (new AgtSubmissao(['estado' => AgtSubmissao::AGUARDA_INTERVENCAO]))->rotulo());
     }
 
+    public function test_request_id_partilhado_por_uuids_diferentes_bloqueia_reconciliacao_do_lote(): void
+    {
+        $primeira = $this->emitirFatura();
+        $segunda = $this->emitirFatura();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertCount(2, $submissoes);
+
+        $requestId = '202500000010689';
+        $submissoes[0]->update([
+            'estado' => AgtSubmissao::ENVIADO,
+            'request_id' => $requestId,
+            'submission_uuid' => (string) Str::uuid(),
+            'ultima_consulta_em' => null,
+        ]);
+        $submissoes[1]->update([
+            'estado' => AgtSubmissao::ENVIADO,
+            'request_id' => $requestId,
+            'submission_uuid' => (string) Str::uuid(),
+            'ultima_consulta_em' => null,
+        ]);
+
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [
+                ['documentNo' => $primeira->numero_documento, 'documentStatus' => 'V'],
+                ['documentNo' => $segunda->numero_documento, 'documentStatus' => 'V'],
+            ],
+        ];
+
+        $resultado = app(AgtSubmissaoService::class)->consultarEstados();
+
+        $this->assertSame(2, $resultado['erros']);
+        foreach ($submissoes as $submissao) {
+            $atual = $submissao->fresh();
+            $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $atual->estado);
+            $this->assertSame('IDENTIDADE_PEDIDO_DIVERGENTE', $atual->erros[0]['codigo']);
+            $this->assertSame($requestId, $atual->request_id);
+            $this->assertFalse($atual->confirmadoFiscalmente());
+        }
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
+    public function test_consulta_agt_nao_confirma_documento_com_identidade_local_divergente(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+        $numeroOriginal = $submissao->documento_no;
+
+        // Simula inconsistência de dados após o aceite da AGT.
+        $submissao->update(['documento_no' => 'FT-IDENTIDADE-ALTERADA']);
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [['documentNo' => $numeroOriginal, 'documentStatus' => 'V']],
+        ];
+
+        $resultado = $servico->consultarEstados();
+
+        $submissao->refresh();
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('IDENTIDADE_DOCUMENTAL_DIVERGENTE', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+        $this->assertFalse($submissao->confirmadoFiscalmente());
+        $this->assertSame(1, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
+    public function test_submissao_com_numero_documental_divergente_nao_e_enviada(): void
+    {
+        $this->emitirFatura();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $submissao->update(['documento_no' => 'FT-NUMERO-ALTERADO']);
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::ERRO, $submissao->fresh()->estado);
+        $this->assertSame('LOCAL', $submissao->fresh()->erros[0]['codigo']);
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
+    public function test_submissao_com_empresa_diferente_da_do_documento_nao_e_enviada(): void
+    {
+        $this->emitirFatura();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Outra Empresa', 'nif' => '5001636864']);
+        $submissao->update(['empresa_id' => $outraEmpresa->id]);
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes($outraEmpresa->id);
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::ERRO, $submissao->fresh()->estado);
+        $this->assertSame('LOCAL', $submissao->fresh()->erros[0]['codigo']);
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
     public function test_numero_json_de_decimal_remove_zeros_a_direita(): void
     {
         $this->assertSame('250', NumeroJson::deDecimal('250.00')->literal);
@@ -866,7 +1360,7 @@ class AgtSubmissaoTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço de valor reduzido', 'quantidade' => 1, 'preco_unitario' => '1.00', 'taxa_iva' => 14],
+            ['descricao' => 'Serviço de valor reduzido', 'quantidade' => 1, 'preco_unitario' => '1.00', 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $recibos = app(ReciboService::class);

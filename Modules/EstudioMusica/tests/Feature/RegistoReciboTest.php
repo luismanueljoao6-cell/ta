@@ -58,7 +58,7 @@ class RegistoReciboTest extends TestCase
 
         $faturas = app(FaturaService::class);
         $this->fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Pacote', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14],
+            ['descricao' => 'Pacote', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()],
         ]));
 
         $this->projeto->faturas()->attach($this->fatura->id, ['tipo' => 'avulso']); // total 1140
@@ -71,7 +71,7 @@ class RegistoReciboTest extends TestCase
 
     public function test_sem_valor_o_recibo_recebe_o_saldo_da_fatura(): void
     {
-        $recibo = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa');
+        $recibo = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', null, 'CC');
 
         $this->assertEquals(1140.00, (float) $recibo->valor);
         $this->assertTrue($recibo->estaEmitido());
@@ -80,9 +80,9 @@ class RegistoReciboTest extends TestCase
 
     public function test_recebimento_parcial_e_depois_o_restante_por_omissao(): void
     {
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '400.0');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '400.0', 'CC');
 
-        $restante = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa');
+        $restante = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', null, 'CC');
 
         $this->assertEquals(740.00, (float) $restante->valor);
         $this->assertTrue($this->projeto->fresh()->financeiramenteQuitado());
@@ -90,18 +90,18 @@ class RegistoReciboTest extends TestCase
 
     public function test_recibo_acima_do_saldo_da_fatura_e_rejeitado(): void
     {
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', null, 'CC');
 
         $this->expectException(\DomainException::class);
 
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '1.0');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '1.0', 'CC');
     }
 
     public function test_valor_zero_ou_negativo_e_rejeitado(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '0.0');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '0.0', 'CC');
     }
 
     public function test_fatura_que_nao_e_do_projeto_e_rejeitada(): void
@@ -116,6 +116,20 @@ class RegistoReciboTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $this->servico()->registrarRecibo($outro, $this->fatura, 'multicaixa');
+        $this->servico()->registrarRecibo($outro, $this->fatura, 'multicaixa', null, 'CC');
+    }
+
+    public function test_mecanismo_multicaixa_chega_ao_motor_fiscal(): void
+    {
+        $recibo = $this->servico()->registrarRecibo(
+            $this->projeto,
+            $this->fatura,
+            'multicaixa',
+            null,
+            'CC',
+        );
+
+        $this->assertSame('CC', $recibo->saft_payment_mechanism);
+        $this->assertSame('CC', $recibo->snapshot_fiscal['documento']['saft_payment_mechanism'] ?? null);
     }
 }

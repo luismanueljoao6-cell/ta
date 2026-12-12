@@ -52,6 +52,22 @@
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
                 <input name="morada" value="{{ old('morada') }}" placeholder="Morada" maxlength="255"
                        class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="saft_account_id" value="{{ old('saft_account_id') }}" placeholder="Conta contabilística (SAF-T, opcional)" maxlength="30"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="morada_detalhe" value="{{ old('morada_detalhe') }}" placeholder="Morada detalhada (SAF-T)" maxlength="200" required
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="morada_cidade" value="{{ old('morada_cidade') }}" placeholder="Cidade / município (SAF-T)" maxlength="50" required
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="morada_codigo_postal" value="{{ old('morada_codigo_postal') }}" placeholder="Código postal (opcional)" maxlength="20"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="morada_provincia" value="{{ old('morada_provincia') }}" placeholder="Província (opcional)" maxlength="50"
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <input name="pais" value="{{ old('pais', 'AO') }}" placeholder="País ISO (AO)" maxlength="2" pattern="[A-Za-z]{2}" required
+                       class="rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-zinc-700">
+                <label class="sm:col-span-2 flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-200">
+                    <input type="checkbox" name="saft_self_billing_indicator" value="1" @checked(old('saft_self_billing_indicator'))>
+                    Cliente sujeito a autofaturação
+                </label>
                 <button type="submit"
                         class="sm:col-span-2 rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">
                     Guardar cliente
@@ -62,9 +78,30 @@
         <div class="mt-6 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:bg-zinc-900 dark:border-zinc-800 dark:divide-zinc-800">
             @forelse ($clientes as $cliente)
                 <div class="flex items-center justify-between px-4 py-3">
-                    <div>
+                    <div class="min-w-0 flex-1">
                         <p class="text-sm font-medium text-slate-900 dark:text-zinc-100">{{ $cliente->nome }}</p>
                         <p class="text-xs text-slate-500 dark:text-zinc-400">{{ $cliente->nif ?? 'Consumidor final' }}</p>
+                        @can('faturacao.catalogo.gerir')
+                            <details class="mt-2">
+                                <summary class="cursor-pointer text-xs font-medium text-indigo-600">Completar dados SAF-T</summary>
+                                <form method="POST" action="{{ route('faturacao.clientes.saft.update', $cliente->id) }}" class="mt-2 grid grid-cols-1 gap-2 rounded-md border border-slate-200 p-3 sm:grid-cols-2">
+                                    @csrf
+                                    @method('PUT')
+                                    <input name="saft_account_id" value="{{ $cliente->saft_account_id }}" placeholder="Conta contabilística (opcional)" maxlength="30" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <input name="morada_detalhe" value="{{ $cliente->morada_detalhe }}" placeholder="Morada detalhada" required maxlength="200" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <input name="morada_cidade" value="{{ $cliente->morada_cidade }}" placeholder="Cidade / município" required maxlength="50" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <input name="morada_codigo_postal" value="{{ $cliente->morada_codigo_postal }}" placeholder="Código postal" maxlength="20" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <input name="morada_provincia" value="{{ $cliente->morada_provincia }}" placeholder="Província" maxlength="50" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <input name="pais" value="{{ $cliente->pais ?: 'AO' }}" placeholder="País ISO" required maxlength="2" pattern="[A-Za-z]{2}" class="rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+                                    <label class="flex items-center gap-2 text-xs sm:col-span-2">
+                                        <input type="hidden" name="saft_self_billing_indicator" value="0">
+                                        <input type="checkbox" name="saft_self_billing_indicator" value="1" @checked((bool) $cliente->saft_self_billing_indicator)>
+                                        Sujeito a autofaturação
+                                    </label>
+                                    <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-xs font-semibold text-white sm:col-span-2">Guardar dados SAF-T</button>
+                                </form>
+                            </details>
+                        @endcan
                     </div>
                     @can('faturacao.documentos.ver')
                         <a href="{{ route('faturacao.clientes.conta-corrente', $cliente) }}"

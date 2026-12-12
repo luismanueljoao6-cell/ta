@@ -29,6 +29,7 @@ class AtualizarEmpresaRequest extends FormRequest
             'nome_comercial' => ['required', 'string', 'max:255'],
             'nome_legal' => ['nullable', 'string', 'max:255'],
             'nif' => ['required', 'string', 'min:9', 'max:20', 'regex:/^[0-9A-Za-z]+$/', Rule::unique('empresas', 'nif')->ignore($empresaId)],
+            'numero_registo_comercial' => ['nullable', 'string', 'max:50'],
             'regime_fiscal' => ['nullable', 'string', 'max:100'],
             'morada' => ['nullable', 'string', 'max:255'],
             'municipio' => ['nullable', 'string', 'max:100'],
@@ -37,6 +38,11 @@ class AtualizarEmpresaRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'seguranca.exigir_2fa' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.regime_iva' => ['nullable', 'string', Rule::in(['geral', 'simplificado', 'exclusao', 'transitorio'])],
+            'configuracoes_fiscais.saft_tax_entity' => ['nullable', 'string', 'max:20'],
+            'configuracoes_fiscais.saft_autofaturacao' => ['sometimes', 'boolean'],
+            'configuracoes_fiscais.saft_iva_caixa' => ['sometimes', 'boolean'],
+            'configuracoes_fiscais.saft_faturacao_terceiros' => ['sometimes', 'boolean'],
+            'configuracoes_fiscais.saft_retencao_iva_terceiros' => ['sometimes', 'boolean'],
             'configuracoes_fiscais.taxa_iva_padrao' => ['nullable', 'numeric', Rule::in(array_map(fn ($taxa) => (string) $taxa, (array) config('faturacao.taxas_iva_permitidas', [])))],
             'configuracoes_fiscais.motivos_isencao_ativos' => ['sometimes', 'array', 'max:50'],
             'configuracoes_fiscais.motivos_isencao_ativos.*' => ['required', 'string', Rule::in(array_keys(array_filter((array) config('faturacao.motivos_isencao', []), fn (array $m) => in_array($m['tipo'] ?? null, ['ISE', 'NS'], true))))],
@@ -71,6 +77,10 @@ class AtualizarEmpresaRequest extends FormRequest
 
             if ((string) $this->input('nif') !== (string) $empresa->nif) {
                 $validator->errors()->add('nif', 'O NIF não pode ser alterado depois de emitidos documentos fiscais.');
+            }
+
+            if ((string) $this->input('numero_registo_comercial') !== (string) $empresa->numero_registo_comercial) {
+                $validator->errors()->add('numero_registo_comercial', 'O número de registo comercial não pode ser alterado depois de emitidos documentos fiscais.');
             }
 
             if ((string) $this->input('nome_legal') !== (string) $empresa->nome_legal) {

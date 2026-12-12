@@ -34,6 +34,33 @@
 
             </div>
 
+            @if ($podeGerirPedido)
+                <div class="rounded-md border border-slate-200 bg-white p-5">
+                    <h2 class="mb-3 text-sm font-semibold text-slate-700">Dados fiscais do pedido</h2>
+                    <form method="POST" action="{{ route('atelier.pedidos.atualizar', $pedido) }}" class="grid gap-3 sm:grid-cols-2">
+                        @csrf
+                        @method('PUT')
+                        <div class="sm:col-span-2">
+                            <label class="mb-1 block text-xs font-medium text-slate-600">Produto/serviço fiscal</label>
+                            <select name="produto_faturacao_id" required class="w-full rounded-md border-slate-300 text-sm">
+                                <option value="">Seleccionar produto de serviço</option>
+                                @foreach ($produtosServico as $produto)
+                                    <option value="{{ $produto->id }}" @selected($pedido->produto_faturacao_id == $produto->id)>{{ $produto->nome }} — {{ $produto->saft_product_number_code }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-slate-600">Data de conclusão do serviço</label>
+                            <input type="date" name="servico_concluido_em" value="{{ $pedido->servico_concluido_em?->format('Y-m-d') }}" max="{{ now()->toDateString() }}" class="w-full rounded-md border-slate-300 text-sm">
+                        </div>
+                        <div class="flex items-end">
+                            <button type="submit" class="w-full rounded-md bg-slate-800 px-3 py-2 text-xs font-medium text-white">Guardar dados fiscais</button>
+                        </div>
+                    </form>
+                    <p class="mt-2 text-xs text-slate-500">A data é registada automaticamente ao passar para “Pronto para Retirada”; corrige-a aqui apenas para pedidos antigos.</p>
+                </div>
+            @endif
+
             {{-- Fotografias privadas do pedido --}}
             <div class="rounded-md border border-slate-200 bg-white p-5">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -142,7 +169,21 @@
                     <table class="w-full text-sm">
                         @foreach ($pedido->materiais as $material)
                             <tr>
-                                <td>{{ $material->descricao }}</td>
+                                <td>
+                                    {{ $material->descricao }}
+                                    <div class="text-xs text-slate-500">{{ $material->produtoFaturacao?->nome ?? 'Produto fiscal por associar' }}</div>
+                                    <form method="POST" action="{{ route('atelier.pedidos.materiais.produto', [$pedido, $material]) }}" class="mt-1 flex gap-1">
+                                        @csrf
+                                        @method('PUT')
+                                        <select name="produto_faturacao_id" required class="min-w-0 flex-1 rounded-md border-slate-300 text-xs">
+                                            <option value="">Produto fiscal (artigo)</option>
+                                            @foreach ($produtosMaterial as $produto)
+                                                <option value="{{ $produto->id }}" @selected($material->produto_faturacao_id == $produto->id)>{{ $produto->nome }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="rounded bg-slate-800 px-2 text-xs text-white">Guardar</button>
+                                    </form>
+                                </td>
                                 <td class="text-right">{{ $material->quantidade }}</td>
                                 <td class="text-right">{{ number_format($material->valor_total, 2, ',', '.') }} AOA</td>
                             </tr>
@@ -221,6 +262,13 @@
                                         <option value="transferencia">Transferência</option>
                                         <option value="multicaixa">Multicaixa</option>
                                         <option value="outro">Outro</option>
+                                    </select>
+                                    <label for="saft_payment_mechanism" class="text-xs text-slate-600">Tipo Multicaixa (se aplicável)</label>
+                                    <select name="saft_payment_mechanism" id="saft_payment_mechanism" class="w-full rounded-md border-slate-300 text-sm">
+                                        <option value="">Não aplicável</option>
+                                        <option value="MB" @selected(old('saft_payment_mechanism') === 'MB')>Referência Multicaixa</option>
+                                        <option value="CD" @selected(old('saft_payment_mechanism') === 'CD')>Cartão de débito</option>
+                                        <option value="CC" @selected(old('saft_payment_mechanism') === 'CC')>Cartão de crédito</option>
                                     </select>
                                     <button type="submit" class="w-full rounded-md bg-indigo-600 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">
                                         Registar pagamento e emitir recibo

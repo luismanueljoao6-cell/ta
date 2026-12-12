@@ -54,11 +54,37 @@ class ClienteController extends Controller
         ]);
     }
 
+    public function atualizarDadosSafT(Request $request, int $clienteId): RedirectResponse
+    {
+        $cliente = Cliente::query()->findOrFail($clienteId);
+        abort_unless((int) $cliente->empresa_id === (int) $request->user()->empresa_id, 404);
+
+        $dados = $request->validate([
+            'saft_account_id' => ['nullable', 'string', 'max:30', 'regex:~^(?:[0-9A-Za-z/._+*-]*|Desconhecido)$~'],
+            'morada_detalhe' => ['required', 'string', 'max:200'],
+            'morada_cidade' => ['required', 'string', 'max:50'],
+            'morada_codigo_postal' => ['nullable', 'string', 'max:20'],
+            'morada_provincia' => ['nullable', 'string', 'max:50'],
+            'pais' => ['required', 'string', 'size:2', 'regex:/^[A-Za-z]{2}$/'],
+            'saft_self_billing_indicator' => ['required', 'boolean'],
+        ]);
+
+        $cliente->update([
+            ...$dados,
+            'pais' => strtoupper($dados['pais']),
+            'saft_self_billing_indicator' => (bool) $dados['saft_self_billing_indicator'],
+        ]);
+
+        return back()->with('sucesso', 'Dados SAF-T do cliente actualizados. Os documentos já emitidos mantêm os seus snapshots.');
+    }
+
     public function store(GuardarClienteRequest $request): RedirectResponse
     {
         Cliente::create([
             ...$request->validated(),
             'empresa_id' => $request->user()->empresa_id,
+            'pais' => strtoupper((string) ($request->validated('pais') ?: 'AO')),
+            'saft_self_billing_indicator' => (bool) ($request->validated('saft_self_billing_indicator') ?? false),
         ]);
 
         return back()->with('sucesso', 'Cliente adicionado.');

@@ -103,6 +103,12 @@ class IsolamentoEstudioTest extends TestCase
             $ficheiros['ficheiro'] = UploadedFile::fake()->create('intruso.mp3', 100, 'audio/mpeg');
         }
 
+        if ($rota === 'estudiomusica.salas.update') {
+            // A validação do pedido tem de ser válida no tenant intruso para testar
+            // a autorização do recurso A, e não falhar antes com um erro de formulário.
+            $dados['produto_faturacao_id'] = $this->b['sala']->produto_faturacao_id;
+        }
+
         $url = route($rota, array_map(fn (string $chave) => $this->a[$chave]->id, $parametros));
 
         $this->actingAs($this->b['admin'])

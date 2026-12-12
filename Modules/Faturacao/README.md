@@ -22,12 +22,15 @@ que esta entrega pode e não pode garantir sozinha:
    emitir faturas legalmente válidas em nome de terceiros. Isso exige um
    processo de certificação da AGT (ou usar/embeber um motor já
    certificado).
-3. A assinatura de cada documento é feita com a chave **privada do
-   produtor do software** (não da empresa cliente), e a chave pública
-   correspondente só é válida depois de comunicada à AGT através de uma
-   **declaração modelo 24**. Gerar um par de chaves localmente (o que este
-   módulo faz) é o primeiro passo técnico — não substitui essa
-   comunicação.
+3. **O titular e o ciclo de vida da chave de assinatura documental ainda
+   não estão fechados nesta implementação.** O código resolve actualmente
+   uma chave por NIF, enquanto a documentação histórica do módulo descreve
+   uma chave do produtor do software e comunicação da chave pública por
+   declaração Modelo 24. Não tratar nenhuma dessas descrições como decisão
+   normativa final: a titularidade, a origem, a comunicação e a rotação das
+   chaves usadas em `jwsDocumentSignature`, `jwsSignature` e
+   `jwsSoftwareSignature` estão registadas como H10 em
+   `docs/homologacao-agt.md` e exigem confirmação formal da AGT.
 
 **O que isto significa na prática para ti:** usa este módulo para
 desenvolvimento, para validar o fluxo interno da tua aplicação, e como
@@ -45,8 +48,7 @@ Portugal para o SAF-T-PT, o que sugere fortemente que o mecanismo da AGT
 foi desenhado sobre esse modelo. As regras que encontrei, e que implementei
 tal como descritas:
 
-- Cada documento é assinado com **RSA**, usando a chave privada do
-  produtor do software.
+- Cada documento é assinado com **RSA** no comportamento técnico actual; o titular normativo da chave continua pendente de confirmação (H10).
 - A assinatura fica guardada em claro na base de dados (não encriptada),
   ligada ao documento.
 - Regista-se também a **versão da chave** usada (inteiro sequencial) — a
@@ -140,9 +142,10 @@ grace period, consegues consultar faturas antigas mas não criar novas
 - **Recibos e notas de crédito/débito não têm UI própria** — os models e
   services existem e estão testados (`NotaCreditoDebitoService`), falta o
   controller/views equivalentes aos de Fatura.
-- **Validação do SAF-T contra o XSD oficial** — o `SafTExportService` gera uma estrutura
-  provisória; o `GerarSafTJob` valida-a com o XSD oficial (`FATURACAO_SAFT_XSD_PATH`) e só
-  publica o que passou.
+- **Conformidade integral do SAF-T** — o XSD 1.01_01 de referência já está incluído
+  e fixado por SHA-256; o `SafTExportService` ainda gera uma estrutura provisória e não
+  passa todos os elementos/limites do esquema. O job mantém os ficheiros não conformes
+  apenas para diagnóstico, sem os publicar.
 - **Faturas de outros módulos** (ex.: a subscrição SaaS da própria
   plataforma) não passam por aqui — este módulo fatura AS EMPRESAS
   clientes da plataforma aos SEUS PRÓPRIOS clientes, não a relação entre
@@ -169,7 +172,7 @@ grace period, consegues consultar faturas antigas mas não criar novas
    FATURACAO_CHAVES_DIR=storage/app/faturacao/chaves
    FATURACAO_CHAVE_VERSAO=1
    FATURACAO_TAXA_IVA_GERAL=14.0
-   FATURACAO_SAFT_NUMERO_CERTIFICADO=0
+   FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER=0
    ```
 
 4. **Migrar**
@@ -254,31 +257,35 @@ Com `FATURACAO_AGT_ATIVO=true` o módulo deixa de numerar localmente: só emite 
 2. Cada empresa adere à faturação eletrónica no Portal do Contribuinte e a sua chave
    privada vai para `storage/app/faturacao/chaves/{NIF}.pem`.
 3. Pede a série: `php artisan faturacao:agt-solicitar-serie <empresa> FT`
-   (repete para NC, ND e RG; RC continua bloqueado até ter linhas próprias. Repetir o pedido para uma série existente é uma extensão).
+   (repete para NC, ND e RG; RC permanece bloqueado enquanto a forma do payload divergir entre o Anexo I do Decreto 683/25 e o schema vivo 2.0 da AGT).
 
-Ainda **não** feito (Fase 2b): envio `registarFactura`, consulta de estado, QR Code.
+A implementação local de envio, consulta de estado e QR Code existe; a aceitação real continua dependente de homologação AGT.
 
 
 ## Envio à AGT (Fase 2b)
 
 Com `FATURACAO_AGT_ATIVO=true`, cada documento suportado emitido (FT, NC, ND, RG) fica registado em
-`agt_submissoes` na mesma transação da emissão. `php artisan faturacao:agt-sincronizar`
-(agendado de minuto a minuto) envia os pendentes à AGT em lotes de 30 (`registarFactura`)
-e consulta o estado dos enviados (`obterEstado`): `valido`, `invalido` (erros da AGT
+`agt_submissoes` na mesma transação da emissão. Depois do commit, um job por empresa tenta
+submeter imediatamente os pendentes (`registarFactura`) através do worker da fila. O comando
+`php artisan faturacao:agt-sincronizar` (agendado de minuto a minuto) funciona como recuperação
+e consulta os estados dos enviados (`obterEstado`): `valido`, `invalido` (erros da AGT
 guardados em `erros`), `rejeitado` ou `erro`. O que se envia é copiado do JWS guardado
 no documento, por isso é igual ao que foi assinado.
 
 Limitações atuais (os documentos nestes casos ficam em `erro`, sem bloquear os outros):
 isenções enquanto a tabela de motivos não estiver confirmada (ver "Fase 2 da auditoria"),
 documentos em divisa, recibos sem fatura (recusados logo na emissão com a AGT ativa).
-`operationType` é `SG` para todas as linhas e só a taxa de 14% (`NOR`) está mapeada em
-`agt.codigos_taxa`. Um documento `invalido`/`rejeitado` só se corrige com um documento novo
+`operationType` usa `SG` como padrão para linhas sem produto associado; com a AGT activa,
+linhas ligadas a produtos do catálogo exigem classificação explícita (`TB`, `SG`, etc.), porque
+o catálogo ainda não distingue bens de serviços. Só a taxa de 14% (`NOR`) está mapeada em
+`agt.codigos_taxa`; outras taxas continuam bloqueadas até existir mapeamento confirmado.
+Um documento `invalido`/`rejeitado` só se corrige com um documento novo
 (regra E46): `php artisan faturacao:agt-corrigir <id>` (só faturas).
 
 Submissões **sem `requestID`** que ficam paradas — em `erro` técnico ou a aguardar intervenção por
 `PAYLOAD_DIVERGENTE` (o corpo reconstruído já não coincide com o pedido original do UUID) — têm saída
 operacional: `php artisan faturacao:agt-reenviar` lista-as e `php artisan faturacao:agt-reenviar <id>` repõe a
-submissão em `pendente` para o próximo `faturacao:agt-sincronizar`. Em `PAYLOAD_DIVERGENTE` o pedido original
+submissão em `pendente` para o próximo job de envio ou para `faturacao:agt-sincronizar`. Em `PAYLOAD_DIVERGENTE` o pedido original
 pode já ter sido aceite pela AGT: o comando pede confirmação (`--confirmo-ausencia-na-agt` dispensa-a, e só deve ser usada depois de confirmar no portal da AGT que o documento não consta) e o reenvio segue com um
 UUID novo, por isso confirma antes no portal da AGT que o documento não está registado. Com `requestID` nunca
 se reenvia: consulta-se o estado original.
@@ -317,9 +324,13 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
 - Nota de débito não liquida IVA (`FATURACAO_ND_LIQUIDA_IVA=false`, por omissão);
   o pedido à AGT segue sem bloco `taxes` — confirmar em homologação.
 - Limite de crédito também por taxa de IVA, além do total bruto.
-- SAF-T: `ProductID`/`ProductVersion` configuráveis; validação contra o XSD oficial
-  (`FATURACAO_SAFT_XSD_PATH`); estados `validado_xsd` / `gerado_sem_validacao` /
-  `rejeitado_xsd`; versões anteriores do mesmo período guardadas em `historico/`.
+- SAF-T: `ProductID`/`ProductVersion` configuráveis; o XSD 1.01_01 de referência
+  está incluído em `resources/xsd/` e é fixado por SHA-256. `FATURACAO_SAFT_XSD_PATH`
+  serve apenas para apontar para uma cópia externa com a mesma identidade verificada.
+  Só um XML validado por esse esquema pode ser publicado ou descarregado; ficheiros sem
+  validação ficam em `rejeitados/` apenas para diagnóstico e versões anteriormente
+  validadas do mesmo período ficam em `historico/`. O exportador continua provisório:
+  a presença do XSD não corrige os campos/estruturas ainda em falta nem substitui certificação.
 
 **Em aberto (não resolvido):**
 - SAF-T (AO) completo: `TaxTable`, `DocumentTotals`, recibos e o limite do campo
@@ -420,8 +431,9 @@ Em rotas protegidas pelo middleware `tenant`, os controladores devem receber os 
 ## Recibos RG no Schema 2 — activação condicionada
 
 Os recibos RG usam paymentReceipt e referenciam as linhas da factura de origem.
-A aplicação guarda um snapshot imutável das alocações líquidas por linha e valida
-que a soma coincide com o netTotal assinado.
+A aplicação guarda um snapshot imutável das alocações de base, IVA e bruto por
+linha. O builder valida a reconciliação com os três totais assinados e com o
+valor do recibo; a homologação operacional continua separada.
 
 Por segurança, a comunicação RG fica bloqueada por omissão. A flag
 FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA permanece false até os cenários de
@@ -429,12 +441,20 @@ pagamento parcial, arredondamentos e múltiplas linhas terem sido confirmados
 no ambiente HML da AGT. Só depois dessa confirmação operacional deve ser
 definida como true.
 
-Mesmo com a flag activa, continuam bloqueados os RG com taxas de IVA mistas,
-notas de crédito/débito, abatimentos ou recibos anteriores sem snapshot
-completo. RC continua bloqueado porque exige lines próprias; não é convertido
-implicitamente em RG.
+Mesmo com a flag activa, continuam bloqueados RG com notas de crédito/débito,
+abatimentos ou recibos anteriores sem snapshot completo. A alocação distribui base
+e IVA separadamente pelos saldos de cada linha, preservando a classificação fiscal
+original, incluindo taxas diferentes; os testes de regressão correspondentes ainda
+aguardam execução. RC permanece bloqueado com AGT activa: o Anexo I do Decreto 683/25
+descreve `paymentReceipt`, mas o schema vivo 2.0 da AGT indica `lines` para RC. Não
+converter RC em RG nem activar um payload presumido antes de esclarecimento oficial
+ou homologação reproduzível.
 
 Esta flag não representa certificação do software pela AGT.
+
+## Adiantamentos e abatimentos FA→FT
+
+O abatimento actual é um movimento de reconciliação interna e não emite, por si só, a nota de crédito necessária à regularização fiscal do adiantamento. Por isso, com a comunicação AGT activa, a operação fica bloqueada por omissão. `FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS` deve permanecer `false` até a representação documental estar definida e confirmada em homologação AGT; não activar apenas para desbloquear o fluxo.
 ## Autorização por empresa
 
 As rotas autenticadas usam o middleware `permission:` depois de `tenant`.
@@ -470,3 +490,10 @@ php artisan core:provisionar-servicos
 O comando percorre os provisionadores dos serviços ativos. Não altera
 documentos, séries, numeração, assinaturas, configurações fiscais ou dados
 financeiros.
+
+
+## SAF-T AO 1.01: Hash legado e assinatura JWS
+
+O campo `Hash` do XSD SAF-T AO 1.01 tem limite de 172 caracteres e pertence ao formato de assinatura legado definido para o ficheiro SAF-T. A API de Facturação Electrónica regulada pelo Decreto Executivo n.º 683/25 usa o campo distinto `jwsDocumentSignature` (JWS/RS256). O JWS completo guardado actualmente na coluna `hash` não pode ser exportado directamente como `Hash` SAF-T.
+
+O exportador mantém a serialização provisória sem converter, truncar ou extrair segmentos do JWS. A validação XSD é a barreira obrigatória antes da publicação: um XML cujo `Hash` não respeite o XSD 1.01_01 é rejeitado e guardado apenas para diagnóstico, nunca publicado. A coluna `hash_anterior` é a cadeia interna da assinatura JWS e também não constitui uma assinatura SAF-T legada. Até existir uma especificação e persistência separadas para o formato SAF-T aplicável, os documentos electrónicos actuais não podem ser publicados como SAF-T 1.01. Esta limitação não altera a assinatura nem a comunicação de Facturação Electrónica à AGT.

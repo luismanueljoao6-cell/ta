@@ -24,7 +24,7 @@ use Throwable;
  * "Job terminou" não é "ficheiro fiscalmente válido". Cada geração fica com um
  * estado (ficheiro .json em `meta/`):
  *   - validado_xsd              conforme ao XSD oficial → publicado
- *   - gerado_sem_validacao      XSD oficial ausente → publicado só fora de produção
+ *   - gerado_sem_validacao      XSD oficial ausente → diagnóstico em rejeitados/; nunca publicado
  *   - rejeitado_xsd             não conforme ao XSD → NÃO publicado (pasta rejeitados/)
  *   - rejeitado_regras_fiscais  falhou a pré-validação (lacunas, hash, totais, códigos
  *                               fiscais) → nem sequer é gerado; fica só o diagnóstico
@@ -98,8 +98,9 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
             $estado = self::ESTADO_SEM_VALIDACAO;
         }
 
-        $publicar = $estado === self::ESTADO_VALIDADO
-            || ($estado === self::ESTADO_SEM_VALIDACAO && ! app()->isProduction());
+        // Um SAF-T sem validação XSD nunca é um artefacto publicável, nem em desenvolvimento.
+        // A pasta principal é reservada a ficheiros efectivamente validados pelo esquema adoptado.
+        $publicar = $estado === self::ESTADO_VALIDADO && $validador->referenciaAdotadaVerificada();
 
         $disco = Storage::disk('local');
         $dir = "faturacao/saft/{$this->empresa->id}";
@@ -134,7 +135,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
             'estado' => $estado,
             'sha256' => hash('sha256', $xml),
             'tamanho_bytes' => strlen($xml),
-            'numero_certificado' => (string) config('faturacao.saft_numero_certificado', '0'),
+            'software_validation_number' => (string) config('faturacao.saft_software_validation_number', '0'),
             'xsd' => $validador->disponivel() ? basename($validador->caminhoXsd()) : null,
             'xsd_sha256' => $validador->sha256(),
             'xsd_referencia_1_01_01_verificada' => $validador->referenciaAdotadaVerificada(),
@@ -149,6 +150,12 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
             'tamanho_bytes' => strlen($xml),
         ]);
 
+        if ($estado === self::ESTADO_VALIDADO && ! $validador->referenciaAdotadaVerificada()) {
+            throw new \RuntimeException(
+                'O SAF-T passou no XSD indicado, mas o esquema não corresponde à referência 1.01_01 adoptada; o ficheiro ficou apenas para diagnóstico em '.$caminho.'.'
+            );
+        }
+
         if ($estado === self::ESTADO_REJEITADO) {
             throw new \RuntimeException(
                 'O SAF-T gerado não é conforme ao XSD oficial ('.count($erros)." erro(s)); guardado em {$caminho} só para diagnóstico."
@@ -157,7 +164,7 @@ class GerarSafTJob implements ShouldBeUnique, ShouldQueue
 
         if (! $publicar) {
             throw new \RuntimeException(
-                "Sem o XSD oficial em \"{$validador->caminhoXsd()}\" o SAF-T não pode ser marcado como pronto em produção; guardado em {$caminho} só para diagnóstico."
+                "O SAF-T não foi publicado porque não foi validado pelo XSD oficial adoptado. Diagnóstico guardado em {$caminho}."
             );
         }
     }

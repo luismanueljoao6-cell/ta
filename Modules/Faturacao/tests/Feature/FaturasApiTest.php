@@ -102,7 +102,7 @@ class FaturasApiTest extends TestCase
                 'descricao' => 'Serviço de teste',
                 'quantidade' => 1,
                 'preco_unitario' => '1250.00',
-                'taxa_iva' => 14,
+                'taxa_iva' => 14, 'tax_point_date' => now()->toDateString(),
             ],
         ]);
     }

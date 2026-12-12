@@ -4,11 +4,13 @@ namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Exceptions\DocumentoImutavelException;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Tests\TestCase;
@@ -46,7 +48,7 @@ class CadeiaFiscalTest extends TestCase
 
     protected function linhaExemplo(): array
     {
-        return [['descricao' => 'Serviço de exemplo', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14]];
+        return [['descricao' => 'Serviço de exemplo', 'quantidade' => 1, 'preco_unitario' => 1000, 'taxa_iva' => 14, 'tax_point_date' => now()->toDateString()]];
     }
 
     public function test_numeracao_e_sequencial_sem_lacunas_dentro_da_mesma_serie(): void
@@ -124,6 +126,71 @@ class CadeiaFiscalTest extends TestCase
         $this->expectException(QueryException::class);
 
         Fatura::where('id', $fatura->id)->update(['observacoes' => 'tentativa de alteração em massa']);
+    }
+
+    public function test_recibo_anulado_nao_pode_ser_alterado(): void
+    {
+        $recibo = (new Recibo)->newFromBuilder([
+            'id' => 999,
+            'estado' => 'anulado',
+            'valor' => '100.00',
+        ]);
+
+        $this->expectException(DocumentoImutavelException::class);
+
+        $recibo->update(['valor' => '90.00']);
+    }
+
+    public function test_recibo_anulado_nao_pode_ser_apagado(): void
+    {
+        $recibo = (new Recibo)->newFromBuilder([
+            'id' => 999,
+            'estado' => 'anulado',
+            'valor' => '100.00',
+        ]);
+
+        $this->expectException(DocumentoImutavelException::class);
+
+        $recibo->delete();
+    }
+
+    public function test_recibo_rascunho_nao_pode_transitar_para_anulado_sem_processo_autorizado(): void
+    {
+        $recibo = (new Recibo)->newFromBuilder([
+            'id' => 1000,
+            'estado' => 'rascunho',
+            'valor' => '100.00',
+        ]);
+
+        $this->expectException(\DomainException::class);
+
+        $recibo->update(['estado' => 'anulado']);
+    }
+
+    public function test_triggers_da_base_de_dados_protegem_recibos_anulados(): void
+    {
+        if (DB::getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('A inspeção do SQL do trigger é específica de SQLite.');
+        }
+
+        $alteracao = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_alteracao'"
+        );
+        $exclusao = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_exclusao'"
+        );
+
+        $anulacaoCriacao = DB::selectOne(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'recibos_impedir_anulacao_na_criacao'"
+        );
+
+        $this->assertNotNull($alteracao);
+        $this->assertNotNull($exclusao);
+        $this->assertNotNull($anulacaoCriacao);
+        $this->assertStringContainsString("NEW.estado = 'anulado'", $alteracao->sql);
+        $this->assertStringContainsString("NEW.estado = 'anulado'", $anulacaoCriacao->sql);
+        $this->assertStringContainsString("'anulado'", $alteracao->sql);
+        $this->assertStringContainsString("'anulado'", $exclusao->sql);
     }
 
     public function test_rascunho_pode_ser_livremente_alterado_antes_de_emitido(): void

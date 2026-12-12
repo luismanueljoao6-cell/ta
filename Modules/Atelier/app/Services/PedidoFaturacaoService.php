@@ -69,22 +69,50 @@ class PedidoFaturacaoService
                 throw PedidoException::clienteSemDadosFaturacao();
             }
 
-            $linhas = [
-                [
-                    'descricao' => "{$pedido->tipoServicoRotulo()}: {$pedido->descricao}",
-                    'quantidade' => 1,
-                    'preco_unitario' => (string) $pedido->valor_orcamento,
-                    'taxa_iva' => (string) $pedido->taxa_iva_aplicada,
-                    'operation_type' => 'SG',
-                ],
-            ];
+            if (! in_array($pedido->status, ['pronto_para_retirada', 'entregue'], true)) {
+                throw new PedidoException('A factura final só pode ser gerada depois de o serviço estar concluído.');
+            }
+            if ($pedido->servico_concluido_em === null) {
+                throw new PedidoException('Regista a data de conclusão do serviço antes de gerar a factura.');
+            }
+            if ($pedido->produto_faturacao_id === null) {
+                throw new PedidoException('Associa um produto/serviço fiscal do catálogo a este pedido antes de gerar a factura.');
+            }
+
+            $produtoServico = $this->faturacao->obterProdutoFiscal(
+                (int) $pedido->empresa_id,
+                (int) $pedido->produto_faturacao_id,
+                'S',
+            );
+            $dataFactoTributario = $pedido->servico_concluido_em->toDateString();
+
+            $linhas = [[
+                'produto_id' => $produtoServico->id,
+                'descricao' => "{$pedido->tipoServicoRotulo()}: {$pedido->descricao}",
+                'quantidade' => 1,
+                'preco_unitario' => (string) $pedido->valor_orcamento,
+                'taxa_iva' => (string) $produtoServico->taxa_iva,
+                'tax_point_date' => $dataFactoTributario,
+                'operation_type' => 'SG',
+            ]];
 
             foreach ($pedido->materiais as $material) {
+                if ($material->produto_faturacao_id === null) {
+                    throw new PedidoException("Associa um produto fiscal do tipo artigo ao material «{$material->descricao}».");
+                }
+
+                $produtoMaterial = $this->faturacao->obterProdutoFiscal(
+                    (int) $pedido->empresa_id,
+                    (int) $material->produto_faturacao_id,
+                    'P',
+                );
                 $linhas[] = [
+                    'produto_id' => $produtoMaterial->id,
                     'descricao' => $material->descricao,
                     'quantidade' => (string) $material->quantidade,
                     'preco_unitario' => (string) $material->valor_unitario,
-                    'taxa_iva' => (string) $pedido->taxa_iva_aplicada,
+                    'taxa_iva' => (string) $produtoMaterial->taxa_iva,
+                    'tax_point_date' => $dataFactoTributario,
                     'operation_type' => 'TB',
                 ];
             }
@@ -105,9 +133,9 @@ class PedidoFaturacaoService
      *
      * @throws PedidoException|Throwable
      */
-    public function registarPagamentoFinal(Pedido $pedido, string $meioPagamento): Recibo
+    public function registarPagamentoFinal(Pedido $pedido, string $meioPagamento, ?string $saftPaymentMechanism = null): Recibo
     {
-        return DB::transaction(function () use ($pedido, $meioPagamento) {
+        return DB::transaction(function () use ($pedido, $meioPagamento, $saftPaymentMechanism) {
             $original = $pedido;
             $pedido = $this->bloquear($pedido);
 
@@ -152,6 +180,7 @@ class PedidoFaturacaoService
                 Dinheiro::formatar($saldo),
                 $meioPagamento,
                 (int) $fatura->id,
+                $saftPaymentMechanism,
             );
 
             $pedido->update(['recibo_saldo_final_id' => $recibo->id]);

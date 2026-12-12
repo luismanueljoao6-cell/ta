@@ -5,12 +5,14 @@ namespace Modules\Faturacao\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
 use Modules\Core\Support\Servico;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AgtSerieService;
 use Modules\Faturacao\Services\FaturaService;
 use Spatie\Permission\Models\Role;
@@ -37,6 +39,9 @@ class EstadoAgtInterfaceTest extends TestCase
     {
         parent::setUp();
 
+        // A interface verifica o estado pendente; os testes não executam o envio automático.
+        Queue::fake();
+
         $this->withoutVite();
 
         $dir = sys_get_temp_dir().'/agt-chaves-'.uniqid();
@@ -57,8 +62,8 @@ class EstadoAgtInterfaceTest extends TestCase
             'faturacao.agt.utilizador' => 'produtor',
             'faturacao.agt.palavra_passe' => 's3nh@',
             'faturacao.agt.software.chave_privada_path' => $privadaSoftware,
-            'faturacao.agt.software.signature_version' => null,
-            'faturacao.saft_numero_certificado' => 'C_134',
+            'faturacao.agt.software.signature_version' => 1,
+            'faturacao.saft_software_validation_number' => 'C_134',
         ]);
 
         Http::fake([
@@ -103,10 +108,23 @@ class EstadoAgtInterfaceTest extends TestCase
 
     protected function faturaEmitida(): Fatura
     {
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SERV-'.uniqid(),
+            'nome' => 'Serviço Alfa',
+            'unidade' => 'UN',
+            'preco_unitario' => '1000.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SERV-'.uniqid(),
+        ]);
+
         $faturas = app(FaturaService::class);
 
         return $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
-            ['descricao' => 'Serviço Alfa', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14],
+            ['produto_id' => $produto->id, 'descricao' => 'Serviço Alfa', 'quantidade' => 1, 'preco_unitario' => '1000.00', 'taxa_iva' => 14, 'operation_type' => 'SG', 'tax_point_date' => now()->toDateString()],
         ]));
     }
 

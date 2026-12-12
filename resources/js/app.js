@@ -316,11 +316,21 @@ function inicializarFormularioNota() {
             linha.dataset.notaLinha = '';
             linha.dataset.indice = String(indice);
 
+            const campoProduto = credito
+                ? criarCampo('hidden', 'produto_id', '', '', '')
+                : raiz.querySelector('template[data-nota-produtos-template]')?.content.querySelector('select')?.cloneNode(true);
+            if (!campoProduto) return;
+            if (!credito) {
+                campoProduto.name = 'linhas[' + indice + '][produto_id]';
+                campoProduto.required = true;
+            }
+
             linha.append(
                 criarCampo('text', 'descricao', '', 'Descrição', 'col-span-12 sm:col-span-5 rounded-md border border-slate-300 px-2 py-1.5 text-sm', { required: true }),
+                ...(!credito ? [criarCampo('date', 'tax_point_date', '', 'Data do facto tributário', 'col-span-12 sm:col-span-4 rounded-md border border-slate-300 px-2 py-1.5 text-sm', { required: true })] : []),
                 criarCampo('number', 'quantidade', '1', 'Qtd', 'col-span-4 sm:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-sm', { required: true, min: '0.001', step: '0.001' }),
                 criarCampo('number', 'preco_unitario', '0', 'Preço', 'col-span-4 sm:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-sm', { required: true, min: '0', step: '0.01' }),
-                criarCampo('hidden', 'produto_id', '', '', ''),
+                campoProduto,
                 criarCampo('hidden', 'motivo_isencao', '', '', '')
             );
 

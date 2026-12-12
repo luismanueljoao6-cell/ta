@@ -3,7 +3,6 @@
 namespace Modules\Faturacao\Tests\Feature;
 
 use DOMDocument;
-use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
@@ -13,6 +12,7 @@ use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\FaturaLinha;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\AuditarSnapshotsFiscais;
 use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\SafTExportService;
@@ -53,18 +53,48 @@ class SafTPreValidacaoTest extends TestCase
             'faturacao.chaves_dir' => $this->tmp,
             'faturacao.agt.ativo' => false,
             'faturacao.taxas_iva_permitidas' => [14.0],
+            'faturacao.saft_source_id' => 'Teste',
+            'faturacao.saft_product_id' => 'Saas1/Produtor de Testes',
+            'faturacao.saft_product_company_tax_id' => '5001636863',
+            'faturacao.saft_software_validation_number' => '0',
         ]);
 
-        $this->empresa = Empresa::create(['nome_comercial' => 'Loja Fase3', 'nif' => '5001636863']);
+        $this->empresa = Empresa::create([
+            'nome_comercial' => 'Loja Fase3',
+            'nif' => '5001636863',
+            'numero_registo_comercial' => 'RC-5001636863',
+            'morada' => 'Rua de Teste, 1',
+            'municipio' => 'Luanda',
+            'provincia' => 'Luanda',
+            'configuracoes' => ['faturacao' => [
+                'saft_tax_entity' => '1',
+                'saft_autofaturacao' => false,
+                'saft_iva_caixa' => false,
+                'saft_faturacao_terceiros' => false,
+                'saft_retencao_iva_terceiros' => false,
+            ]],
+        ]);
         file_put_contents($this->tmp.'/'.$this->empresa->nif.'.pem', $pem);
-        $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente', 'nif' => null]);
+        $this->cliente = Cliente::create([
+            'empresa_id' => $this->empresa->id,
+            'nome' => 'Cliente',
+            'nif' => null,
+            'pais' => 'AO',
+            'morada' => 'Luanda',
+            'morada_detalhe' => 'Rua de Teste, 1',
+            'morada_cidade' => 'Luanda',
+            'morada_provincia' => 'Luanda',
+            'saft_self_billing_indicator' => false,
+        ]);
     }
 
     /** @param  array<string, mixed>  $extra */
     protected function linhaOk(array $extra = []): array
     {
         return array_merge([
+            'produto_id' => 1,
             'descricao' => 'Serviço',
+            'tax_point_date' => now()->toDateString(),
             'quantidade' => '1.000',
             'preco_unitario' => '100.00',
             'taxa_iva' => '14.00',
@@ -117,7 +147,26 @@ class SafTPreValidacaoTest extends TestCase
     protected function emitir(string $descricao, bool $adiantamento = false): Fatura
     {
         $faturas = app(FaturaService::class);
-        $linhas = [['descricao' => $descricao, 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14]];
+        $produto = Produto::create([
+            'empresa_id' => $this->empresa->id,
+            'codigo' => 'SRV-'.uniqid(),
+            'nome' => $descricao,
+            'unidade' => 'UN',
+            'preco_unitario' => '100.00',
+            'taxa_iva' => '14',
+            'ativo' => true,
+            'controla_stock' => false,
+            'saft_product_type' => 'S',
+            'saft_product_number_code' => 'SRV-'.uniqid(),
+        ]);
+        $linhas = [[
+            'produto_id' => $produto->id,
+            'descricao' => $descricao,
+            'quantidade' => 1,
+            'preco_unitario' => '100.00',
+            'taxa_iva' => 14,
+            'tax_point_date' => now()->toDateString(),
+        ]];
 
         $rascunho = $adiantamento
             ? $faturas->criarRascunhoAdiantamento($this->empresa, $this->cliente, $linhas)
@@ -222,7 +271,7 @@ class SafTPreValidacaoTest extends TestCase
         app(FaturaService::class)->criarRascunhoAdiantamento(
             $outraEmpresa,
             $outroCliente,
-            [['descricao' => 'Adiantamento', 'quantidade' => '1.000', 'preco_unitario' => '100.00', 'taxa_iva' => '14.00']],
+            [['descricao' => 'Adiantamento', 'quantidade' => '1.000', 'preco_unitario' => '100.00', 'taxa_iva' => '14.00', 'tax_point_date' => now()->toDateString()]],
         );
     }
 
@@ -356,26 +405,25 @@ class SafTPreValidacaoTest extends TestCase
         $this->assertStringContainsString('adquirente não contém o campo morada', strtolower(implode(' ', $erros)));
     }
 
-    public function test_fatura_de_adiantamento_sai_no_saft_com_o_seu_tipo(): void
+    public function test_fatura_de_adiantamento_fica_bloqueada_ate_mapeamento_do_xsd(): void
     {
-        $this->emitir('Venda normal');
         $this->emitir('Adiantamento', adiantamento: true);
 
-        $dom = new DOMDocument;
-        $dom->loadXML($this->xml());
-        $xp = new DOMXPath($dom);
+        $erros = $this->servico()->validar($this->empresa, now()->startOfYear(), now()->endOfYear());
 
-        $this->assertSame(1, (int) $xp->evaluate('count(//Invoice[InvoiceType="FT"])'));
-        $this->assertSame(1, (int) $xp->evaluate('count(//Invoice[InvoiceType="FA"])'));
+        $this->assertStringContainsString('FA não pertence ao enum InvoiceType', implode(' ', $erros));
+
+        $this->expectException(\RuntimeException::class);
+        $this->xml();
     }
 
     // --- Namespace -------------------------------------------------------
 
-    public function test_sem_namespace_configurado_o_ficheiro_fica_como_antes(): void
+    public function test_sem_namespace_explicito_usa_o_namespace_do_xsd_disponivel(): void
     {
         $this->emitir('Venda');
 
-        $this->assertStringContainsString('<AuditFile>', $this->xml());
+        $this->assertStringContainsString('<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:AO_1.01_01">', $this->xml());
     }
 
     public function test_namespace_configurado_aplica_se_a_todo_o_ficheiro(): void

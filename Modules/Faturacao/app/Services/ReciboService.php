@@ -10,6 +10,7 @@ use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\GuardaEmissao;
+use Modules\Faturacao\Support\SafTPaymentMechanism;
 use Modules\Faturacao\Support\SnapshotFiscalDocumento;
 use Throwable;
 
@@ -30,7 +31,7 @@ class ReciboService
 
     /**
      * @param  string|int  $valor  em unidades monetárias (ex.: '500.00')
-     * @param  int|null  $faturaId  nulo para recibos de adiantamento
+     * @param  int|null  $faturaId  nullable apenas nos fluxos legados; comunicação AGT exige documento de origem
      *
      * @throws Throwable
      */
@@ -40,13 +41,14 @@ class ReciboService
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId = null,
+        ?string $saftPaymentMechanism = null,
     ): Recibo {
-        return $this->emitirTipo('RC', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId);
+        return $this->emitirTipo('RC', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
     }
 
     /**
-     * Recibo de regularização (RG): refere SEMPRE a fatura que regulariza e, com a AGT ativa,
-     * segue como `paymentReceipt` (a AGT só aceita paymentReceipt em AR/RG). Usa série própria
+     * Recibo de regularização (RG): refere SEMPRE a factura que regulariza e segue como
+     * `paymentReceipt` na comunicação AGT. Usa série própria
      * do tipo RG (com a AGT ativa, a série RG tem de estar autorizada: AgtSerieService::solicitar).
      *
      * @param  string|int  $valor  em unidades monetárias (ex.: '500.00')
@@ -59,8 +61,9 @@ class ReciboService
         string|int $valor,
         string $meioPagamento,
         int $faturaId,
+        ?string $saftPaymentMechanism = null,
     ): Recibo {
-        return $this->emitirTipo('RG', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId);
+        return $this->emitirTipo('RG', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
     }
 
     /** @throws Throwable */
@@ -71,6 +74,7 @@ class ReciboService
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId,
+        ?string $saftPaymentMechanism,
     ): Recibo {
         $centimos = Dinheiro::centimos($valor);
 
@@ -87,23 +91,44 @@ class ReciboService
             throw new \InvalidArgumentException("Meio de pagamento inválido: '{$meioPagamento}'.");
         }
 
+        if ($saftPaymentMechanism !== null
+            && ($meioPagamento !== 'multicaixa' || ! SafTPaymentMechanism::permitidoParaMulticaixa($saftPaymentMechanism))) {
+            throw new \InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
+        }
+
+        // Resolver uma única vez e congelar no recibo. Multicaixa exige escolha explícita.
+        $mecanismoPagamento = $meioPagamento === 'multicaixa'
+            ? $saftPaymentMechanism
+            : ((array) config('faturacao.saft_meios_pagamento', []))[$meioPagamento] ?? null;
+
+        if ($mecanismoPagamento !== null && (! is_string($mecanismoPagamento) || ! SafTPaymentMechanism::permitido($mecanismoPagamento))) {
+            throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
+        }
+
+        if ($meioPagamento === 'multicaixa' && $mecanismoPagamento === null) {
+            throw new \InvalidArgumentException('Para pagamentos Multicaixa, selecciona explicitamente MB, CD ou CC.');
+        }
+
+        if ($meioPagamento !== 'multicaixa' && $mecanismoPagamento === null) {
+            throw new \DomainException("O meio de pagamento '{$meioPagamento}' não tem mapeamento SAF-T configurado.");
+        }
+
         if ($tipo === 'RG' && $faturaId === null) {
             throw new \InvalidArgumentException('Um recibo de regularização (RG) tem de referir a fatura que regulariza.');
         }
 
-        // RC exige `lines` próprias; este fluxo ainda não constrói essas linhas.
-        // RG usa `paymentReceipt` e só avança abaixo quando consegue congelar a
-        // alocação por linha da factura de origem. Nunca converter RC em RG implicitamente.
+        // A especificação publicada e o schema vivo 2.0 da AGT divergem quanto ao payload RC.
+        // Manter o tipo bloqueado até existir esclarecimento escrito ou homologação reproduzível.
+        if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
+            throw new \DomainException('A comunicação AGT de recibos RC permanece bloqueada: o Anexo I do Decreto Executivo 683/25 prevê paymentReceipt, mas o schema vivo 2.0 da AGT indica lines para RC. Aguardar esclarecimento oficial ou homologação; não converter RC em RG.');
+        }
+
         if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
             throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
 
-        if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
-            throw new \DomainException('A emissão de recibos RC ainda não está habilitada com a AGT ativa: é necessário implementar a estrutura RC (linhas) ou o tipo RG (paymentReceipt) conforme a especificação AGT.');
-        }
-
         try {
-            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId) {
+            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento) {
                 GuardaEmissao::garantir($empresaId);
 
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
@@ -130,6 +155,7 @@ class ReciboService
                     'valor' => Dinheiro::formatar($centimos),
                     'moeda' => 'AOA',
                     'meio_pagamento' => $meioPagamento,
+                    'saft_payment_mechanism' => $mecanismoPagamento,
                     'alocacoes_fiscais' => $alocacoesFiscais,
                 ]);
 
@@ -143,11 +169,16 @@ class ReciboService
 
                 $recibo->serie_id = $resultado['serie']->id;
 
+                // Um único instante representa a recepção do pagamento e a emissão do recibo.
+                // A data SAF-T é persistida separadamente para não ser reconstruída no futuro.
+                $instantePagamento = now();
+                $recibo->data_pagamento = $instantePagamento->toDateString();
+
                 $this->assinaturaFiscalService->assinarEEmitir(
                     $recibo,
                     $resultado['numero_sequencial'],
                     $resultado['numero_documento'],
-                    now(),
+                    $instantePagamento,
                     $hashAnterior,
                 );
 
@@ -200,14 +231,25 @@ class ReciboService
     }
 
     /**
-     * Congela a repartição do valor líquido recebido pelas linhas da factura.
+     * Congela a repartição do valor bruto recebido pelas linhas da factura.
      *
-     * A repartição é proporcional ao valor líquido de cada linha; os cêntimos
-     * residuais são distribuídos por maiores restos, com desempate pela ordem
-     * fiscal da factura. Enquanto não existir mapeamento por linha homologado
+     * A base tributável e o IVA são distribuídos separadamente pelos saldos
+     * remanescentes de cada linha; os cêntimos residuais são distribuídos por
+     * maiores restos, com desempate estável pela ordem fiscal da factura. Enquanto não existir mapeamento por linha homologado
      * para rectificativos/abatimentos, esses cenários ficam bloqueados na AGT.
      *
-     * @return array<int, array{lineNo: int, sourceDocumentNo: string, sourceDocumentDate: string, valor_sem_iva_centimos: int}>
+     * @return array<int, array{
+     *     lineNo: int,
+     *     sourceDocumentNo: string,
+     *     sourceDocumentDate: string,
+     *     valor_sem_iva_centimos: int,
+     *     valor_iva_centimos: int,
+     *     valor_total_centimos: int,
+     *     tax_type: string,
+     *     tax_code: string,
+     *     tax_exemption_code: ?string,
+     *     tax_percentage: string
+     * }>
      */
     protected function construirAlocacoesFiscais(int $empresaId, int $faturaId, int $valorBrutoCentimos): array
     {
@@ -245,13 +287,9 @@ class ReciboService
             throw new \DomainException('A factura não tem linhas ou totais válidos para alocação fiscal do recibo.');
         }
 
-        $taxas = $linhas->map(fn ($linha): string => (string) $linha->taxa_iva)->unique()->values();
-
-        if ($taxas->count() !== 1) {
-            throw new \DomainException('A submissão AGT de recibos RG com várias taxas de IVA na mesma factura fica bloqueada até homologação da repartição do imposto por linha.');
-        }
-
-        $pesosOriginais = [];
+        $pesosLiquidosOriginais = [];
+        $pesosImpostoOriginais = [];
+        $pesosBrutosOriginais = [];
         $totalLiquidoLinhas = 0;
         $totalImpostoLinhas = 0;
         $totalBrutoLinhas = 0;
@@ -262,7 +300,9 @@ class ReciboService
             $brutoLinha = Dinheiro::centimos($linha->valor_total);
 
             if (
-                $brutoLinha !== $liquidoLinha + $impostoLinha
+                $liquidoLinha < 0
+                || $impostoLinha < 0
+                || $brutoLinha !== $liquidoLinha + $impostoLinha
                 || $liquidoLinha > PHP_INT_MAX - $totalLiquidoLinhas
                 || $impostoLinha > PHP_INT_MAX - $totalImpostoLinhas
                 || $brutoLinha > PHP_INT_MAX - $totalBrutoLinhas
@@ -270,7 +310,9 @@ class ReciboService
                 throw new \DomainException('Uma linha da factura contém totais inválidos ou excede o limite inteiro seguro; a alocação do recibo foi bloqueada.');
             }
 
-            $pesosOriginais[] = $liquidoLinha;
+            $pesosLiquidosOriginais[] = $liquidoLinha;
+            $pesosImpostoOriginais[] = $impostoLinha;
+            $pesosBrutosOriginais[] = $brutoLinha;
             $totalLiquidoLinhas += $liquidoLinha;
             $totalImpostoLinhas += $impostoLinha;
             $totalBrutoLinhas += $brutoLinha;
@@ -280,17 +322,60 @@ class ReciboService
             $totalLiquidoLinhas !== $totalLiquido
             || $totalImpostoLinhas !== $totalImposto
             || $totalBrutoLinhas !== $totalBruto
-            || $totalLiquido <= 0
+            || $totalBruto <= 0
         ) {
             throw new \DomainException('A soma líquida, do IVA ou bruta das linhas não coincide com os totais da factura; a alocação do recibo foi bloqueada.');
         }
 
-        $pesosRestantes = $pesosOriginais;
+        $liquidosRestantes = $pesosLiquidosOriginais;
+        $impostosRestantes = $pesosImpostoOriginais;
+        $brutosRestantes = $pesosBrutosOriginais;
         $numeroDocumento = (string) $fatura->numero_documento;
         $dataDocumento = $fatura->data_emissao->format('Y-m-d');
+        $snapshotFatura = is_array($fatura->snapshot_fiscal) ? $fatura->snapshot_fiscal : [];
+        $configuracaoFiscalOrigem = is_array($snapshotFatura['configuracao_fiscal'] ?? null)
+            ? $snapshotFatura['configuracao_fiscal']
+            : [];
 
-        // Recibos anteriores têm de possuir snapshot completo para que a
-        // repartição acumulada nunca ultrapasse o valor líquido de uma linha.
+        if ($configuracaoFiscalOrigem === []) {
+            throw new \DomainException('A factura de origem não contém configuração fiscal congelada para classificar Payments; emissão de recibo bloqueada.');
+        }
+
+        // A classificação permanece associada à linha original. A base líquida e o IVA
+        // são distribuídos separadamente pelos saldos de cada linha; taxas e isenções
+        // diferentes não são fundidas nem recebem imposto umas das outras.
+        $classificacoesPorLinha = [];
+
+        $linhasSnapshot = collect((array) ($snapshotFatura['linhas'] ?? []))->keyBy('linha_id');
+
+        foreach ($linhas as $indice => $linha) {
+            [$tipoImposto, $codigoImposto, $codigoIsencao] = app(SafTExportService::class)
+                ->classificarImposto($fatura, $linha, $configuracaoFiscalOrigem);
+
+            $linhaSnapshot = $linhasSnapshot->get($linha->id);
+            $motivoSnapshot = is_array($linhaSnapshot['motivo_isencao'] ?? null)
+                ? $linhaSnapshot['motivo_isencao']
+                : [];
+            $mencaoIsencao = $codigoIsencao !== null
+                ? trim((string) ($motivoSnapshot['mencao'] ?? ''))
+                : null;
+
+            if ($codigoIsencao !== null && (mb_strlen($mencaoIsencao) < 6 || mb_strlen($mencaoIsencao) > 60)) {
+                throw new \DomainException("A linha {$indice} da factura não contém a menção fiscal histórica exigida para Payments; emissão de recibo bloqueada.");
+            }
+
+            $classificacao = [
+                'tax_type' => $tipoImposto,
+                'tax_code' => $codigoImposto,
+                'tax_exemption_code' => $codigoIsencao,
+                'tax_exemption_reason' => $mencaoIsencao,
+                'tax_percentage' => (string) $linha->taxa_iva,
+            ];
+            $classificacoesPorLinha[$indice] = $classificacao;
+        }
+
+        // Recibos anteriores têm de possuir decomposição completa por linha.
+        // Dados antigos só com base líquida não são suficientes para reconstruir IVA.
         $recibosAnteriores = Recibo::withoutGlobalScopes()
             ->where('empresa_id', $empresaId)
             ->where('fatura_id', $faturaId)
@@ -308,6 +393,9 @@ class ReciboService
             }
 
             $linhasAnteriores = [];
+            $somaLiquidaAnterior = 0;
+            $somaImpostoAnterior = 0;
+            $somaBrutaAnterior = 0;
 
             foreach ($alocacoesAnteriores as $alocacaoAnterior) {
                 if (! is_array($alocacaoAnterior)) {
@@ -315,69 +403,142 @@ class ReciboService
                 }
 
                 $lineNo = filter_var($alocacaoAnterior['lineNo'] ?? null, FILTER_VALIDATE_INT);
-                $origem = (string) ($alocacaoAnterior['sourceDocumentNo'] ?? '');
-                $data = (string) ($alocacaoAnterior['sourceDocumentDate'] ?? '');
+                $origem = $alocacaoAnterior['sourceDocumentNo'] ?? null;
+                $data = $alocacaoAnterior['sourceDocumentDate'] ?? null;
                 $valorLiquidoAnterior = $alocacaoAnterior['valor_sem_iva_centimos'] ?? null;
+                $valorImpostoAnterior = $alocacaoAnterior['valor_iva_centimos'] ?? null;
+                $valorBrutoAnteriorLinha = $alocacaoAnterior['valor_total_centimos'] ?? null;
 
-                if ($lineNo === false || $lineNo < 1 || $lineNo > count($linhas)
+                if (
+                    $lineNo === false || $lineNo < 1 || $lineNo > count($linhas)
                     || isset($linhasAnteriores[$lineNo])
                     || $origem !== $numeroDocumento
                     || $data !== $dataDocumento
-                    || ! is_int($valorLiquidoAnterior)
-                    || $valorLiquidoAnterior < 0
-                    || $valorLiquidoAnterior > $pesosRestantes[$lineNo - 1]) {
-                    throw new \DomainException('Existe um recibo anterior com alocação fiscal inválida ou acima do saldo da linha.');
+                    || ! is_int($valorLiquidoAnterior) || $valorLiquidoAnterior < 0
+                    || ! is_int($valorImpostoAnterior) || $valorImpostoAnterior < 0
+                    || ! is_int($valorBrutoAnteriorLinha)
+                    || $valorBrutoAnteriorLinha !== $valorLiquidoAnterior + $valorImpostoAnterior
+                    || $valorLiquidoAnterior > $liquidosRestantes[$lineNo - 1]
+                    || $valorImpostoAnterior > $impostosRestantes[$lineNo - 1]
+                    || $valorBrutoAnteriorLinha > $brutosRestantes[$lineNo - 1]
+                ) {
+                    throw new \DomainException('Existe um recibo anterior com alocação fiscal incompleta, inválida ou acima do saldo da linha.');
+                }
+
+                $classificacaoAnterior = $classificacoesPorLinha[$lineNo - 1];
+
+                if (
+                    ($alocacaoAnterior['tax_type'] ?? null) !== $classificacaoAnterior['tax_type']
+                    || ($alocacaoAnterior['tax_code'] ?? null) !== $classificacaoAnterior['tax_code']
+                    || ($alocacaoAnterior['tax_exemption_code'] ?? null) !== $classificacaoAnterior['tax_exemption_code']
+                    || ($alocacaoAnterior['tax_exemption_reason'] ?? null) !== $classificacaoAnterior['tax_exemption_reason']
+                    || (string) ($alocacaoAnterior['tax_percentage'] ?? '') !== $classificacaoAnterior['tax_percentage']
+                ) {
+                    throw new \DomainException('Já existe um recibo anterior sem classificação fiscal Payments completa ou divergente; emissão de recibo bloqueada.');
                 }
 
                 $linhasAnteriores[$lineNo] = true;
-                $pesosRestantes[$lineNo - 1] -= $valorLiquidoAnterior;
+                $liquidosRestantes[$lineNo - 1] -= $valorLiquidoAnterior;
+                $impostosRestantes[$lineNo - 1] -= $valorImpostoAnterior;
+                $brutosRestantes[$lineNo - 1] -= $valorBrutoAnteriorLinha;
+                $somaLiquidaAnterior += $valorLiquidoAnterior;
+                $somaImpostoAnterior += $valorImpostoAnterior;
+                $somaBrutaAnterior += $valorBrutoAnteriorLinha;
             }
 
             $brutoAnterior = Dinheiro::centimos($reciboAnterior->valor);
-            $impostoAnterior = Dinheiro::multiplicarDividirPorExcesso($brutoAnterior, $totalImposto, $totalBruto);
-            $liquidoAnterior = $brutoAnterior - $impostoAnterior;
-            $somaAnterior = array_sum(array_map(
-                fn (array $alocacao): int => $alocacao['valor_sem_iva_centimos'],
-                $alocacoesAnteriores,
-            ));
 
             if (
                 count($linhasAnteriores) !== count($linhas)
-                || $somaAnterior !== $liquidoAnterior
+                || $somaBrutaAnterior !== $brutoAnterior
+                || $somaLiquidaAnterior + $somaImpostoAnterior !== $brutoAnterior
+                || $somaImpostoAnterior !== Dinheiro::multiplicarDividirPorExcesso($brutoAnterior, $totalImposto, $totalBruto)
                 || $brutoAnterior > $totalBruto - $brutoAcumulado
-                || $impostoAnterior > $totalImposto - $impostoAcumulado
+                || $somaImpostoAnterior > $totalImposto - $impostoAcumulado
             ) {
                 throw new \DomainException('Um recibo anterior não coincide com os totais assinados ou excede o saldo bruto/IVA da factura.');
             }
 
             $brutoAcumulado += $brutoAnterior;
-            $impostoAcumulado += $impostoAnterior;
+            $impostoAcumulado += $somaImpostoAnterior;
         }
 
+        if ($valorBrutoCentimos > $totalBruto - $brutoAcumulado) {
+            throw new \DomainException('O recibo excede o saldo bruto ainda disponível na factura. A alocação foi bloqueada.');
+        }
+
+        // O IVA do recibo tem de coincidir com o valor que a assinatura fiscal calcula
+        // para este documento individual; nunca substituir o cálculo assinado por um
+        // arredondamento acumulado entre recibos.
         $impostoRecebido = Dinheiro::multiplicarDividirPorExcesso($valorBrutoCentimos, $totalImposto, $totalBruto);
 
-        if (
-            $valorBrutoCentimos > $totalBruto - $brutoAcumulado
-            || $impostoRecebido > $totalImposto - $impostoAcumulado
-        ) {
+        if ($impostoRecebido > array_sum($impostosRestantes)) {
             throw new \DomainException('O recibo excede o saldo bruto ou o saldo de IVA ainda disponível na factura. A alocação foi bloqueada.');
         }
 
         $liquidoRecebido = $valorBrutoCentimos - $impostoRecebido;
-        $totalLiquidoRestante = array_sum($pesosRestantes);
 
-        if ($liquidoRecebido > $totalLiquidoRestante) {
+        if ($liquidoRecebido > array_sum($liquidosRestantes)) {
             throw new \DomainException('O valor líquido do recibo excede o saldo fiscal restante das linhas da factura.');
         }
 
-        $valoresPorLinha = Dinheiro::distribuirProporcionalmente($liquidoRecebido, $pesosRestantes);
+        // A base tributável e o IVA são distribuídos separadamente pelos saldos
+        // remanescentes de cada linha; assim, taxas diferentes não são fundidas.
+        $valoresLiquidosPorLinha = Dinheiro::distribuirProporcionalmente($liquidoRecebido, $liquidosRestantes);
+        $valoresImpostoPorLinha = Dinheiro::distribuirProporcionalmente($impostoRecebido, $impostosRestantes);
 
-        return $linhas->map(fn ($linha, int $indice): array => [
-            'lineNo' => $indice + 1,
-            'sourceDocumentNo' => $numeroDocumento,
-            'sourceDocumentDate' => $dataDocumento,
-            'valor_sem_iva_centimos' => $valoresPorLinha[$indice],
-        ])->all();
+        $alocacoes = [];
+        $liquidoAlocado = 0;
+        $impostoAlocado = 0;
+        $brutoAlocado = 0;
+
+        foreach ($linhas as $indice => $linha) {
+            $liquido = $valoresLiquidosPorLinha[$indice] ?? null;
+            $imposto = $valoresImpostoPorLinha[$indice] ?? null;
+
+            if (
+                ! is_int($liquido) || $liquido < 0
+                || ! is_int($imposto) || $imposto < 0
+                || $liquido > $liquidosRestantes[$indice]
+                || $imposto > $impostosRestantes[$indice]
+                || $liquido + $imposto > $brutosRestantes[$indice]
+            ) {
+                throw new \DomainException('A distribuição do recibo ultrapassa o saldo líquido, IVA ou bruto de uma linha; a emissão foi bloqueada.');
+            }
+
+            // Reutiliza a classificação fiscal central já usada no SAF-T de facturas;
+            // não traduz códigos da API JSON para o domínio próprio de Payments.
+            $classificacao = $classificacoesPorLinha[$indice];
+
+            $bruto = $liquido + $imposto;
+            $liquidoAlocado += $liquido;
+            $impostoAlocado += $imposto;
+            $brutoAlocado += $bruto;
+
+            $alocacoes[] = [
+                'lineNo' => $indice + 1,
+                'sourceDocumentNo' => $numeroDocumento,
+                'sourceDocumentDate' => $dataDocumento,
+                'valor_sem_iva_centimos' => $liquido,
+                'valor_iva_centimos' => $imposto,
+                'valor_total_centimos' => $bruto,
+                'tax_type' => $classificacao['tax_type'],
+                'tax_code' => $classificacao['tax_code'],
+                'tax_exemption_code' => $classificacao['tax_exemption_code'],
+                'tax_exemption_reason' => $classificacao['tax_exemption_reason'],
+                'tax_percentage' => $classificacao['tax_percentage'],
+            ];
+        }
+
+        if (
+            $liquidoAlocado !== $liquidoRecebido
+            || $impostoAlocado !== $impostoRecebido
+            || $brutoAlocado !== $valorBrutoCentimos
+        ) {
+            throw new \DomainException('A distribuição fiscal por linha não reconcilia com os valores assinados do recibo; a emissão foi bloqueada.');
+        }
+
+        return $alocacoes;
     }
 
     /**

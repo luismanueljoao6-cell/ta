@@ -49,6 +49,21 @@ return new class extends Migration
     protected function recriarTriggersDeImutabilidade(): void
     {
         $driver = DB::connection()->getDriverName();
+
+        // A alteração estrutural da tabela principal pode remover os seus triggers
+        // no SQLite. Recriar também a proteção do cabeçalho, não apenas a das linhas.
+        foreach (['alteracao', 'exclusao'] as $operacao) {
+            DB::unprepared("DROP TRIGGER IF EXISTS notas_credito_debito_impedir_{$operacao}");
+        }
+
+        if ($driver === 'mysql') {
+            DB::unprepared("CREATE TRIGGER notas_credito_debito_impedir_alteracao BEFORE UPDATE ON notas_credito_debito FOR EACH ROW BEGIN IF OLD.estado = 'emitida' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Documento fiscal ja emitido - nao pode ser alterado'; END IF; END");
+            DB::unprepared("CREATE TRIGGER notas_credito_debito_impedir_exclusao BEFORE DELETE ON notas_credito_debito FOR EACH ROW BEGIN IF OLD.estado = 'emitida' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Documento fiscal ja emitido - nao pode ser apagado'; END IF; END");
+        } elseif ($driver === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER notas_credito_debito_impedir_alteracao BEFORE UPDATE ON notas_credito_debito WHEN OLD.estado = 'emitida' BEGIN SELECT RAISE(ABORT, 'Documento fiscal ja emitido - nao pode ser alterado'); END");
+            DB::unprepared("CREATE TRIGGER notas_credito_debito_impedir_exclusao BEFORE DELETE ON notas_credito_debito WHEN OLD.estado = 'emitida' BEGIN SELECT RAISE(ABORT, 'Documento fiscal ja emitido - nao pode ser apagado'); END");
+        }
+
         foreach (['insercao', 'alteracao', 'exclusao'] as $operacao) {
             DB::unprepared("DROP TRIGGER IF EXISTS notas_credito_debito_linhas_impedir_{$operacao}");
         }

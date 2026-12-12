@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Contracts;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Models\Recibo;
 
 /**
@@ -20,7 +21,7 @@ interface FaturacaoGateway
      * Valores monetários e taxas: texto decimal («1234.50», «14») ou inteiro — nunca float.
      * A quantidade pode ser inteira ou texto decimal («2.50»).
      *
-     * @param  array<int, array{produto_id?: int|null, descricao: string, quantidade: int|string, preco_unitario: int|string, preco_unitario_base?: int|string|null, taxa_iva: int|string, motivo_isencao?: string|null, operation_type?: string|null}>  $linhas
+     * @param  array<int, array{produto_id?: int|null, descricao: string, quantidade: int|string, preco_unitario: int|string, preco_unitario_base?: int|string|null, taxa_iva: int|string, tax_point_date: string, motivo_isencao?: string|null, operation_type?: string|null}>  $linhas
      */
     public function criarRascunho(
         Empresa $empresa,
@@ -44,6 +45,13 @@ interface FaturacaoGateway
     /** Emite um rascunho pela sequência fiscal central. */
     public function emitirFatura(Fatura $fatura): Fatura;
 
+    /**
+     * Obtém um produto fiscal activo da empresa, validando a classificação SAF-T.
+     *
+     * @param  'P'|'S'|'O'|'E'|'I'  $tipoEsperado
+     */
+    public function obterProdutoFiscal(int $empresaId, int $produtoId, string $tipoEsperado): Produto;
+
     /** Emite um recibo pela sequência fiscal central. */
     public function emitirRecibo(
         int $empresaId,
@@ -51,6 +59,7 @@ interface FaturacaoGateway
         string|int $valor,
         string $meioPagamento,
         ?int $faturaId = null,
+        ?string $saftPaymentMechanism = null,
     ): Recibo;
 
     /** Emite um recibo de regularização (RG) que refere a fatura regularizada. */
@@ -60,6 +69,7 @@ interface FaturacaoGateway
         string|int $valor,
         string $meioPagamento,
         int $faturaId,
+        ?string $saftPaymentMechanism = null,
     ): Recibo;
 
     /**
@@ -75,6 +85,9 @@ interface FaturacaoGateway
         string|int $valor,
         string $chave,
     ): array;
+
+    /** Saldo já recebido da FA, líquido de notas de crédito e abatimentos anteriores. */
+    public function disponivelAdiantamentoCentimos(Fatura $adiantamento): int;
 
     /** Saldo da fatura em cêntimos inteiros. */
     public function saldoEmCentimos(Fatura $fatura): int;

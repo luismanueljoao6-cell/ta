@@ -46,6 +46,14 @@ final class SnapshotFiscalDocumento
                 'nif' => $cliente->nif,
                 'pais' => $cliente->pais,
                 'morada' => $cliente->morada,
+                'telefone' => $cliente->telefone,
+                'email' => $cliente->email,
+                'saft_account_id' => $cliente->saft_account_id,
+                'morada_detalhe' => $cliente->morada_detalhe,
+                'morada_cidade' => $cliente->morada_cidade,
+                'morada_codigo_postal' => $cliente->morada_codigo_postal,
+                'morada_provincia' => $cliente->morada_provincia,
+                'saft_self_billing_indicator' => $cliente->saft_self_billing_indicator,
             ];
 
         $identificadoresOrigem = is_array($faturaSnapshot['identificadores_saft'] ?? null)
@@ -67,7 +75,7 @@ final class SnapshotFiscalDocumento
         ];
 
         return [
-            'versao' => 1,
+            'versao' => 2,
             'identificadores_saft' => $identificadoresAdquirente,
             'capturado_em' => now()->toIso8601String(),
             'emitente' => [
@@ -75,6 +83,8 @@ final class SnapshotFiscalDocumento
                 'nome_comercial' => $empresa->nome_comercial,
                 'nome_legal' => $empresa->nome_legal,
                 'nif' => $empresa->nif,
+                'numero_registo_comercial' => $empresa->numero_registo_comercial,
+                'tax_entity' => $faturacao['saft_tax_entity'],
                 'regime_fiscal_empresa' => $empresa->regime_fiscal,
                 'morada' => $empresa->morada,
                 'municipio' => $empresa->municipio,
@@ -87,17 +97,37 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_ativos' => $faturacao['motivos_isencao_ativos'],
                 'taxas_iva_permitidas' => array_values((array) config('faturacao.taxas_iva_permitidas', [])),
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
+                'codigos_taxa' => (array) config('faturacao.agt.codigos_taxa', []),
+                'descricoes_taxa' => (array) config('faturacao.agt.descricoes_taxa', []),
+                'motivos_isencao' => (array) config('faturacao.motivos_isencao', []),
+                'nd_codigo_nao_sujeicao' => strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao', ''))),
+                'nd_mencao_nao_sujeicao' => trim((string) config('faturacao.agt.nd_mencao_nao_sujeicao', '')),
+                'regimes_especiais' => [
+                    'autofaturacao' => $faturacao['saft_autofaturacao'],
+                    'iva_caixa' => $faturacao['saft_iva_caixa'],
+                    'faturacao_terceiros' => $faturacao['saft_faturacao_terceiros'],
+                    'retencao_iva_terceiros' => $faturacao['saft_retencao_iva_terceiros'],
+                ],
+                'source_id' => trim((string) config('faturacao.saft_source_id', '')) ?: null,
+                'source_billing' => 'P',
+                // Valores congelados para serialização futura de Payments.
+                'source_payment' => 'P',
+                'saft_meios_pagamento' => (array) config('faturacao.saft_meios_pagamento', []),
             ],
             'documento' => [
                 'tipo' => $recibo->tipoDocumentoFiscal(),
                 'numero' => $recibo->numero_documento,
                 'numero_sequencial' => $recibo->numero_sequencial,
                 'data_emissao' => $recibo->data_emissao?->format('Y-m-d'),
+                // Data de pagamento persistida no instante de emissão; não inferir de data_emissao.
+                'data_pagamento' => $recibo->data_pagamento?->format('Y-m-d'),
                 'data_hora_sistema' => $recibo->data_hora_sistema?->toIso8601String(),
                 'estado' => $recibo->estado,
                 'valor' => (string) $recibo->valor,
                 'moeda' => (string) $recibo->moeda,
                 'meio_pagamento' => $recibo->meio_pagamento,
+                'saft_payment_mechanism' => $recibo->saft_payment_mechanism,
+                'alocacoes_fiscais' => is_array($recibo->alocacoes_fiscais) ? $recibo->alocacoes_fiscais : null,
             ],
             'documento_origem' => $fatura ? [
                 'fatura_id' => (int) $fatura->id,
@@ -130,6 +160,14 @@ final class SnapshotFiscalDocumento
                 'nif' => $cliente->nif,
                 'pais' => $cliente->pais,
                 'morada' => $cliente->morada,
+                'telefone' => $cliente->telefone,
+                'email' => $cliente->email,
+                'saft_account_id' => $cliente->saft_account_id,
+                'morada_detalhe' => $cliente->morada_detalhe,
+                'morada_cidade' => $cliente->morada_cidade,
+                'morada_codigo_postal' => $cliente->morada_codigo_postal,
+                'morada_provincia' => $cliente->morada_provincia,
+                'saft_self_billing_indicator' => $cliente->saft_self_billing_indicator,
             ];
         $faturacao = ConfiguracaoFiscalEmpresa::obter((int) $empresa->id);
         $linhas = $documento->linhas()->get();
@@ -137,10 +175,11 @@ final class SnapshotFiscalDocumento
         $linhasOrigemPorId = collect($snapshotOrigem['linhas'] ?? [])->keyBy('linha_id');
 
         $snapshotLinhas = $linhas->map(function ($linha) use ($documento, $catalogo, $linhasOrigemPorId): array {
-            $linhaOriginal = $documento instanceof NotaCreditoDebito
+            $linhaOriginal = $documento instanceof NotaCreditoDebito && $documento->tipo === 'credito'
                 ? $linha->linhaFatura
                 : $linha;
             $produtoId = $linhaOriginal?->produto_id;
+            $produtoOrigemSnapshot = null;
             $codigo = strtoupper(trim((string) $linha->motivo_isencao));
             $motivo = $codigo !== '' ? ($catalogo[$codigo] ?? null) : null;
 
@@ -167,6 +206,8 @@ final class SnapshotFiscalDocumento
                     'codigo' => $produto?->codigo,
                     'descricao' => $produto?->nome ?? (string) $linha->descricao,
                     'unidade' => $produto?->unidade,
+                    'saft_product_type' => $produto?->saft_product_type,
+                    'saft_product_number_code' => $produto?->saft_product_number_code,
                 ];
             }
 
@@ -180,7 +221,7 @@ final class SnapshotFiscalDocumento
                 && array_key_exists('codigo', $produtoSnapshot)
                 && array_key_exists('descricao', $produtoSnapshot)
                 && array_key_exists('unidade', $produtoSnapshot)
-                && ($documento instanceof NotaCreditoDebito ? $produtoOrigemSnapshot !== null : true)) {
+                && (! ($documento instanceof NotaCreditoDebito && $documento->tipo === 'credito') || $produtoOrigemSnapshot !== null)) {
                 $productCode = IdentificadorHistoricoSafT::productCode((int) $documento->empresa_id, $produtoSnapshot);
             }
 
@@ -195,6 +236,7 @@ final class SnapshotFiscalDocumento
                 'tipo_ajuste' => $linha->tipo_ajuste ?? null,
                 'produto' => $produtoSnapshot,
                 'descricao' => (string) $linha->descricao,
+                'tax_point_date' => $linhaOriginal?->tax_point_date?->format('Y-m-d'),
                 'quantidade' => (string) $linha->quantidade,
                 'preco_unitario' => (string) $linha->preco_unitario,
                 'preco_unitario_base' => (string) ($linha->preco_unitario_base ?? $linha->preco_unitario),
@@ -229,18 +271,21 @@ final class SnapshotFiscalDocumento
         }
 
         return [
-            'versao' => 3,
+            'versao' => 4,
             'identificadores_saft' => [
                 'algoritmo' => IdentificadorHistoricoSafT::VERSAO,
                 'customer_id' => $customerId,
             ],
             'tipo_correcao' => $documento instanceof NotaCreditoDebito ? $documento->tipo_correcao : null,
+            'tipo_documento_fiscal' => $documento->tipoDocumentoFiscal(),
             'capturado_em' => now()->toIso8601String(),
             'emitente' => [
                 'empresa_id' => (int) $empresa->id,
                 'nome_comercial' => $empresa->nome_comercial,
                 'nome_legal' => $empresa->nome_legal,
                 'nif' => $empresa->nif,
+                'numero_registo_comercial' => $empresa->numero_registo_comercial,
+                'tax_entity' => $faturacao['saft_tax_entity'],
                 'regime_fiscal_empresa' => $empresa->regime_fiscal,
                 'morada' => $empresa->morada,
                 'municipio' => $empresa->municipio,
@@ -253,6 +298,19 @@ final class SnapshotFiscalDocumento
                 'motivos_isencao_ativos' => $faturacao['motivos_isencao_ativos'],
                 'taxas_iva_permitidas' => array_values((array) config('faturacao.taxas_iva_permitidas', [])),
                 'motivos_isencao_confirmados' => (bool) config('faturacao.motivos_isencao_confirmados', false),
+                'codigos_taxa' => (array) config('faturacao.agt.codigos_taxa', []),
+                'descricoes_taxa' => (array) config('faturacao.agt.descricoes_taxa', []),
+                'motivos_isencao' => (array) config('faturacao.motivos_isencao', []),
+                'nd_codigo_nao_sujeicao' => strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao', ''))),
+                'nd_mencao_nao_sujeicao' => trim((string) config('faturacao.agt.nd_mencao_nao_sujeicao', '')),
+                'regimes_especiais' => [
+                    'autofaturacao' => $faturacao['saft_autofaturacao'],
+                    'iva_caixa' => $faturacao['saft_iva_caixa'],
+                    'faturacao_terceiros' => $faturacao['saft_faturacao_terceiros'],
+                    'retencao_iva_terceiros' => $faturacao['saft_retencao_iva_terceiros'],
+                ],
+                'source_id' => trim((string) config('faturacao.saft_source_id', '')) ?: null,
+                'source_billing' => 'P',
             ],
             'linhas' => $snapshotLinhas,
             'documento_origem' => $snapshotOrigem,

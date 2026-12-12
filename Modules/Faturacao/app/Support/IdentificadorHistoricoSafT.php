@@ -13,7 +13,7 @@ use JsonException;
  */
 final class IdentificadorHistoricoSafT
 {
-    public const VERSAO = 'sha256-v1';
+    public const VERSAO = 'sha256-v2';
 
     /**
      * @param  array<string, mixed>  $adquirente
@@ -30,10 +30,18 @@ final class IdentificadorHistoricoSafT
             self::VERSAO,
             $empresaId,
             (int) $adquirente['cliente_id'],
-            $adquirente['nome'] ?? null,
-            $adquirente['nif'] ?? null,
-            $adquirente['pais'] ?? null,
-            $adquirente['morada'] ?? null,
+            trim((string) ($adquirente['nome'] ?? '')),
+            trim((string) ($adquirente['nif'] ?? '')),
+            strtoupper(trim((string) ($adquirente['pais'] ?? '')) === 'ANGOLA' ? 'AO' : trim((string) ($adquirente['pais'] ?? ''))),
+            trim((string) ($adquirente['morada'] ?? '')),
+            trim((string) ($adquirente['saft_account_id'] ?? '')) ?: 'Desconhecido',
+            trim((string) ($adquirente['morada_detalhe'] ?? '')),
+            trim((string) ($adquirente['morada_cidade'] ?? '')),
+            trim((string) ($adquirente['morada_codigo_postal'] ?? '')),
+            trim((string) ($adquirente['morada_provincia'] ?? '')),
+            trim((string) ($adquirente['telefone'] ?? '')),
+            trim((string) ($adquirente['email'] ?? '')),
+            (int) ($adquirente['saft_self_billing_indicator'] ?? 0),
         ];
 
         return 'C'.substr(self::hash($entrada), 0, 29);
@@ -58,9 +66,11 @@ final class IdentificadorHistoricoSafT
             self::VERSAO,
             $empresaId,
             (int) $produto['id'],
-            $produto['codigo'] ?? null,
-            $produto['descricao'] ?? null,
-            $produto['unidade'] ?? null,
+            trim((string) ($produto['codigo'] ?? '')),
+            trim((string) ($produto['descricao'] ?? '')),
+            trim((string) ($produto['unidade'] ?? '')),
+            strtoupper(trim((string) ($produto['saft_product_type'] ?? ''))),
+            trim((string) ($produto['saft_product_number_code'] ?? '')),
         ];
 
         return 'P'.substr(self::hash($entrada), 0, 59);

@@ -12,8 +12,10 @@ use Modules\Faturacao\Models\FaturaLinha;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoDebitoLinha;
 use Modules\Faturacao\Models\Recibo;
+use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
 use Modules\Faturacao\Support\Dinheiro;
 use Modules\Faturacao\Support\Jws;
+use Modules\Faturacao\Support\SafTPaymentMechanism;
 use RuntimeException;
 
 /**
@@ -39,7 +41,7 @@ class SafTPreValidacao
     /** @return list<string> problemas encontrados; vazio quando nada impede a geração */
     public function validar(Empresa $empresa, Carbon $inicio, Carbon $fim): array
     {
-        $erros = $this->validarConfiguracao();
+        $erros = [...$this->validarConfiguracao(), ...$this->validarCabecalho($empresa)];
 
         if (trim((string) $empresa->nif) === '') {
             $erros[] = 'A empresa não tem NIF: o cabeçalho do SAF-T (AO) fica inválido.';
@@ -109,7 +111,7 @@ class SafTPreValidacao
 
     /**
      * Recibos emitidos no período: numeração, cadeia de hash, campos obrigatórios e
-     * reconciliação com a fatura de origem (mesma empresa, mesmo cliente, soma <= total).
+     * reconciliação das alocações fiscais acumuladas com as linhas da factura de origem.
      *
      * @return list<string>
      */
@@ -117,7 +119,20 @@ class SafTPreValidacao
     {
         $erros = [];
         $anterior = [];
+        $paymentRefs = [];
         $faturasVerificadas = [];
+        $faturasAlocacoesVerificadas = [];
+
+        $existeReciboNoPeriodo = Recibo::withoutGlobalScopes()
+            ->where('empresa_id', $empresa->id)
+            ->whereIn('estado', ['emitido', 'anulado'])
+            ->where('data_emissao', '>=', $de)
+            ->where('data_emissao', '<', Carbon::parse($ate)->addDay()->toDateString())
+            ->exists();
+
+        if ($existeReciboNoPeriodo) {
+            $erros[] = 'O período contém recibos, mas o serializador SAF-T de Payments está bloqueado até fechar DocumentStatus, métodos, linhas de origem, impostos e totais.';
+        }
 
         $recibos = Recibo::withoutGlobalScopes()
             ->where('empresa_id', $empresa->id)
@@ -135,8 +150,26 @@ class SafTPreValidacao
 
             $ref = $this->referencia($recibo);
 
-            if (trim((string) $recibo->numero_documento) === '') {
-                $erros[] = "{$ref}: recibo sem número de documento.";
+            $numeroDocumentoOriginal = (string) $recibo->numero_documento;
+            $paymentRefNo = trim($numeroDocumentoOriginal);
+            $tipoPagamento = $recibo->tipoDocumentoFiscal();
+            $numeroSequencial = (int) $recibo->numero_sequencial;
+
+            if (
+                $paymentRefNo === ''
+                || $numeroDocumentoOriginal !== $paymentRefNo
+                || mb_strlen($paymentRefNo) > 60
+                || ! preg_match('/^([^ ]+) ([^\/\^ ]+)\/([0-9]+)$/', $paymentRefNo, $partesPaymentRef)
+                || ! in_array($tipoPagamento, ['RC', 'RG', 'AR'], true)
+                || ($partesPaymentRef[1] ?? null) !== $tipoPagamento
+                || (int) ($partesPaymentRef[3] ?? 0) !== $numeroSequencial
+                || $numeroSequencial < 1
+            ) {
+                $erros[] = "{$ref}: PaymentRefNo inválido; deve respeitar o tipo, o identificador/série e o número sequencial do XSD SAF-T AO 1.01_01.";
+            } elseif (isset($paymentRefs[$paymentRefNo])) {
+                $erros[] = "{$ref}: PaymentRefNo duplicado com {$paymentRefs[$paymentRefNo]}; o XSD SAF-T AO exige identificadores únicos em Payments.";
+            } else {
+                $paymentRefs[$paymentRefNo] = $ref;
             }
 
             if (trim((string) $recibo->hash) === '') {
@@ -157,12 +190,68 @@ class SafTPreValidacao
                 $erros[] = "{$ref}: recibo sem data/hora de sistema (SystemEntryDate).";
             }
 
+            if ($recibo->data_pagamento === null
+                || ! is_array($recibo->snapshot_fiscal)
+                || ($recibo->snapshot_fiscal['documento']['data_pagamento'] ?? null) !== $recibo->data_pagamento->format('Y-m-d')) {
+                $erros[] = "{$ref}: data efectiva de pagamento ausente ou divergente do snapshot fiscal; PaymentDate não pode ser inferida.";
+            }
+
+            $snapshotRecibo = is_array($recibo->snapshot_fiscal) ? $recibo->snapshot_fiscal : [];
+            $documentoRecibo = is_array($snapshotRecibo['documento'] ?? null) ? $snapshotRecibo['documento'] : [];
+            $configuracaoRecibo = is_array($snapshotRecibo['configuracao_fiscal'] ?? null) ? $snapshotRecibo['configuracao_fiscal'] : [];
+            $sourcePayment = $configuracaoRecibo['source_payment'] ?? null;
+            $sourceIdOriginal = $configuracaoRecibo['source_id'] ?? null;
+            $sourceIdPagamento = is_string($sourceIdOriginal) ? trim($sourceIdOriginal) : '';
+
+            if ($sourcePayment !== 'P') {
+                $erros[] = "{$ref}: SourcePayment do recibo ausente ou incompatível com documento produzido pelo sistema (P).";
+            }
+
+            if ($sourceIdPagamento === '' || mb_strlen($sourceIdPagamento) > 30) {
+                $erros[] = "{$ref}: SourceID do recibo ausente ou excede 30 caracteres no snapshot fiscal.";
+            }
+
+            $meioPagamentoOriginal = $documentoRecibo['meio_pagamento'] ?? null;
+            $meioPagamento = is_string($meioPagamentoOriginal) ? $meioPagamentoOriginal : '';
+            $mecanismoPersistido = $documentoRecibo['saft_payment_mechanism'] ?? null;
+            $mecanismoActual = $recibo->saft_payment_mechanism;
+            if ($mecanismoPersistido !== $mecanismoActual) {
+                $erros[] = "{$ref}: mecanismo de pagamento SAF-T diverge do snapshot fiscal.";
+            } elseif ($meioPagamento === 'multicaixa') {
+                if (! SafTPaymentMechanism::permitidoParaMulticaixa(is_string($mecanismoPersistido) ? $mecanismoPersistido : null)) {
+                    $erros[] = "{$ref}: pagamento Multicaixa sem mecanismo SAF-T específico (MB, CD ou CC); não será inferido.";
+                }
+            } else {
+                $mapeamentoMeios = is_array($configuracaoRecibo['saft_meios_pagamento'] ?? null)
+                    ? $configuracaoRecibo['saft_meios_pagamento']
+                    : [];
+                $mecanismoEsperado = $mapeamentoMeios[$meioPagamento] ?? null;
+
+                if (! is_string($mecanismoEsperado)
+                    || ! SafTPaymentMechanism::permitido($mecanismoEsperado)
+                    || $mecanismoPersistido !== $mecanismoEsperado) {
+                    $erros[] = "{$ref}: meio de pagamento sem mapeamento SAF-T válido e congelado no snapshot.";
+                }
+            }
+
             try {
                 if (Dinheiro::centimos($recibo->valor) <= 0) {
                     $erros[] = "{$ref}: o valor do recibo tem de ser superior a zero.";
                 }
             } catch (InvalidArgumentException $e) {
                 $erros[] = "{$ref}: {$e->getMessage()}";
+            }
+
+            if (
+                $recibo->fatura_id !== null
+                && $recibo->tipoDocumentoFiscal() === 'RG'
+                && ! isset($faturasAlocacoesVerificadas[$recibo->fatura_id])
+            ) {
+                $faturasAlocacoesVerificadas[$recibo->fatura_id] = true;
+
+                foreach ($this->validarAlocacoesFatura((int) $empresa->id, (int) $recibo->fatura_id, $ref) as $erro) {
+                    $erros[] = $erro;
+                }
             }
 
             if ($recibo->fatura_id && ! isset($faturasVerificadas[$recibo->fatura_id])) {
@@ -194,6 +283,166 @@ class SafTPreValidacao
 
             if (count($erros) >= self::MAX_ERROS) {
                 break;
+            }
+        }
+
+        return $erros;
+    }
+
+    /**
+     * Confirma que a repartição congelada de um recibo coincide com as linhas,
+     * os valores e a classificação fiscal da factura de origem.
+     *
+     * @return list<string>
+     */
+    protected function validarAlocacoesFatura(int $empresaId, int $faturaId, string $referencia): array
+    {
+        $erros = [];
+        $fatura = Fatura::withoutGlobalScopes()
+            ->where('empresa_id', $empresaId)
+            ->with('linhas')
+            ->find($faturaId);
+
+        if (! $fatura || ! $fatura->estaEmitido()) {
+            return ["{$referencia}: factura de origem ausente ou não emitida para validar as alocações."];
+        }
+
+        $linhas = $fatura->linhas->values();
+        $snapshotFatura = is_array($fatura->snapshot_fiscal) ? $fatura->snapshot_fiscal : [];
+        $configuracaoFiscalOrigem = is_array($snapshotFatura['configuracao_fiscal'] ?? null)
+            ? $snapshotFatura['configuracao_fiscal']
+            : [];
+        $linhasSnapshotOrigem = collect((array) ($snapshotFatura['linhas'] ?? []))->keyBy('linha_id');
+
+        if ($linhas->isEmpty()) {
+            return ["{$referencia}: factura de origem sem linhas para validar as alocações."];
+        }
+
+        $liquidosRestantes = $linhas->map(fn ($linha): int => Dinheiro::centimos($linha->valor_sem_iva))->all();
+        $impostosRestantes = $linhas->map(fn ($linha): int => Dinheiro::centimos($linha->valor_iva))->all();
+        $brutosRestantes = $linhas->map(fn ($linha): int => Dinheiro::centimos($linha->valor_total))->all();
+        $numeroOrigem = (string) $fatura->numero_documento;
+        $dataOrigem = $fatura->data_emissao?->format('Y-m-d');
+
+        $recibos = Recibo::withoutGlobalScopes()
+            ->where('empresa_id', $empresaId)
+            ->where('fatura_id', $faturaId)
+            ->where('estado', 'emitido')
+            ->orderBy('numero_sequencial')
+            ->get(['id', 'numero_documento', 'valor', 'alocacoes_fiscais']);
+
+        foreach ($recibos as $recibo) {
+            $alocacoes = $recibo->alocacoes_fiscais;
+
+            if (! is_array($alocacoes) || count($alocacoes) !== $linhas->count()) {
+                $erros[] = "{$referencia}: recibo {$recibo->numero_documento} sem alocações fiscais completas por linha.";
+
+                continue;
+            }
+
+            $vistos = [];
+            $liquidoTotal = 0;
+            $impostoTotal = 0;
+            $brutoTotal = 0;
+
+            foreach ($alocacoes as $alocacao) {
+                if (! is_array($alocacao)) {
+                    $erros[] = "{$referencia}: recibo {$recibo->numero_documento} contém alocação fiscal com estrutura inválida.";
+
+                    continue;
+                }
+
+                $lineNo = filter_var($alocacao['lineNo'] ?? null, FILTER_VALIDATE_INT);
+                $liquido = $alocacao['valor_sem_iva_centimos'] ?? null;
+                $imposto = $alocacao['valor_iva_centimos'] ?? null;
+                $bruto = $alocacao['valor_total_centimos'] ?? null;
+
+                if (
+                    $lineNo === false || $lineNo < 1 || $lineNo > $linhas->count()
+                    || isset($vistos[$lineNo])
+                    || ($alocacao['sourceDocumentNo'] ?? null) !== $numeroOrigem
+                    || ($alocacao['sourceDocumentDate'] ?? null) !== $dataOrigem
+                    || ! is_int($liquido) || $liquido < 0
+                    || ! is_int($imposto) || $imposto < 0
+                    || ! is_int($bruto) || $bruto !== $liquido + $imposto
+                ) {
+                    $erros[] = "{$referencia}: recibo {$recibo->numero_documento} contém alocação incompleta, duplicada ou incoerente com a factura.";
+
+                    continue;
+                }
+
+                $indice = $lineNo - 1;
+                $linhaOrigem = $linhas[$indice];
+                $classificacao = null;
+
+                try {
+                    if ($configuracaoFiscalOrigem === []) {
+                        throw new RuntimeException('Configuração fiscal histórica ausente.');
+                    }
+
+                    $classificacao = app(SafTExportService::class)->classificarImposto(
+                        $fatura,
+                        $linhaOrigem,
+                        $configuracaoFiscalOrigem,
+                    );
+                } catch (\Throwable $excecao) {
+                    $erros[] = "{$referencia}: não foi possível reconstruir a classificação fiscal da linha {$lineNo} da factura de origem: ".$excecao->getMessage();
+                }
+
+                $linhaSnapshotOrigem = $linhasSnapshotOrigem->get($linhaOrigem->id);
+                $motivoSnapshotOrigem = is_array($linhaSnapshotOrigem['motivo_isencao'] ?? null)
+                    ? $linhaSnapshotOrigem['motivo_isencao']
+                    : [];
+                $mencaoIsencaoEsperada = is_array($classificacao) && $classificacao[2] !== null
+                    ? trim((string) ($motivoSnapshotOrigem['mencao'] ?? ''))
+                    : null;
+
+                if (
+                    ! is_array($classificacao)
+                    || ($alocacao['tax_type'] ?? null) !== $classificacao[0]
+                    || ($alocacao['tax_code'] ?? null) !== $classificacao[1]
+                    || ($alocacao['tax_exemption_code'] ?? null) !== $classificacao[2]
+                    || ($alocacao['tax_exemption_reason'] ?? null) !== $mencaoIsencaoEsperada
+                    || (string) ($alocacao['tax_percentage'] ?? '') !== (string) $linhaOrigem->taxa_iva
+                    || ($classificacao[2] !== null && (mb_strlen($mencaoIsencaoEsperada) < 6 || mb_strlen($mencaoIsencaoEsperada) > 60))
+                ) {
+                    $erros[] = "{$referencia}: a classificação fiscal congelada na linha {$lineNo} do recibo {$recibo->numero_documento} está ausente ou diverge da factura.";
+
+                    continue;
+                }
+
+                if (
+                    $liquido > $liquidosRestantes[$indice]
+                    || $imposto > $impostosRestantes[$indice]
+                    || $bruto > $brutosRestantes[$indice]
+                ) {
+                    $erros[] = "{$referencia}: recibo {$recibo->numero_documento} excede o saldo fiscal da linha {$lineNo} da factura.";
+
+                    continue;
+                }
+
+                $vistos[$lineNo] = true;
+                $liquidosRestantes[$indice] -= $liquido;
+                $impostosRestantes[$indice] -= $imposto;
+                $brutosRestantes[$indice] -= $bruto;
+                $liquidoTotal += $liquido;
+                $impostoTotal += $imposto;
+                $brutoTotal += $bruto;
+            }
+
+            $impostoEsperado = Dinheiro::multiplicarDividirPorExcesso(
+                $brutoTotal,
+                Dinheiro::centimos($fatura->valor_iva),
+                Dinheiro::centimos($fatura->valor_total),
+            );
+
+            if (
+                count($vistos) !== $linhas->count()
+                || $brutoTotal !== Dinheiro::centimos($recibo->valor)
+                || $liquidoTotal + $impostoTotal !== $brutoTotal
+                || $impostoTotal !== $impostoEsperado
+            ) {
+                $erros[] = "{$referencia}: base, IVA e bruto das alocações do recibo {$recibo->numero_documento} não reconciliam com o valor assinado.";
             }
         }
 
@@ -308,6 +557,7 @@ class SafTPreValidacao
     {
         $erros = [];
         $codigos = (array) config('faturacao.agt.codigos_taxa', []);
+        $descricoes = (array) config('faturacao.agt.descricoes_taxa', []);
 
         foreach ((array) config('faturacao.taxas_iva_permitidas', []) as $taxa) {
             if ((float) $taxa <= 0) {
@@ -320,6 +570,62 @@ class SafTPreValidacao
             if (! is_string($codigo) || trim($codigo) === '') {
                 $erros[] = "A taxa de IVA {$chave}% é aceite na emissão mas não tem código SAF-T (AO) em faturacao.agt.codigos_taxa.";
             }
+            if (is_string($codigo) && ! preg_match('/^(?:NOR|ISE|OUT|[0-9.]+|NS|NA)$/', $codigo)) {
+                $erros[] = "O código {$codigo} da taxa {$chave}% não é permitido pelo XSD SAF-T AO 1.01_01.";
+            }
+            if (is_string($codigo) && trim((string) ($descricoes[$codigo] ?? '')) === '') {
+                $erros[] = "O código {$codigo} da taxa {$chave}% não tem Description para TaxTableEntry.";
+            }
+        }
+
+        return $erros;
+    }
+
+    /**
+     * Valida antes da geração os identificadores que não podem ser inferidos
+     * nem substituídos por valores fictícios no cabeçalho SAF-T.
+     *
+     * @return list<string>
+     */
+    public function validarCabecalho(Empresa $empresa): array
+    {
+        $erros = [];
+        $fiscal = ConfiguracaoFiscalEmpresa::obter((int) $empresa->id);
+        $nif = trim((string) $empresa->nif);
+        $registo = trim((string) $empresa->numero_registo_comercial);
+        $morada = trim((string) $empresa->morada);
+        $municipio = trim((string) $empresa->municipio);
+        $productId = trim((string) config('faturacao.saft_product_id', ''));
+        $productCompanyTaxId = trim((string) config('faturacao.saft_product_company_tax_id', ''));
+        $validationNumber = trim((string) config('faturacao.saft_software_validation_number', ''));
+        $sourceId = trim((string) config('faturacao.saft_source_id', ''));
+
+        if (! preg_match('/^[0-9]{10,15}$/', $nif)) {
+            $erros[] = 'O NIF da empresa tem de ter 10 a 15 algarismos, sem espaços nem prefixo.';
+        }
+        if ($registo === '' || mb_strlen($registo) > 50) {
+            $erros[] = 'Falta o número de registo comercial (CompanyID) ou excede 50 caracteres.';
+        }
+        if ($morada === '' || mb_strlen($morada) > 200 || $municipio === '' || mb_strlen($municipio) > 50) {
+            $erros[] = 'A morada e o município da empresa são obrigatórios e têm limites definidos pelo XSD.';
+        }
+        if (trim((string) ($fiscal['saft_tax_entity'] ?? '')) === '' || mb_strlen((string) $fiscal['saft_tax_entity']) > 20) {
+            $erros[] = 'Falta o código TaxEntity da empresa ou excede 20 caracteres.';
+        }
+        if ($productCompanyTaxId === '' || mb_strlen($productCompanyTaxId) > 20) {
+            $erros[] = 'Falta ProductCompanyTaxID do produtor do software ou excede 20 caracteres.';
+        }
+        if (! preg_match('~^[^/]{1,}\/[^/]{1,}$~', $productId) || mb_strlen($productId) > 255) {
+            $erros[] = 'FATURACAO_SAFT_PRODUCT_ID tem de seguir Nome da aplicação/Nome da empresa produtora (máximo 255 caracteres).';
+        }
+        if (! preg_match('/^(?:[0-9]+\/AGT\/[0-9]{4}|0)$/', $validationNumber)) {
+            $erros[] = 'FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER tem de seguir NNN/AGT/AAAA ou 0.';
+        }
+        if ($sourceId === '' || mb_strlen($sourceId) > 30) {
+            $erros[] = 'Falta SourceID ou excede 30 caracteres.';
+        }
+        if (mb_strlen((string) config('faturacao.agt.software.product_version', '1.0.0')) > 30) {
+            $erros[] = 'ProductVersion excede 30 caracteres.';
         }
 
         return $erros;
@@ -419,6 +725,17 @@ class SafTPreValidacao
         if (trim((string) $documento->numero_documento) === '') {
             $erros[] = "{$referencia}: sem número de documento.";
         }
+        if ($documento instanceof Fatura && $documento->tipoDocumentoFiscal() === 'FA') {
+            $erros[] = "{$referencia}: FA não pertence ao enum InvoiceType do XSD 1.01_01; não pode ser exportada como factura.";
+        }
+        if ($documento instanceof NotaCreditoDebito && $documento->tipo === 'debito') {
+            $codigoNaoSujeicao = strtoupper(trim((string) config('faturacao.agt.nd_codigo_nao_sujeicao', '')));
+            $mencaoNaoSujeicao = trim((string) config('faturacao.agt.nd_mencao_nao_sujeicao', ''));
+            if (! preg_match('/^(M[0-9]{2})+$/', $codigoNaoSujeicao)
+                || mb_strlen($mencaoNaoSujeicao) < 6 || mb_strlen($mencaoNaoSujeicao) > 60) {
+                $erros[] = "{$referencia}: falta código Mxx e menção de não sujeição válidos para SAF-T.";
+            }
+        }
 
         if (trim((string) $documento->hash) === '') {
             $erros[] = "{$referencia}: sem hash (assinatura); não pode entrar no SAF-T.";
@@ -482,6 +799,13 @@ class SafTPreValidacao
             }
         } catch (RuntimeException $e) {
             $erros[] = "{$referencia} (linha {$numero}): {$e->getMessage()}";
+        }
+
+        if ($linha->produto_id === null) {
+            $erros[] = "{$referencia} (linha {$numero}): sem produto de catálogo associado; ProductCode obrigatório no SAF-T.";
+        }
+        if ($linha->tax_point_date === null) {
+            $erros[] = "{$referencia} (linha {$numero}): TaxPointDate em falta.";
         }
 
         // Os valores gravados têm de bater com o recálculo (quantidade × preço; IVA por excesso).

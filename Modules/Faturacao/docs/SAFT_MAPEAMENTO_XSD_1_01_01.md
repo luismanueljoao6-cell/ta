@@ -16,12 +16,12 @@ O exportador actual continua explicitamente identificado como provisório em `Sa
 | Área | XSD 1.01_01 | Implementação observada | Situação |
 |---|---|---|---|
 | Raiz | `AuditFile` com namespace do esquema | Raiz criada; namespace depende de configuração/XSD | Rever e testar |
-| Header | Sequência obrigatória com identificação fiscal, morada estruturada, datas, base contabilística, entidade fiscal, validação e produto | Emite um conjunto parcial; usa `CompanyAddress` como texto e `SoftwareCertificateNumber` | Incompatível |
-| Customer | `CustomerID`, `AccountID`, `CustomerTaxID`, `CompanyName`, `BillingAddress`, `SelfBillingIndicator` | Emite ID, NIF, nome e elemento `Address` simples | Incompatível |
-| Product | `ProductType`, `ProductCode`, `ProductDescription`, `ProductNumberCode` | Emite código e descrição | Incompatível |
-| SalesInvoices/Invoice | `DocumentStatus`, hash, datas, tipo, `SpecialRegimes`, origem, cliente e linhas pela ordem do XSD | Emite vários campos fora da estrutura e ordem requeridas | Incompatível |
-| Invoice/Line | Inclui número, código e descrição do produto, quantidade, unidade, preço, data fiscal, descrição, valor e imposto | Emite apenas parte dos campos | Incompatível |
-| Payments | Estrutura própria de pagamentos/recibos | O bloco é emitido, mas a estrutura e os dados históricos ainda precisam de mapeamento completo | Por validar |
+| Header | Sequência obrigatória com identificação fiscal, morada estruturada, datas, base contabilística, entidade fiscal, validação e produto | Implementado a partir do snapshot do emitente; ainda por validar integralmente pelo XSD | Por validar |
+| Customer | `CustomerID`, `AccountID`, `CustomerTaxID`, `CompanyName`, `BillingAddress`, `SelfBillingIndicator` | Reconstruído do snapshot com morada estruturada e indicadores explícitos | Por validar |
+| Product | `ProductType`, `ProductCode`, `ProductDescription`, `ProductNumberCode` | Reconstruído do snapshot; classificação e número de produto exigidos | Por validar |
+| SalesInvoices/Invoice | `DocumentStatus`, hash, datas, tipo, `SpecialRegimes`, origem, cliente e linhas pela ordem do XSD | Serializador actualizado; FA e regimes especiais activos bloqueados | Por validar |
+| Invoice/Line | Inclui número, código e descrição do produto, quantidade, unidade, preço, data fiscal, descrição, valor e imposto | Serializador actualizado; linhas sem produto ou TaxPointDate são bloqueadas | Por validar |
+| Payments | Estrutura própria de pagamentos/recibos | Não é emitido; períodos com recibos são bloqueados até fechar o mapeamento completo | Bloqueado intencionalmente |
 
 ## Mapeamento e decisões por área
 
@@ -141,3 +141,50 @@ Os recibos possuem snapshot fiscal próprio desde FATURAÇÃO-07. A exportação
 ## Critério para avançar à implementação
 
 A implementação só começa depois de cada campo obrigatório ter origem de dados definida, regra de transformação aprovada, comportamento de legado documentado e testes de regressão especificados. A validação XSD completa será requisito de aceitação da fase de implementação.
+
+
+## Actualização de implementação — 2026-12-07
+
+A matriz acima descreve a análise inicial. O estado actual do código foi alterado na branch de implementação:
+
+- Facturas/notas congelam snapshot v4; recibos congelam v2. A auditoria de snapshots passou a integrar a pré-validação do job.
+- Header usa CompanyID (registo comercial), TaxRegistrationNumber (NIF), CompanyAddress estruturada, TaxEntity por empresa, ProductCompanyTaxID, SoftwareValidationNumber, ProductID e ProductVersion.
+- MasterFiles.Customer e Product são reconstruídos exclusivamente dos snapshots do período. AccountID usa `Desconhecido` quando não existe conta e consumidor final usa `999999999`, ambos valores documentados pelo XSD.
+- ProductType/ProductNumberCode, morada estruturada, SelfBillingIndicator e TaxPointDate são capturados para novas emissões. Linhas sem produto são bloqueadas.
+- DocumentStatus, SpecialRegimes, SourceID/SourceBilling, referências e totais foram implementados. FA, regimes especiais activos e períodos com recibos permanecem bloqueados.
+- A implementação ainda não foi testada nem validada integralmente pelo XSD nesta etapa. Não declarar conformidade ou homologação antes dessa evidência.
+
+
+## Actualização normativa — factura de adiantamento (FA), 2026-12-07
+
+A leitura directa da enumeração `InvoiceType` no XSD adoptado `SAFTAO1.01_01.xsd` confirma os valores `FT`, `FR`, `VD`, `GF`, `FG`, `AC`, `AR`, `ND`, `NC`, `AF`, `TV` e os tipos específicos do sector segurador (`RP`, `RE`, `CS`, `LD`, `RA`). **O valor `FA` não existe nesta enumeração.**
+
+O Decreto Presidencial n.º 71/25, artigo 4.º, n.º 1, determina a emissão de factura para adiantamentos e pagamentos antecipados; o artigo 8.º, n.º 10, determina que a regularização de facturas de adiantamento seja feita por notas de crédito. Portanto:
+
+- A obrigação legal de documentar o adiantamento não autoriza a inventar um `InvoiceType` SAF-T.
+- Não mapear `FA` automaticamente para `FT`, `FR`, `AR` ou outro tipo sem especificação técnica oficial que demonstre a equivalência.
+- Manter o bloqueio explícito de `FA` no exportador SAF-T enquanto a AGT não publicar/confirmar a representação correspondente.
+- Manter igualmente bloqueados os períodos cuja regularização de FA dependa de abatimentos internos ainda sem representação fiscal homologada.
+- Registar a resposta formal da AGT e o teste HML antes de alterar esta decisão.
+
+Esta decisão é deliberadamente conservadora: preserva a obrigação de emitir o documento fiscal comercial e impede apenas a produção de um SAF-T com um tipo de documento que o XSD não admite. A ausência de `FA` no XSD é uma constatação estrutural; a representação alternativa eventualmente aceite pela AGT continua a exigir confirmação externa.
+
+
+## Actualização complementar — canais de comunicação distintos
+
+A enumeração `InvoiceType` do XSD SAF-T 1.01_01 não é a enumeração `documentType` da API JSON de facturação electrónica. O Anexo I do Decreto Executivo n.º 683/25 inclui `FA` e `RC` na API JSON; o XSD SAF-T não inclui `FA` em `InvoiceType`, mas inclui `RC`, `RG` e `AR` em `Payments/PaymentType`.
+
+Consequências:
+- A factura de adiantamento FA continua a ser um tipo válido na comunicação JSON à AGT. O bloqueio descrito nesta matriz aplica-se exclusivamente à exportação SAF-T XML.
+- Não transportar o valor `FA` para `InvoiceType` do XML nem convertê-lo automaticamente em `FT` sem confirmação técnica oficial da AGT.
+- RC é reservado ao regime de IVA de caixa, mas o payload está em divergência: o Anexo I do Decreto 683/25 indica `paymentReceipt`, enquanto o schema vivo 2.0 da AGT indica `lines` para RC. O módulo mantém o envio RC bloqueado até esclarecimento escrito ou homologação reproduzível.
+- A serialização SAF-T de recibos continua bloqueada globalmente até completar `Payments`; o facto de RC existir no enum do XSD não significa que o serializador esteja concluído.
+
+**Fontes normativas/técnicas:** Decreto Executivo n.º 683/25, Anexo I (API de facturação electrónica); XSD SAF-T AO 1.01_01 adoptado no módulo; documentação técnica do Portal do Parceiro da AGT para o uso do tipo RC.
+
+
+## Nota de segurança — divergência operacional do tipo RC
+
+A enumeração do Anexo I do Decreto Executivo n.º 683/25 e a documentação operacional viva da AGT não coincidem no payload do tipo RC. O Anexo I inclui RC na lista de documentos sem `lines` e com `paymentReceipt`; o schema vivo 2.0 enumera RC como tipo, mas só exclui AR/RG de `lines` e só exige `paymentReceipt` para AR/RG. Não assumir qual das duas estruturas será aceite em produção. A emissão/submissão RC mantém-se bloqueada com AGT activa até clarificação oficial ou homologação documentada.
+
+A restrição de RC ao regime de IVA de caixa mantém-se, independentemente da estrutura final do payload. Esta divergência é específica da API JSON e não altera a enumeração RC em `Payments/PaymentType` do XSD SAF-T.

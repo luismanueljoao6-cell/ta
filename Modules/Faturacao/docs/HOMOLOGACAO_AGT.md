@@ -39,7 +39,7 @@ da AGT (captura ou JSON). Corre `php artisan faturacao:agt-sincronizar` para env
 - [ ] Todos os cenários acima feitos em homologação, com evidência.
 - [ ] Tabela de motivos de isenção comparada com o Anexo 6.4 oficial e `FATURACAO_MOTIVOS_ISENCAO_CONFIRMADOS=true`.
 - [ ] Decidido, e confirmado em homologação, se a ND segue sem `taxes` ou como NS (`FATURACAO_AGT_ND_CODIGO_NS`).
-- [ ] Número de certificação do software real em `FATURACAO_SAFT_NUMERO_CERTIFICADO`.
+- [ ] Número de validação do software real em `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER`.
 - [ ] XSD oficial do SAF-T em `FATURACAO_SAFT_XSD_PATH` e exportações a passar na validação.
 - [ ] Migrações e testes corridos na base de dados de produção (MySQL), incluindo concorrência de emissões.
 - [ ] Monitorização do `faturacao:agt-sincronizar`, cópias de segurança testadas, `faturacao:verificar-chaves` limpo.
@@ -60,23 +60,25 @@ O RG implementado nesta fase só pode ser submetido quando:
 - não existem notas de crédito/débito nem abatimentos associados à factura;
 - todos os recibos anteriores da factura têm snapshots completos e consistentes.
 
-A repartição líquida é proporcional ao valor sem IVA das linhas ainda não regularizadas.
-Os cêntimos residuais são distribuídos pelo método dos maiores restos, com desempate
-pela ordem fiscal original. O snapshot é guardado no próprio recibo antes da emissão e
-fica protegido pela imutabilidade do documento.
+A base tributável e o IVA são distribuídos separadamente pelos saldos remanescentes
+de cada linha. Os cêntimos residuais são distribuídos pelo método dos maiores restos,
+com desempate pela ordem fiscal original. O IVA de cada recibo respeita o arredondamento
+por excesso aplicado ao próprio recibo na assinatura fiscal. O snapshot é guardado no próprio recibo antes
+da emissão e fica protegido pela imutabilidade do documento.
 
 **Limites deliberados:** RC continua bloqueado com AGT activa até serem construídas as
-suas lines próprias. RG com taxas mistas, rectificativos, abatimentos ou recibos
-anteriores sem snapshot também fica bloqueado. Não se deve remover estes bloqueios
-apenas para aumentar a cobertura funcional.
+suas lines próprias. RG com rectificativos, abatimentos ou recibos anteriores sem
+snapshot completo também fica bloqueado. A alocação interna suporta taxas mistas,
+mas a submissão continua dependente da confirmação operacional em HML. Não se deve
+remover estes bloqueios apenas para aumentar a cobertura funcional.
 
 Cenários adicionais obrigatórios em homologação:
 
 | # | Cenário | Resultado a confirmar |
 |---|---|---|
 | 15 | RG sobre factura com duas ou mais linhas e taxa única | cada linha surge uma vez em sourceDocuments, com lineNo correcto; soma de creditAmount igual ao netTotal |
-| 16 | Dois ou mais RG parciais para a mesma factura | as alocações acumuladas nunca excedem o líquido de cada linha |
-| 17 | RG sobre factura com taxas de IVA diferentes | emissão/submissão bloqueada até validação da repartição fiscal |
+| 16 | Dois ou mais RG parciais para a mesma factura | as alocações acumuladas de base, IVA e bruto nunca excedem os saldos de cada linha |
+| 17 | RG sobre factura com taxas de IVA diferentes | base, IVA e bruto são repartidos por linha e reconciliados; confirmar em HML a aceitação do `paymentReceipt` com essas taxas |
 | 18 | RG sobre factura com NC, ND ou abatimento | emissão/submissão bloqueada até existir mapeamento por linha homologado |
 | 19 | RG legado sem snapshot ou snapshot adulterado/incompleto | submissão bloqueada localmente, sem chamada à AGT |
 | 20 | RC com AGT activa | emissão bloqueada enquanto não existirem lines próprias para RC |

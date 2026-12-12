@@ -16,6 +16,7 @@ use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\NotaCreditoEvidenciaAdquirente;
+use Modules\Faturacao\Models\Produto;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\NotaCreditoEvidenciaAdquirenteService;
 use Modules\Faturacao\Support\ConfiguracaoFiscalEmpresa;
@@ -84,6 +85,7 @@ class NotaController extends Controller
             'preco_unitario' => $linha['preco_unitario'] ?? 0,
             'taxa_iva' => $linha['taxa_iva'] ?? 0,
             'motivo_isencao' => $linha['motivo_isencao'] ?? '',
+            'tax_point_date' => $linha['tax_point_date'] ?? '',
         ])->values()->all();
 
         // Nota de crédito: parte das linhas da fatura (reduz as quantidades para creditar só uma parte).
@@ -100,6 +102,7 @@ class NotaController extends Controller
                 'preco_unitario' => (string) $linha->preco_unitario,
                 'taxa_iva' => (string) $linha->taxa_iva,
                 'motivo_isencao' => $linha->motivo_isencao ?? '',
+                'tax_point_date' => $linha->tax_point_date?->format('Y-m-d') ?? '',
             ])->values()->all()
             : [];
 
@@ -109,6 +112,7 @@ class NotaController extends Controller
             'clientes' => $fatura ? collect() : Cliente::orderBy('nome')->get(['id', 'nome', 'nif']),
             'linhasIniciais' => $linhasAntigas !== [] ? $linhasAntigas : $linhasDaFatura,
             'taxaNaInterface' => $tipo === 'credito' || (bool) config('faturacao.nota_debito_liquida_iva', false),
+            'produtos' => Produto::ativos()->whereNotNull('saft_product_type')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
             'motivosIsencao' => collect(ConfiguracaoFiscalEmpresa::motivosDisponiveis((int) $request->user()->empresa_id))
                 ->map(fn (array $motivo, string $codigo) => "{$codigo} — {$motivo['mencao']}")
                 ->all(),

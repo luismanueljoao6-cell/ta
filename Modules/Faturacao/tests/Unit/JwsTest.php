@@ -38,6 +38,25 @@ class JwsTest extends TestCase
         $this->assertSame('Consumidor final', $dados['companyName']);
     }
 
+    public function test_comprador_estrangeiro_sem_nif_nao_usa_nif_generico_angolano(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('comprador estrangeiro');
+
+        PayloadAssinaturaAgt::json(
+            'FT A2026/2',
+            '300000001',
+            'FT',
+            '2026-10-13',
+            null,
+            'PT',
+            'Cliente Estrangeiro',
+            0,
+            1000,
+            1000,
+        );
+    }
+
     public function test_numero_json_de_centimos(): void
     {
         $this->assertSame('0', NumeroJson::deCentimos(0)->literal);

@@ -63,10 +63,18 @@ final class ValidacaoLinhas
                 throw new \InvalidArgumentException("Linha {$n}: ".$e->getMessage(), 0, $e);
             }
 
-            $operacao = $linha['operation_type'] ?? config('faturacao.agt.operation_type_padrao', 'SG');
+            $operacaoDeclarada = $linha['operation_type'] ?? null;
+            $operacao = $operacaoDeclarada ?? config('faturacao.agt.operation_type_padrao', 'SG');
 
             if ($operacao !== null && (! is_string($operacao) || ! in_array(strtoupper(trim($operacao)), self::TIPOS_OPERACAO_AGT, true))) {
                 throw new \InvalidArgumentException("Linha {$n}: o tipo de operação AGT '{$operacao}' não é válido.");
+            }
+
+            // O catálogo não distingue fiscalmente bens de serviços. Com AGT
+            // activa, uma linha ligada a produto exige classificação explícita.
+            if (config('faturacao.agt.ativo') && ! empty($linha['produto_id'])
+                && (! is_string($operacaoDeclarada) || trim($operacaoDeclarada) === '')) {
+                throw new \DomainException("Linha {$n}: indique explicitamente o tipo de operação AGT (por exemplo, TB para transmissão de bens ou SG para serviço geral).");
             }
 
             if ($verificarTaxas) {
@@ -85,6 +93,22 @@ final class ValidacaoLinhas
                 ->whereKey($produtoId)
                 ->exists()) {
                 throw new \DomainException("Linha {$n}: o produto não pertence a esta empresa.");
+            }
+        }
+    }
+
+    /**
+     * A data do facto tributário é obrigatória no documento emitido.
+     * Mantém-se opcional no rascunho para permitir completar documentos antigos,
+     * mas nunca se emite uma linha sem data explícita e persistida.
+     *
+     * @param  iterable<int, object>  $linhas
+     */
+    public static function validarDatasFactoTributario(iterable $linhas, string $documento): void
+    {
+        foreach ($linhas as $indice => $linha) {
+            if (! (($linha->tax_point_date ?? null) instanceof \DateTimeInterface)) {
+                throw new \DomainException("{$documento}, linha ".($indice + 1).': a data do facto tributário (TaxPointDate) é obrigatória antes da emissão.');
             }
         }
     }

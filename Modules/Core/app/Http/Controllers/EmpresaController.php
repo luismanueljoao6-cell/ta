@@ -78,6 +78,11 @@ class EmpresaController extends Controller
                             'motivos_isencao_ativos' => array_key_exists('motivos_isencao_ativos', $configuracoesFiscais)
                                 ? array_values(array_unique($configuracoesFiscais['motivos_isencao_ativos']))
                                 : array_values((array) ($fiscalAnterior['motivos_isencao_ativos'] ?? [])),
+                            'saft_tax_entity' => trim((string) ($configuracoesFiscais['saft_tax_entity'] ?? $fiscalAnterior['saft_tax_entity'] ?? '')) ?: null,
+                            'saft_autofaturacao' => array_key_exists('saft_autofaturacao', $configuracoesFiscais) ? (bool) $configuracoesFiscais['saft_autofaturacao'] : ($fiscalAnterior['saft_autofaturacao'] ?? null),
+                            'saft_iva_caixa' => array_key_exists('saft_iva_caixa', $configuracoesFiscais) ? (bool) $configuracoesFiscais['saft_iva_caixa'] : ($fiscalAnterior['saft_iva_caixa'] ?? null),
+                            'saft_faturacao_terceiros' => array_key_exists('saft_faturacao_terceiros', $configuracoesFiscais) ? (bool) $configuracoesFiscais['saft_faturacao_terceiros'] : ($fiscalAnterior['saft_faturacao_terceiros'] ?? null),
+                            'saft_retencao_iva_terceiros' => array_key_exists('saft_retencao_iva_terceiros', $configuracoesFiscais) ? (bool) $configuracoesFiscais['saft_retencao_iva_terceiros'] : ($fiscalAnterior['saft_retencao_iva_terceiros'] ?? null),
                         ],
                     );
                     $configuracoes['faturacao'] = $fiscalNovo;

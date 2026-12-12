@@ -29,27 +29,27 @@ class SafTRegrasEValidacaoTest extends TestCase
         $this->assertNotNull(app(SafTExportService::class)->validarPeriodo(Carbon::parse('2026-05-10'), Carbon::parse('2026-05-01')));
     }
 
-    public function test_saft_bloqueado_em_producao_sem_certificado(): void
+    public function test_saft_bloqueado_em_producao_sem_numero_de_validacao(): void
     {
         $this->app['env'] = 'production';
-        config(['faturacao.saft_numero_certificado' => '0']);
+        config(['faturacao.saft_software_validation_number' => '0']);
         $this->assertTrue(app(SafTExportService::class)->exportacaoBloqueada());
 
-        config(['faturacao.saft_numero_certificado' => '']);
+        config(['faturacao.saft_software_validation_number' => '']);
         $this->assertTrue(app(SafTExportService::class)->exportacaoBloqueada());
 
-        config(['faturacao.saft_numero_certificado' => '12345']);
+        config(['faturacao.saft_software_validation_number' => '12345']);
         $this->assertFalse(app(SafTExportService::class)->exportacaoBloqueada());
 
         $this->app['env'] = 'testing';
-        config(['faturacao.saft_numero_certificado' => '0']);
+        config(['faturacao.saft_software_validation_number' => '0']);
         $this->assertFalse(app(SafTExportService::class)->exportacaoBloqueada());
     }
 
-    public function test_gerar_continua_a_recusar_em_producao_sem_certificado(): void
+    public function test_gerar_continua_a_recusar_em_producao_sem_numero_de_validacao(): void
     {
         $this->app['env'] = 'production';
-        config(['faturacao.saft_numero_certificado' => '0']);
+        config(['faturacao.saft_software_validation_number' => '0']);
 
         $this->expectException(\RuntimeException::class);
         app(SafTExportService::class)->gerar(new Empresa, now()->startOfMonth(), now());

@@ -28,11 +28,13 @@ class Recibo extends Model implements DocumentoFiscalInterface
         'numero_sequencial',
         'numero_documento',
         'data_emissao',
+        'data_pagamento',
         'data_hora_sistema',
         'estado',
         'valor',
         'moeda',
         'meio_pagamento',
+        'saft_payment_mechanism',
         'alocacoes_fiscais',
         'snapshot_fiscal',
         'hash',
@@ -44,6 +46,7 @@ class Recibo extends Model implements DocumentoFiscalInterface
     {
         return [
             'data_emissao' => 'date',
+            'data_pagamento' => 'date',
             'data_hora_sistema' => 'datetime',
             'valor' => 'decimal:2',
             'alocacoes_fiscais' => 'array',
@@ -64,6 +67,23 @@ class Recibo extends Model implements DocumentoFiscalInterface
     public function fatura(): BelongsTo
     {
         return $this->belongsTo(Fatura::class);
+    }
+
+    protected static function booted(): void
+    {
+        // O estado anulado exige um processo fiscal próprio, com evidência e data.
+        // Até esse fluxo existir, não permitir criar nem transitar recibos para esse estado.
+        static::creating(function (self $recibo): void {
+            if ($recibo->estado === 'anulado') {
+                throw new \DomainException('Não é permitido criar recibos anulados sem um processo fiscal autorizado.');
+            }
+        });
+
+        static::updating(function (self $recibo): void {
+            if ($recibo->isDirty('estado') && $recibo->estado === 'anulado') {
+                throw new \DomainException('Não é permitido anular recibos sem um processo fiscal autorizado.');
+            }
+        });
     }
 
     // --- DocumentoFiscalInterface -----------------------------------
@@ -154,7 +174,7 @@ class Recibo extends Model implements DocumentoFiscalInterface
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['estado', 'numero_documento', 'valor', 'meio_pagamento'])
+            ->logOnly(['estado', 'numero_documento', 'valor', 'meio_pagamento', 'saft_payment_mechanism'])
             ->logOnlyDirty()
             ->useLogName('recibos');
     }
