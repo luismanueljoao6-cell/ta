@@ -21,6 +21,10 @@ use OpenSSLAsymmetricKey;
  * fala com DocumentoFiscalInterface. O JWS completo é guardado na coluna
  * `hash` do documento; `hash_anterior` é só cadeia interna (deteção de
  * lacunas) e não faz parte do objecto assinado.
+ *
+ * Nota H10: o código resolve actualmente a chave documental por NIF. A
+ * titularidade e o provisionamento dessa chave, face às chaves de software
+ * e de requisição da AGT, continuam pendentes de confirmação normativa.
  */
 class AssinaturaFiscalService
 {
