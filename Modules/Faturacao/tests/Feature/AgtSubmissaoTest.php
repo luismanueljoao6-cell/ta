@@ -1118,6 +1118,35 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame('A aguardar intervenção', (new AgtSubmissao(['estado' => AgtSubmissao::AGUARDA_INTERVENCAO]))->rotulo());
     }
 
+    public function test_submissao_com_numero_documental_divergente_nao_e_enviada(): void
+    {
+        $this->emitirFatura();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $submissao->update(['documento_no' => 'FT-NUMERO-ALTERADO']);
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::ERRO, $submissao->fresh()->estado);
+        $this->assertSame('LOCAL', $submissao->fresh()->erros[0]['codigo']);
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
+    public function test_submissao_com_empresa_diferente_da_do_documento_nao_e_enviada(): void
+    {
+        $this->emitirFatura();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Outra Empresa', 'nif' => '5001636864']);
+        $submissao->update(['empresa_id' => $outraEmpresa->id]);
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes($outraEmpresa->id);
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::ERRO, $submissao->fresh()->estado);
+        $this->assertSame('LOCAL', $submissao->fresh()->erros[0]['codigo']);
+        $this->assertSame(0, collect(Http::recorded())->filter(fn ($par) => str_contains($par[0]->url(), 'registarFactura'))->count());
+    }
+
     public function test_numero_json_de_decimal_remove_zeros_a_direita(): void
     {
         $this->assertSame('250', NumeroJson::deDecimal('250.00')->literal);
