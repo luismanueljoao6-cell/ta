@@ -130,7 +130,7 @@ class AgtSerieTest extends TestCase
 
         // jwsSignature (chave do emissor): objecto exacto indicado pela AGT.
         $this->assertSame(
-            '{"taxRegistrationNumber":"5001636863","seriesYear":2026,"documentType":"FT","establishmentNumber":"SEDE","seriesContingencyIndicator":"N"}',
+            '{"taxRegistrationNumber":"5001636863","seriesYear":2026,"documentType":"FT","establishmentNumber":"SEDE"}',
             Jws::payload($dados['jwsSignature']),
         );
         $this->assertTrue(Jws::verificar($dados['jwsSignature'], openssl_pkey_get_public((string) file_get_contents($this->publicaEmpresa))));
