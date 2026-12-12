@@ -761,6 +761,51 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame(AgtSubmissao::VALIDO, AgtSubmissao::query()->firstOrFail()->estado);
     }
 
+    public function test_estado_documental_desconhecido_nao_e_classificado_como_invalido(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+
+        $this->respostaEstado = [
+            'resultCode' => '0',
+            'documentStatusList' => [['documentNo' => $submissao->documento_no, 'documentStatus' => 'X']],
+        ];
+
+        $resultado = $servico->consultarEstados();
+        $submissao->refresh();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('RESPOSTA_AGT_INCONSISTENTE', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+        $this->assertFalse($submissao->confirmadoFiscalmente());
+    }
+
+    public function test_documento_invalido_sem_lista_de_erros_nao_e_confirmado_como_rejeitado(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $requestIdOriginal = $submissao->request_id;
+
+        $this->respostaEstado = [
+            'resultCode' => '2',
+            'documentStatusList' => [['documentNo' => $submissao->documento_no, 'documentStatus' => 'I', 'errorList' => []]],
+        ];
+
+        $resultado = $servico->consultarEstados();
+        $submissao->refresh();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('RESPOSTA_AGT_INCONSISTENTE', $submissao->erros[0]['codigo']);
+        $this->assertSame($requestIdOriginal, $submissao->request_id);
+    }
+
     public function test_resultado_9_da_agt_fica_em_estado_terminal_sem_reenvio(): void
     {
         $this->emitirFatura();
