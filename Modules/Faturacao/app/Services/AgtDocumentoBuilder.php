@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Services;
 use InvalidArgumentException;
 use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Exceptions\AssinaturaFiscalException;
+use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Produto;
@@ -69,6 +70,28 @@ class AgtDocumentoBuilder
         // com documentStatus "C" e o número do documento rejeitado em rejectedDocumentNo.
         $rejeitado = $documento->getAttribute('rejeitado_documento_no');
         $correcao = is_string($rejeitado) && $rejeitado !== '' ? ['rejectedDocumentNo' => $rejeitado] : [];
+
+        if ($correcao !== []) {
+            $original = Fatura::withoutGlobalScopes()
+                ->where('empresa_id', $documento->empresa_id)
+                ->where('numero_documento', $rejeitado)
+                ->where('estado', 'emitida')
+                ->first();
+
+            $submissaoOriginal = $original
+                ? AgtSubmissao::query()
+                    ->where('empresa_id', $documento->empresa_id)
+                    ->where('documento_type', Fatura::class)
+                    ->where('documento_id', $original->id)
+                    ->where('documento_no', $rejeitado)
+                    ->whereIn('estado', [AgtSubmissao::INVALIDO, AgtSubmissao::REJEITADO])
+                    ->first()
+                : null;
+
+            if (! $original || ! $submissaoOriginal) {
+                throw AgtException::configuracaoInvalida("a correção {$documento->numero_documento} não pode ser enviada: o documento de origem não existe como factura emitida da mesma empresa ou a AGT não o marcou como inválido/rejeitado.");
+            }
+        }
 
         $resultado = [
             'documentNo' => $assinado['documentNo'],
