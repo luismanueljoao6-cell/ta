@@ -2,6 +2,7 @@
 
 namespace Modules\Faturacao\Tests\Feature;
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -841,9 +842,9 @@ class AgtSubmissaoTest extends TestCase
         $servico->enviarPendentes();
         AgtSubmissao::query()->update(['enviado_em' => now()->subHours(25)]);
 
-        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
-            if ($submissao->estado === AgtSubmissao::AGUARDA_INTERVENCAO
-                && ($submissao->erros[0]['codigo'] ?? null) === 'SEM_RESPOSTA') {
+        DB::listen(function (QueryExecuted $query): void {
+            if (str_starts_with(strtolower(ltrim($query->sql)), 'update')
+                && str_contains($query->sql, 'agt_submissoes')) {
                 $this->assertGreaterThan(0, DB::transactionLevel());
             }
         });
@@ -854,6 +855,28 @@ class AgtSubmissaoTest extends TestCase
             ->filter(fn (AgtSubmissao $submissao) => ($submissao->erros[0]['codigo'] ?? null) === 'SEM_RESPOSTA');
 
         $this->assertCount(2, $comErroSemResposta);
+    }
+
+    public function test_marcar_sem_resposta_nao_substitui_um_estado_final_actualizado_concorrencialmente(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $submissao->update([
+            'estado' => AgtSubmissao::VALIDO,
+            'validado_em' => now(),
+            'enviado_em' => now()->subHours(25),
+            'erros' => null,
+        ]);
+
+        $this->assertSame(0, $servico->marcarSemResposta());
+
+        $submissao->refresh();
+        $this->assertSame(AgtSubmissao::VALIDO, $submissao->estado);
+        $this->assertNotNull($submissao->validado_em);
+        $this->assertNull($submissao->erros);
     }
 
     public function test_enviado_sem_resposta_ha_muito_tempo_fica_a_aguardar_intervencao(): void
