@@ -146,6 +146,30 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $this->assertSame('emitida', $original->fresh()->estado);
     }
 
+    public function test_revalida_o_estado_da_submissao_depois_de_obter_o_lock(): void
+    {
+        $original = $this->emitirFatura();
+        $submissaoObsoleta = $this->submissaoRejeitada($original);
+        AgtSubmissao::query()->whereKey($submissaoObsoleta->id)->update(['estado' => AgtSubmissao::VALIDO]);
+
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('inválidos ou rejeitados');
+
+        app(AgtCorrecaoService::class)->criarRascunhoDeCorrecao($submissaoObsoleta);
+    }
+
+    public function test_bloqueia_submissao_que_nao_corresponde_ao_numero_da_fatura_original(): void
+    {
+        $original = $this->emitirFatura();
+        $submissao = $this->submissaoRejeitada($original);
+        $submissao->update(['documento_no' => 'NUMERO-QUE-NAO-CORRESPONDE']);
+
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('não corresponde exactamente');
+
+        app(AgtCorrecaoService::class)->criarRascunhoDeCorrecao($submissao->fresh());
+    }
+
     public function test_bloqueia_correcao_automatica_quando_o_produto_original_foi_removido(): void
     {
         $original = $this->emitirFatura();
