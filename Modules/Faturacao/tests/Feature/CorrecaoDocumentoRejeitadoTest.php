@@ -218,6 +218,21 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $this->assertArrayNotHasKey('rejectedDocumentNo', $normal);
     }
 
+    public function test_builder_bloqueia_correcao_sem_submissao_original_rejeitada(): void
+    {
+        $original = $this->emitirFatura();
+        $rascunho = app(FaturaService::class)->criarRascunho($this->empresa, $this->cliente, [
+            ['descricao' => 'Serviço independente', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'operation_type' => 'SG', 'tax_point_date' => now()->toDateString()],
+        ]);
+        $documento = app(FaturaService::class)->emitir($rascunho);
+        $documento->update(['rejeitado_documento_no' => $original->numero_documento]);
+
+        $this->expectException(\\Modules\\Faturacao\\Exceptions\\AgtException::class);
+        $this->expectExceptionMessage('AGT não o marcou como inválido/rejeitado');
+
+        app(AgtDocumentoBuilder::class)->construir($documento->fresh());
+    }
+
     public function test_o_envio_leva_documentstatus_c_e_o_numero_rejeitado(): void
     {
         $original = $this->emitirFatura();
