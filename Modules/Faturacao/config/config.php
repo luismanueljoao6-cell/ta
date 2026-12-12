@@ -14,15 +14,17 @@ return [
     | assinado como JWS compacto, algoritmo RS256 (RSA + SHA-256), sobre o
     | objecto JSON do documento, com chave RSA de pelo menos 2048 bits.
     |
-    | As chaves do CONTRIBUINTE são emitidas pela AGT no Portal do Contribuinte
-    | ao aderir à faturação eletrónica (uma por NIF). Guarda a chave privada de
-    | cada empresa em:
-    |   {chaves_dir}/{NIF}.pem
-    | e só se não existir esse ficheiro é usada a chave por omissão abaixo
-    | (útil em desenvolvimento e testes). NUNCA committes chaves para o Git.
+    | Comportamento técnico actual: a aplicação resolve a chave documental
+    | por NIF em {chaves_dir}/{NIF}.pem. A titularidade normativa desta chave,
+    | a sua origem/provisionamento e a relação com jwsSignature continuam
+    | pendentes de confirmação formal da AGT (H10 em docs/homologacao-agt.md).
+    | Não assumir que o modelo por NIF está homologado nem activar produção
+    | com base apenas nesta configuração.
     |
-    | A chave do SOFTWARE (jwsSoftwareSignature) é outra, gerada pelo produtor;
-    | entra na Fase 2 (comunicação com a AGT).
+    | A chave usada em jwsSoftwareSignature é separada e configurada pelo
+    | produtor do software. A finalidade e o titular de cada chave devem ser
+    | confirmados na especificação vigente antes da integração de produção.
+    | NUNCA committes chaves privadas para o Git.
     */
     // `?:` e não o 2.º argumento de env(): uma variável presente mas vazia
     // devolve '' e não usaria o valor por omissão.
