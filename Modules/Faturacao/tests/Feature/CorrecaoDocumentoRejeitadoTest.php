@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Modules\Core\Models\Empresa;
+use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Models\AgtSubmissao;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\Fatura;
@@ -227,7 +228,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $documento = app(FaturaService::class)->emitir($rascunho);
         DB::table('faturas')->where('id', $documento->id)->update(['rejeitado_documento_no' => $original->numero_documento]);
 
-        $this->expectException(\Modules\Faturacao\Exceptions\AgtException::class);
+        $this->expectException(AgtException::class);
         $this->expectExceptionMessage('AGT não o marcou como inválido/rejeitado');
 
         app(AgtDocumentoBuilder::class)->construir($documento->fresh());
