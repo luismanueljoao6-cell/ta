@@ -321,17 +321,22 @@ class AgtSubmissaoService
 
         // Aceite — ou pedido duplicado (E09), caso em que a AGT devolve o requestID original.
         if ($requestId !== '') {
-            foreach ($enviar as $submissao) {
-                $submissao->update([
-                    'estado' => AgtSubmissao::ENVIADO,
-                    'submission_uuid' => $uuid,
-                    'request_id' => $requestId,
-                    'tentativas' => $submissao->tentativas + 1,
-                    'enviado_em' => now(),
-                    'erros' => null,
-                ]);
-                $res['enviados']++;
-            }
+            // A AGT já aceitou o lote. Persistir o requestID e o estado de
+            // todos os documentos numa única transacção evita deixar apenas
+            // parte do lote marcado como enviado se uma gravação falhar.
+            DB::transaction(function () use ($enviar, $uuid, $requestId, &$res): void {
+                foreach ($enviar as $submissao) {
+                    $submissao->update([
+                        'estado' => AgtSubmissao::ENVIADO,
+                        'submission_uuid' => $uuid,
+                        'request_id' => $requestId,
+                        'tentativas' => $submissao->tentativas + 1,
+                        'enviado_em' => now(),
+                        'erros' => null,
+                    ]);
+                    $res['enviados']++;
+                }
+            });
 
             return $res;
         }
