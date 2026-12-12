@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\AgtSubmissao;
 use PHPUnit\Framework\Attributes\Group;
@@ -44,7 +45,7 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
             'documento_id' => random_int(100000, 999999),
             'documento_no' => 'FT-CONC-'.uniqid(),
             'estado' => AgtSubmissao::ENVIADO,
-            'submission_uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'submission_uuid' => (string) Str::uuid(),
             'request_id' => '202500000010689',
             'enviado_em' => now()->subHours(25),
         ]);

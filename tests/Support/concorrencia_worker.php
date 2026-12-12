@@ -17,8 +17,8 @@ use Modules\Atelier\Jobs\DispararCampanhaJob;
 use Modules\Core\Models\User;
 use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Fatura;
-use Modules\Faturacao\Services\FaturaService;
 use Modules\Faturacao\Services\AgtSubmissaoService;
+use Modules\Faturacao\Services\FaturaService;
 use Spatie\Permission\PermissionRegistrar;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -56,7 +56,6 @@ try {
                 'despachados' => Queue::pushed(DispararCampanhaJob::class)->count(),
             ];
             break;
-
 
         case 'agt-timeout-bloqueado':
             $marcador = (string) $args['marcador'];
