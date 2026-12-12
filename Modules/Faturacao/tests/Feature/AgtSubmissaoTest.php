@@ -833,6 +833,26 @@ class AgtSubmissaoTest extends TestCase
         $this->assertStringContainsString('codigos_taxa', $submissao->erros[0]['descricao']);
     }
 
+    public function test_marcar_sem_resposta_actualiza_todas_as_submissoes_atomicamente(): void
+    {
+        $this->emitirFatura();
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+        AgtSubmissao::query()->update(['enviado_em' => now()->subHours(25)]);
+
+        AgtSubmissao::updating(function (AgtSubmissao $submissao): void {
+            if ($submissao->estado === AgtSubmissao::AGUARDA_INTERVENCAO
+                && ($submissao->erros[0]['codigo'] ?? null) === 'SEM_RESPOSTA') {
+                $this->assertGreaterThan(0, DB::transactionLevel());
+            }
+        });
+
+        $this->assertSame(2, $servico->marcarSemResposta());
+        $this->assertSame(2, AgtSubmissao::query()->where('estado', AgtSubmissao::AGUARDA_INTERVENCAO)->count());
+        $this->assertSame(2, AgtSubmissao::query()->whereJsonContains('erros', ['codigo' => 'SEM_RESPOSTA'])->count());
+    }
+
     public function test_enviado_sem_resposta_ha_muito_tempo_fica_a_aguardar_intervencao(): void
     {
         $this->emitirFatura();
