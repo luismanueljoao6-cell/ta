@@ -225,7 +225,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
             ['descricao' => 'Serviço independente', 'quantidade' => 1, 'preco_unitario' => '100.00', 'taxa_iva' => 14, 'operation_type' => 'SG', 'tax_point_date' => now()->toDateString()],
         ]);
         $documento = app(FaturaService::class)->emitir($rascunho);
-        $documento->update(['rejeitado_documento_no' => $original->numero_documento]);
+        DB::table('faturas')->where('id', $documento->id)->update(['rejeitado_documento_no' => $original->numero_documento]);
 
         $this->expectException(\Modules\Faturacao\Exceptions\AgtException::class);
         $this->expectExceptionMessage('AGT não o marcou como inválido/rejeitado');
