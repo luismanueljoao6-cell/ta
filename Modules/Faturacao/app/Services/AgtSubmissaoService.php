@@ -562,12 +562,12 @@ class AgtSubmissaoService
             foreach ($grupo as $submissao) {
                 $item = $estados[$submissao->documento_no] ?? null;
 
-            if ($item === null) {
-                $submissao->update(['ultima_consulta_em' => now()]);
-                $res['pendentes']++;
-            } elseif ($item['documentStatus'] === 'V') {
-                $submissao->update(['estado' => AgtSubmissao::VALIDO, 'validado_em' => now(), 'ultima_consulta_em' => now(), 'erros' => null]);
-                $res['validos']++;
+                if ($item === null) {
+                    $submissao->update(['ultima_consulta_em' => now()]);
+                    $res['pendentes']++;
+                } elseif ($item['documentStatus'] === 'V') {
+                    $submissao->update(['estado' => AgtSubmissao::VALIDO, 'validado_em' => now(), 'ultima_consulta_em' => now(), 'erros' => null]);
+                    $res['validos']++;
                 } else {
                     $submissao->update([
                         'estado' => AgtSubmissao::INVALIDO,
