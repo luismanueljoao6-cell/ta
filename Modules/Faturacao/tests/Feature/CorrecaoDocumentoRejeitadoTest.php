@@ -152,7 +152,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $submissaoObsoleta = $this->submissaoRejeitada($original);
         AgtSubmissao::query()->whereKey($submissaoObsoleta->id)->update(['estado' => AgtSubmissao::VALIDO]);
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('inválidos ou rejeitados');
 
         app(AgtCorrecaoService::class)->criarRascunhoDeCorrecao($submissaoObsoleta);
@@ -164,7 +164,7 @@ class CorrecaoDocumentoRejeitadoTest extends TestCase
         $submissao = $this->submissaoRejeitada($original);
         $submissao->update(['documento_no' => 'NUMERO-QUE-NAO-CORRESPONDE']);
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('não corresponde exactamente');
 
         app(AgtCorrecaoService::class)->criarRascunhoDeCorrecao($submissao->fresh());
