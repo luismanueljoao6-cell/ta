@@ -123,7 +123,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $fatura = $faturas->emitir($this->rascunhoDaEmpresaA());
 
         $this->actingAs($this->adminA)
-            ->post(route('faturacao.recibos.guardar'), ['fatura_id' => $fatura->id, 'valor' => '100.00', 'meio_pagamento' => 'transferencia'])
+            ->post(route('faturacao.recibos.guardar'), ['fatura_id' => $fatura->id, 'chave_idempotencia' => (string) \Illuminate\Support\Str::uuid(), 'valor' => '100.00', 'meio_pagamento' => 'transferencia'])
             ->assertSessionHasNoErrors();
 
         $recibo = Recibo::withoutGlobalScopes()->firstOrFail();
@@ -131,7 +131,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $this->actingAs($this->adminB)->get(route('faturacao.recibos.mostrar', $recibo->id))->assertNotFound();
 
         $this->actingAs($this->adminB)
-            ->post(route('faturacao.recibos.guardar'), ['fatura_id' => $fatura->id, 'valor' => '100.00', 'meio_pagamento' => 'transferencia'])
+            ->post(route('faturacao.recibos.guardar'), ['fatura_id' => $fatura->id, 'chave_idempotencia' => (string) \Illuminate\Support\Str::uuid(), 'valor' => '100.00', 'meio_pagamento' => 'transferencia'])
             ->assertSessionHasErrors(['fatura_id']);
 
         $this->assertSame(1, Recibo::withoutGlobalScopes()->count());
