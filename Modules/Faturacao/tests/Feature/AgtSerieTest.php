@@ -200,7 +200,7 @@ class AgtSerieTest extends TestCase
             'estabelecimento' => 'SEDE',
             'contingencia' => 'N',
             'quantidade_autorizada' => 100,
-            'ultimo_numero_autorizado' => 100,
+            'ultimo_numero_autorizado' => 80,
         ]);
 
         Http::fake(['*listarSeries' => Http::response([
@@ -228,6 +228,7 @@ class AgtSerieTest extends TestCase
         $this->assertSame('U', $serie->estado_agt);
         $this->assertSame('FESF', $serie->metodo_faturacao_agt);
         $this->assertSame(7, $serie->ultimo_numero, 'A reconciliação nunca reinicia a numeração local.');
+        $this->assertSame(100, $serie->ultimo_numero_autorizado, 'O limite passa a reflectir o último documento oficialmente aprovado.');
         $this->assertDatabaseHas('agt_series_reconciliacoes', [
             'empresa_id' => $empresa->id,
             'serie_id' => $serie->id,
