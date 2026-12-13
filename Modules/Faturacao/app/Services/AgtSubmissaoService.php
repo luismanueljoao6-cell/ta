@@ -323,7 +323,12 @@ class AgtSubmissaoService
         }
 
         $http = $resposta['http'];
-        $requestId = (string) ($resposta['corpo']['requestID'] ?? '');
+        $requestIdBruto = $resposta['corpo']['requestID'] ?? null;
+        $requestId = is_string($requestIdBruto) ? trim($requestIdBruto) : '';
+        $requestIdValido = is_string($requestIdBruto)
+            && $requestId !== ''
+            && $requestId === $requestIdBruto
+            && strlen($requestId) <= 15;
         $erros = AgtClient::normalizarErros($resposta['corpo']['errorList'] ?? []);
 
         if ($http === 401 || $http === 403) {
@@ -331,7 +336,7 @@ class AgtSubmissaoService
         }
 
         // Aceite — ou pedido duplicado (E09), caso em que a AGT devolve o requestID original.
-        if ($http === 200 && $requestId !== '') {
+        if ($http === 200 && $requestIdValido) {
             // A AGT já aceitou o lote. Persistir o requestID e o estado de
             // todos os documentos numa única transacção evita deixar apenas
             // parte do lote marcado como enviado se uma gravação falhar.
