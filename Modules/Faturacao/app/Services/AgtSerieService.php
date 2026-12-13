@@ -91,7 +91,7 @@ class AgtSerieService
      * que já existem localmente. Nunca cria séries a partir de uma listagem.
      *
      * @param  array{seriesCode?: string, seriesYear?: int, seriesStatus?: string, documentType?: string, establishmentNumber?: string}  $filtros
-     * @return array{consultadas: int, reconciliadas: int, desconhecidas: int}
+     * @return array{consultadas: int, reconciliadas: int, desconhecidas: int, obsoletas: int}
      */
     public function listar(Empresa $empresa, array $filtros = []): array
     {
@@ -114,11 +114,21 @@ class AgtSerieService
         if (isset($filtros['seriesStatus']) && ! in_array($filtros['seriesStatus'], ['A', 'U', 'F'], true)) {
             throw new InvalidArgumentException('O filtro seriesStatus deve ser A, U ou F.');
         }
+        if (isset($filtros['documentType']) && (! is_string($filtros['documentType']) || strlen($filtros['documentType']) !== 2)) {
+            throw new InvalidArgumentException('O filtro documentType deve conter dois caracteres.');
+        }
+
+        $estabelecimento = $filtros['establishmentNumber'] ?? config('faturacao.agt.estabelecimento_padrao', 'SEDE');
+        if (! is_string($estabelecimento) || trim($estabelecimento) === '') {
+            throw new InvalidArgumentException('O estabelecimento AGT é obrigatório para listar séries.');
+        }
+        $filtros['establishmentNumber'] = trim($estabelecimento);
+        $instanteConsulta = now();
 
         $pedido = [
             'schemaVersion' => '2.0',
             'taxRegistrationNumber' => $nif,
-            'submissionTimeStamp' => now()->utc()->format('Y-m-d\\TH:i:s\\Z'),
+            'submissionTimeStamp' => $instanteConsulta->copy()->utc()->format('Y-m-d\\TH:i:s\\Z'),
             'softwareInfo' => $this->assinaturas->softwareInfo(incluirVersaoAssinatura: false),
             'jwsSignature' => $this->assinaturas->assinarRequisicao((int) $empresa->id, [
                 'taxRegistrationNumber' => $nif,
@@ -216,11 +226,12 @@ class AgtSerieService
             ];
         }
 
-        return $this->tenantManager->semTenant(function () use ($empresa, $normalizadas): array {
+        return $this->tenantManager->semTenant(function () use ($empresa, $normalizadas, $instanteConsulta): array {
             $reconciliadas = 0;
             $desconhecidas = 0;
+            $obsoletas = 0;
 
-            DB::transaction(function () use ($empresa, $normalizadas, &$reconciliadas, &$desconhecidas): void {
+            DB::transaction(function () use ($empresa, $normalizadas, $instanteConsulta, &$reconciliadas, &$desconhecidas, &$obsoletas): void {
                 foreach ($normalizadas as $item) {
                     $serie = Serie::query()
                         ->where('empresa_id', $empresa->id)
@@ -236,11 +247,21 @@ class AgtSerieService
                         continue;
                     }
 
-                    // Uma leitura antiga nunca reabre uma série já fechada localmente.
-                    $estado = $serie->estado_agt === 'F' && $item['seriesStatus'] !== 'F'
-                        ? 'F'
+                    // Uma consulta iniciada antes de uma reconciliação mais recente
+                    // não pode substituir o estado confirmado por essa reconciliação.
+                    if ($serie->agt_sincronizada_em !== null
+                        && $serie->agt_sincronizada_em->greaterThanOrEqualTo($instanteConsulta)) {
+                        $obsoletas++;
+                        continue;
+                    }
+
+                    // A progressão é monotónica: A -> U -> F. Uma resposta antiga
+                    // nunca reabre nem regride uma série já avançada.
+                    $prioridade = ['A' => 1, 'U' => 2, 'F' => 3];
+                    $estado = ($prioridade[$serie->estado_agt] ?? 0) > $prioridade[$item['seriesStatus']]
+                        ? $serie->estado_agt
                         : $item['seriesStatus'];
-                    $consultadoEm = now();
+                    $consultadoEm = $instanteConsulta;
 
                     $serie->update([
                         'estado_agt' => $estado,
@@ -274,6 +295,7 @@ class AgtSerieService
                 'consultadas' => count($normalizadas),
                 'reconciliadas' => $reconciliadas,
                 'desconhecidas' => $desconhecidas,
+                'obsoletas' => $obsoletas,
             ];
         });
     }
