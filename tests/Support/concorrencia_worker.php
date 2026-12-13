@@ -20,6 +20,7 @@ use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Models\Fatura;
 use Modules\Faturacao\Services\AgtSubmissaoService;
 use Modules\Faturacao\Services\FaturaService;
+use Modules\Faturacao\Services\ReciboService;
 use Spatie\Permission\PermissionRegistrar;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -95,7 +96,7 @@ try {
 
         case 'emitir-recibo-idempotente':
             config(['faturacao.chave_privada_path' => (string) $args['chave_path'], 'faturacao.agt.ativo' => false]);
-            $recibo = app(\Modules\Faturacao\Services\ReciboService::class)->emitir(
+            $recibo = app(ReciboService::class)->emitir(
                 (int) $args['empresa_id'],
                 (int) $args['cliente_id'],
                 (string) $args['valor'],
