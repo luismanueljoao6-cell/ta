@@ -163,6 +163,9 @@ class ReciboService
                     throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
                 }
 
+                // A guarda só se aplica a uma operação nova; repetições já emitidas foram devolvidas acima.
+                GuardaEmissao::garantir($empresaId);
+
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
 
                 if (! $cliente) {
