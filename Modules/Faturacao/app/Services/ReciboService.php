@@ -150,6 +150,8 @@ class ReciboService
 
         try {
             return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento, $chaveIdempotencia, $pedidoHash) {
+                GuardaEmissao::garantirTenant($empresaId);
+
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
 
                 if (! $cliente) {
