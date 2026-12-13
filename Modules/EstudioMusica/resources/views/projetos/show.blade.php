@@ -107,7 +107,7 @@
                         <form method="POST" action="{{ route('estudiomusica.projetos.recibos', $projeto) }}" class="flex flex-wrap items-center gap-2">
                             @csrf
                             <input type="hidden" name="fatura_id" value="{{ $fatura->id }}">
-                            <input type="hidden" name="chave_idempotencia" value="{{ old('chave_idempotencia', $chavesIdempotencia[$fatura->id]) }}">
+                            <input type="hidden" name="chave_idempotencia" value="{{ $chavesIdempotencia[$fatura->id] }}">
                             <select name="meio_pagamento" class="rounded-md border-slate-300 text-xs">
                                 <option value="multicaixa">Multicaixa</option>
                                 <option value="transferencia">Transferência</option>
