@@ -38,6 +38,10 @@ class SerieEstabelecimentoTest extends TestCase
             'contingencia' => 'N',
             'quantidade_autorizada' => 1000,
             'ultimo_numero_autorizado' => 1000,
+            // Representa uma série já confirmada por listarSeries.
+            'estado_agt' => 'U',
+            'metodo_faturacao_agt' => 'FESF',
+            'agt_sincronizada_em' => now(),
         ]);
     }
 
