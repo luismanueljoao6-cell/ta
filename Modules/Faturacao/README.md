@@ -258,8 +258,15 @@ Com `FATURACAO_AGT_ATIVO=true` o módulo deixa de numerar localmente: só emite 
    privada vai para `storage/app/faturacao/chaves/{NIF}.pem`.
 3. Pede a série: `php artisan faturacao:agt-solicitar-serie <empresa> FT`
    (repete para NC, ND e RG; RC permanece bloqueado enquanto a forma do payload divergir entre o Anexo I do Decreto 683/25 e o schema vivo 2.0 da AGT).
+4. Consulta e reconcilia o registo oficial: `php artisan faturacao:agt-listar-series <empresa>`.
+   A emissão só consome números quando existe exactamente uma série local correspondente,
+   reconciliada com estado AGT `A` ou `U` e método `FESF`. Séries `F`, `FEPC`,
+   `SF`, sem reconciliação ou ambíguas ficam bloqueadas. A criação de rascunhos não
+   consome números e continua disponível antes da reconciliação.
 
-A implementação local de envio, consulta de estado e QR Code existe; a aceitação real continua dependente de homologação AGT.
+A listagem não cria séries locais desconhecidas nem reinicia a numeração. Respostas
+malformadas são rejeitadas; o histórico das reconciliações válidas fica em
+`agt_series_reconciliacoes`. A aceitação real continua dependente de homologação AGT.
 
 
 ## Envio à AGT (Fase 2b)
