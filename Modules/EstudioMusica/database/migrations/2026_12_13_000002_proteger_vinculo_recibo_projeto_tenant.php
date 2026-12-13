@@ -53,6 +53,12 @@ SQL);
         }
 
         if (DB::connection()->getDriverName() === 'mysql') {
+            // A migração pode ter falhado depois de criar apenas um trigger.
+            // Recriar os dois, removendo apenas os triggers que esta migração possui,
+            // torna a repetição segura após uma execução parcial do DDL MySQL.
+            DB::unprepared('DROP TRIGGER IF EXISTS projeto_musical_recibo_mesma_empresa_insert');
+            DB::unprepared('DROP TRIGGER IF EXISTS projeto_musical_recibo_mesma_empresa_update');
+
             DB::unprepared(<<<'SQL'
 CREATE TRIGGER projeto_musical_recibo_mesma_empresa_insert
 BEFORE INSERT ON projeto_musical_recibo
