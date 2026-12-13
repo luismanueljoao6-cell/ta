@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Modules\Core\Models\Empresa;
+use Modules\Core\Services\TenantManager;
 use Modules\Faturacao\Exceptions\AgtException;
 use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\AgtClient;
@@ -606,4 +607,43 @@ class AgtSerieTest extends TestCase
             ['codigo' => 'E09', 'descricao' => 'Factura já consta no repositório'],
         ], $erros);
     }
+
+    public function test_solicitar_serie_rejeita_empresa_fora_do_tenant_ativo_antes_de_contactar_a_agt(): void
+    {
+        Http::fake();
+
+        $empresa = $this->empresa();
+        $outraEmpresa = $this->empresa();
+        $tenant = app(TenantManager::class);
+        $tenant->set((int) $outraEmpresa->id);
+
+        try {
+            $this->expectException(\\DomainException::class);
+            app(AgtSerieService::class)->solicitar($empresa, 'FT', 2026);
+        } finally {
+            $tenant->clear();
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_listar_series_rejeita_empresa_fora_do_tenant_ativo_antes_de_contactar_a_agt(): void
+    {
+        Http::fake();
+
+        $empresa = $this->empresa();
+        $outraEmpresa = $this->empresa();
+        $tenant = app(TenantManager::class);
+        $tenant->set((int) $outraEmpresa->id);
+
+        try {
+            $this->expectException(\\DomainException::class);
+            app(AgtSerieService::class)->listar($empresa);
+        } finally {
+            $tenant->clear();
+        }
+
+        Http::assertNothingSent();
+    }
+
 }
