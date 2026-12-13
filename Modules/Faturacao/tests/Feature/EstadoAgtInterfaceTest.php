@@ -80,6 +80,9 @@ class EstadoAgtInterfaceTest extends TestCase
         $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente Teste', 'nif' => null]);
 
         app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
+        \\Illuminate\\Support\\Facades\\DB::table('series')
+            ->where('empresa_id', $this->empresa->id)
+            ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
 
         $this->admin = $this->criarUtilizador('admin@agt.ao', true);
         $this->operador = $this->criarUtilizador('operador@agt.ao', false);
