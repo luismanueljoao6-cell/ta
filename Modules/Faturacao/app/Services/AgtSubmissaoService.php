@@ -655,8 +655,14 @@ class AgtSubmissaoService
     {
         DB::transaction(function () use ($grupo, &$res): void {
             foreach ($grupo as $submissao) {
-                $submissao->update(['ultima_consulta_em' => now()]);
-                $res['pendentes']++;
+                // Não tocar em timestamps de submissões que entretanto passaram
+                // a estado terminal por outro worker ou por reconciliação manual.
+                $alteradas = AgtSubmissao::query()
+                    ->whereKey($submissao->id)
+                    ->whereIn('estado', [AgtSubmissao::ENVIADO, AgtSubmissao::AGUARDA_INTERVENCAO])
+                    ->update(['ultima_consulta_em' => now(), 'updated_at' => now()]);
+
+                $res['pendentes'] += $alteradas;
             }
         });
 
