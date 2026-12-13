@@ -444,9 +444,19 @@ class AgtSubmissaoService
             ]], ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0], 'erros');
         }
 
+        // Em produção, o lock tem de ser partilhado entre instâncias.
+        // Stores locais (array/file) não garantem exclusão mútua num cluster.
+        $store = (string) config('cache.default');
+        if (! app()->environment('testing') && ! in_array($store, ['database', 'redis', 'memcached'], true)) {
+            throw AgtException::configuracaoInvalida(
+                "a reconciliação concorrente exige cache partilhada com locks atómicos (database, redis ou memcached); store actual: {$store}.",
+            );
+        }
+
         // O lock é partilhado entre workers e limita-se à identidade do pedido AGT.
         // A lista é relida já dentro do lock para não aplicar respostas a modelos obsoletos.
-        $resultado = Cache::lock('agt-consultar-'.$empresaId.'-'.hash('sha256', $requestId), 120)
+        $duracaoLock = max(120, (int) config('faturacao.agt.timeout', 20) + 30);
+        $resultado = Cache::lock('agt-consultar-'.$empresaId.'-'.hash('sha256', $requestId), $duracaoLock)
             ->get(function () use ($empresaId, $requestId): array {
                 $atuais = AgtSubmissao::query()
                     ->where('empresa_id', $empresaId)
