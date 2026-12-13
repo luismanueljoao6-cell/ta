@@ -57,6 +57,16 @@ try {
             ];
             break;
 
+        case 'agt-consulta-lock':
+            $chave = 'agt-consultar-'.(int) $args['empresa_id'].'-'.hash('sha256', (string) $args['request_id']);
+            $lock = Cache::lock($chave, 60);
+            $adquirido = $lock->get();
+            if ($adquirido) {
+                $lock->release();
+            }
+            $resultado = ['adquirido' => $adquirido];
+            break;
+
         case 'agt-timeout-bloqueado':
             $marcador = (string) $args['marcador'];
             $submissaoId = (int) $args['submissao_id'];
