@@ -31,6 +31,8 @@ class AgtSerieService
         ?string $estabelecimento = null,
         string $contingencia = 'N',
     ): Serie {
+        $this->tenantManager->garantirEmpresa((int) $empresa->id);
+
         if (! array_key_exists($tipoDocumento, (array) config('faturacao.tipos_documento'))) {
             throw new InvalidArgumentException("Tipo de documento '{$tipoDocumento}' não suportado.");
         }
@@ -95,6 +97,8 @@ class AgtSerieService
      */
     public function listar(Empresa $empresa, array $filtros = []): array
     {
+        $this->tenantManager->garantirEmpresa((int) $empresa->id);
+
         $nif = trim((string) $empresa->nif);
 
         if ($nif === '') {
