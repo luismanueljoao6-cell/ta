@@ -10,8 +10,8 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Modules\Atelier\Http\Controllers\Admin\CampanhaController;
 use Modules\Atelier\Jobs\DispararCampanhaJob;
