@@ -179,6 +179,7 @@ class PedidoFaturacaoService
                 (int) $pedido->cliente_id,
                 Dinheiro::formatar($saldo),
                 $meioPagamento,
+                'atelier:pedido:'.$pedido->id.':pagamento-final',
                 (int) $fatura->id,
                 $saftPaymentMechanism,
             );
