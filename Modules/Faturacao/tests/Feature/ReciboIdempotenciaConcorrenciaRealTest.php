@@ -48,6 +48,7 @@ class ReciboIdempotenciaConcorrenciaRealTest extends TestCase
 
         $this->chavePath = sys_get_temp_dir().'/recibo-concorrencia-'.uniqid().'.pem';
         file_put_contents($this->chavePath, $pem);
+        config(['faturacao.chave_privada_path' => $this->chavePath, 'faturacao.agt.ativo' => false]);
 
         // Documentos fiscais emitidos são imutáveis e a BD bloqueia a sua
         // eliminação. A base MySQL do CI é efémera; limpamos apenas a chave.
