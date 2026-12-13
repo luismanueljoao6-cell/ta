@@ -57,6 +57,33 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
         });
     }
 
+    public function test_lock_de_consulta_agt_e_partilhado_por_processos_e_isolado_por_request_id(): void
+    {
+        if (! in_array(config('cache.default'), ['database', 'redis'], true)) {
+            $this->markTestSkipped('Este teste exige um cache partilhado (database ou redis).');
+        }
+
+        $requestId = 'lock-'.Str::uuid();
+        $chave = 'agt-consultar-'.$this->empresa->id.'-'.hash('sha256', $requestId);
+        $lock = Cache::lock($chave, 60);
+        $this->assertTrue($lock->get(), 'O processo principal deve adquirir o lock de teste.');
+
+        try {
+            $resultados = $this->correrEmParalelo('agt-consulta-lock', [
+                ['empresa_id' => $this->empresa->id, 'request_id' => $requestId],
+                ['empresa_id' => $this->empresa->id, 'request_id' => $requestId.'-outro'],
+            ]);
+        } finally {
+            $lock->release();
+        }
+
+        $this->assertCount(2, $resultados);
+        $this->assertTrue($resultados[0]['ok'] ?? false, (string) ($resultados[0]['erro'] ?? 'Worker 1 falhou.'));
+        $this->assertTrue($resultados[1]['ok'] ?? false, (string) ($resultados[1]['erro'] ?? 'Worker 2 falhou.'));
+        $this->assertFalse($resultados[0]['adquirido'], 'Outro processo não pode adquirir o lock do mesmo pedido.');
+        $this->assertTrue($resultados[1]['adquirido'], 'Um requestID diferente deve ter lock independente.');
+    }
+
     public function test_resposta_final_concorrente_nao_e_rebaixada_pelo_timeout(): void
     {
         $conexao = DB::connection();
