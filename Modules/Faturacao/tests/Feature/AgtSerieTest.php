@@ -187,6 +187,50 @@ class AgtSerieTest extends TestCase
         $this->assertSame('FT FT6325S2C/2', app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento']);
     }
 
+    public function test_migracao_repara_indice_unico_sem_perder_historico_existente(): void
+    {
+        $empresa = $this->empresa();
+        $serie = Serie::create([
+            'empresa_id' => $empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => 2026,
+            'prefixo' => 'FT6325S2C',
+            'ultimo_numero' => 0,
+            'agt_codigo' => 'FT6325S2C',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 10,
+            'ultimo_numero_autorizado' => 10,
+        ]);
+
+        DB::table('agt_series_reconciliacoes')->insert([
+            'empresa_id' => $empresa->id,
+            'serie_id' => $serie->id,
+            'estado_agt' => 'U',
+            'metodo_faturacao_agt' => 'FESF',
+            'resposta_hash' => str_repeat('a', 64),
+            'dados_resposta' => json_encode(['seriesCode' => 'FT6325S2C'], JSON_THROW_ON_ERROR),
+            'consultado_em' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Schema::table('agt_series_reconciliacoes', function (Blueprint $table): void {
+            $table->dropUnique('agt_series_reconciliacoes_snapshot_uq');
+        });
+
+        $migracao = require base_path('Modules/Faturacao/database/migrations/2026_12_13_000001_add_reconciliacao_agt_to_series_table.php');
+        $migracao->up();
+
+        $this->assertSame(1, DB::table('agt_series_reconciliacoes')->count());
+        $this->assertDatabaseHas('agt_series_reconciliacoes', [
+            'serie_id' => $serie->id,
+            'resposta_hash' => str_repeat('a', 64),
+        ]);
+        $this->assertTrue(Schema::hasIndex('agt_series_reconciliacoes', 'agt_series_reconciliacoes_snapshot_uq'));
+        $this->assertTrue(Schema::hasIndex('agt_series_reconciliacoes', 'agt_series_reconciliacoes_consulta_idx'));
+    }
+
     public function test_listar_series_assina_apenas_nif_e_actualiza_apenas_serie_local_correspondente(): void
     {
         $empresa = $this->empresa();

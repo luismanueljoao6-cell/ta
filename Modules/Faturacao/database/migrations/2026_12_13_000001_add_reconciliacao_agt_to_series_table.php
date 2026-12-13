@@ -2,7 +2,9 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 return new class extends Migration
 {
@@ -33,21 +35,99 @@ return new class extends Migration
             });
         }
 
-        if (! Schema::hasTable('agt_series_reconciliacoes')) {
-            Schema::create('agt_series_reconciliacoes', function (Blueprint $table): void {
-                $table->id();
-                $table->foreignId('empresa_id')->constrained('empresas')->cascadeOnDelete();
-                $table->foreignId('serie_id')->constrained('series')->cascadeOnDelete();
-                $table->string('estado_agt', 1);
-                $table->string('metodo_faturacao_agt', 4);
-                $table->char('resposta_hash', 64);
-                $table->json('dados_resposta');
-                $table->timestamp('consultado_em', 6);
-                $table->timestamps();
-                $table->index(['empresa_id', 'serie_id', 'consultado_em'], 'agt_series_reconciliacoes_consulta_idx');
-                $table->unique(['serie_id', 'resposta_hash'], 'agt_series_reconciliacoes_snapshot_uq');
+        $this->garantirTabelaHistorico();
+    }
+
+    private function garantirTabelaHistorico(): void
+    {
+        $tabela = 'agt_series_reconciliacoes';
+
+        if (! Schema::hasTable($tabela)) {
+            $this->criarTabelaHistorico();
+
+            return;
+        }
+
+        $colunasObrigatorias = [
+            'id',
+            'empresa_id',
+            'serie_id',
+            'estado_agt',
+            'metodo_faturacao_agt',
+            'resposta_hash',
+            'dados_resposta',
+            'consultado_em',
+            'created_at',
+            'updated_at',
+        ];
+
+        $emFalta = array_values(array_diff($colunasObrigatorias, Schema::getColumnListing($tabela)));
+
+        if ($emFalta !== []) {
+            $temRegistos = DB::table($tabela)->exists();
+
+            if ($temRegistos) {
+                throw new RuntimeException(
+                    'A tabela agt_series_reconciliacoes contém histórico, mas faltam colunas essenciais: '
+                    .implode(', ', $emFalta)
+                    .'. O histórico foi preservado; corrija a estrutura manualmente antes de repetir a migração.'
+                );
+            }
+
+            // Só é permitido recriar a tabela quando está comprovadamente vazia.
+            Schema::drop($tabela);
+            $this->criarTabelaHistorico();
+
+            return;
+        }
+
+        if (! Schema::hasIndex($tabela, 'agt_series_reconciliacoes_consulta_idx')) {
+            Schema::table($tabela, function (Blueprint $table): void {
+                $table->index(
+                    ['empresa_id', 'serie_id', 'consultado_em'],
+                    'agt_series_reconciliacoes_consulta_idx',
+                );
             });
         }
+
+        if (! Schema::hasIndex($tabela, 'agt_series_reconciliacoes_snapshot_uq')) {
+            $duplicados = DB::table($tabela)
+                ->select('serie_id', 'resposta_hash')
+                ->groupBy('serie_id', 'resposta_hash')
+                ->havingRaw('COUNT(*) > 1')
+                ->exists();
+
+            if ($duplicados) {
+                throw new RuntimeException(
+                    'Não é possível criar o índice único do histórico AGT: existem snapshots duplicados '
+                    .'por serie_id e resposta_hash. Nenhum registo foi eliminado.'
+                );
+            }
+
+            Schema::table($tabela, function (Blueprint $table): void {
+                $table->unique(
+                    ['serie_id', 'resposta_hash'],
+                    'agt_series_reconciliacoes_snapshot_uq',
+                );
+            });
+        }
+    }
+
+    private function criarTabelaHistorico(): void
+    {
+        Schema::create('agt_series_reconciliacoes', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('empresa_id')->constrained('empresas')->cascadeOnDelete();
+            $table->foreignId('serie_id')->constrained('series')->cascadeOnDelete();
+            $table->string('estado_agt', 1);
+            $table->string('metodo_faturacao_agt', 4);
+            $table->char('resposta_hash', 64);
+            $table->json('dados_resposta');
+            $table->timestamp('consultado_em', 6);
+            $table->timestamps();
+            $table->index(['empresa_id', 'serie_id', 'consultado_em'], 'agt_series_reconciliacoes_consulta_idx');
+            $table->unique(['serie_id', 'resposta_hash'], 'agt_series_reconciliacoes_snapshot_uq');
+        });
     }
 
     public function down(): void
