@@ -5,6 +5,7 @@ namespace Modules\EstudioMusica\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\EstudioMusica\Tests\Support\ComEstudioAutenticado;
 use Modules\EstudioMusica\Tests\Support\CriaEstudioComDados;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -69,7 +70,7 @@ class IsolamentoEstudioTest extends TestCase
             'projeto: link do portal' => ['POST', 'estudiomusica.projetos.link-portal', ['projeto' => 'projeto'], []],
             'projeto: sinal' => ['POST', 'estudiomusica.projetos.sinal', ['projeto' => 'projeto'], []],
             'projeto: saldo final' => ['POST', 'estudiomusica.projetos.saldo-final', ['projeto' => 'projeto'], []],
-            'projeto: recibo' => ['POST', 'estudiomusica.projetos.recibos', ['projeto' => 'projeto'], ['fatura_id' => 1, 'meio_pagamento' => 'dinheiro']],
+            'projeto: recibo' => ['POST', 'estudiomusica.projetos.recibos', ['projeto' => 'projeto'], ['fatura_id' => 1, 'chave_idempotencia' => (string) Str::uuid(), 'meio_pagamento' => 'dinheiro']],
             'projeto: nova faixa' => ['POST', 'estudiomusica.projetos.faixas.store', ['projeto' => 'projeto'], ['nome' => 'Faixa do intruso']],
             'faixa: estado' => ['PUT', 'estudiomusica.faixas.estado', ['faixa' => 'faixa'], ['estado' => $estado]],
             'faixa: nova versão' => ['POST', 'estudiomusica.faixas.versoes.store', ['faixa' => 'faixa'], ['rotulo' => 'Versão do intruso', 'ficheiro' => 'AUDIO']],
