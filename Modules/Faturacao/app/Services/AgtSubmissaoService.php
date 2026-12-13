@@ -661,8 +661,19 @@ class AgtSubmissaoService
     {
         DB::transaction(function () use ($grupo, $estado, $erros, &$res, $chave): void {
             foreach ($grupo as $submissao) {
-                $submissao->update(['estado' => $estado, 'erros' => $erros, 'ultima_consulta_em' => now()]);
-                $res[$chave]++;
+                // Uma alteração externa/manual para estado terminal nunca pode ser
+                // substituída por uma resposta baseada num snapshot anterior.
+                $alteradas = AgtSubmissao::query()
+                    ->whereKey($submissao->id)
+                    ->whereIn('estado', [AgtSubmissao::ENVIADO, AgtSubmissao::AGUARDA_INTERVENCAO])
+                    ->update([
+                        'estado' => $estado,
+                        'erros' => json_encode($erros, JSON_THROW_ON_ERROR),
+                        'ultima_consulta_em' => now(),
+                        'updated_at' => now(),
+                    ]);
+
+                $res[$chave] += $alteradas;
             }
         });
 
