@@ -93,6 +93,42 @@ class ReciboService
             throw new \InvalidArgumentException('A chave de idempotência do recibo é inválida.');
         }
 
+        $pedidoHash = hash('sha256', json_encode([
+            'tipo' => $tipo,
+            'empresa_id' => $empresaId,
+            'cliente_id' => $clienteId,
+            'valor_centimos' => $centimos,
+            'meio_pagamento' => $meioPagamento,
+            'fatura_id' => $faturaId,
+            'saft_payment_mechanism' => $saftPaymentMechanism,
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $saftPaymentMechanism, $chaveIdempotencia, $pedidoHash) {
+                GuardaEmissao::garantirTenant($empresaId);
+
+                $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
+
+                if (! $cliente) {
+                    throw new \DomainException('O cliente não pertence a esta empresa.');
+                }
+
+                $fatura = $faturaId !== null
+                    ? $this->bloquearFatura($empresaId, $clienteId, $faturaId)
+                    : null;
+
+                if ($chaveIdempotencia !== null) {
+                    $existente = Recibo::withoutGlobalScopes()
+                        ->where('empresa_id', $empresaId)
+                        ->where('chave_idempotencia', $chaveIdempotencia)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existente) {
+                        return $this->confirmarRepeticaoIdempotente($existente, $pedidoHash);
+                    }
+                }
+
         if (! in_array($meioPagamento, self::MEIOS_PAGAMENTO, true)) {
             throw new \InvalidArgumentException("Meio de pagamento inválido. Valor recebido: '{$meioPagamento}'. Usa dinheiro, transferencia, multicaixa ou outro.");
         }
@@ -137,42 +173,6 @@ class ReciboService
         if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
             throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
-
-        $pedidoHash = hash('sha256', json_encode([
-            'tipo' => $tipo,
-            'empresa_id' => $empresaId,
-            'cliente_id' => $clienteId,
-            'valor_centimos' => $centimos,
-            'meio_pagamento' => $meioPagamento,
-            'fatura_id' => $faturaId,
-            'saft_payment_mechanism' => $mecanismoPagamento,
-        ], JSON_THROW_ON_ERROR));
-
-        try {
-            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento, $chaveIdempotencia, $pedidoHash) {
-                GuardaEmissao::garantirTenant($empresaId);
-
-                $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
-
-                if (! $cliente) {
-                    throw new \DomainException('O cliente não pertence a esta empresa.');
-                }
-
-                $fatura = $faturaId !== null
-                    ? $this->bloquearFatura($empresaId, $clienteId, $faturaId)
-                    : null;
-
-                if ($chaveIdempotencia !== null) {
-                    $existente = Recibo::withoutGlobalScopes()
-                        ->where('empresa_id', $empresaId)
-                        ->where('chave_idempotencia', $chaveIdempotencia)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($existente) {
-                        return $this->confirmarRepeticaoIdempotente($existente, $pedidoHash);
-                    }
-                }
 
                 // Repetições de uma operação já emitida devolvem o documento original,
                 // mesmo que a empresa entretanto tenha ficado impedida de emitir novos documentos.
