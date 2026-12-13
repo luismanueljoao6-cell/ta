@@ -115,13 +115,13 @@ class GatewayFronteiraTest extends TestCase
 
         $this->assertSame(114000, $gateway->saldoEmCentimos($fatura));
 
-        $gateway->emitirRecibo($empresa->id, $cliente->id, '400.00', 'dinheiro', $fatura->id);
+        $gateway->emitirRecibo($empresa->id, $cliente->id, '400.00', 'dinheiro', 'teste:pagamento-parcial-1', $fatura->id);
         $this->assertSame(['recebido' => 40000, 'creditado' => 0, 'creditado_sem_iva' => 0, 'debitado' => 0, 'debitado_sem_iva' => 0, 'abatido' => 0, 'saldo' => 74000], $gateway->resumoDaFatura($fatura->fresh()));
 
-        $gateway->emitirRecibo($empresa->id, $cliente->id, '740.00', 'transferencia', $fatura->id);
+        $gateway->emitirRecibo($empresa->id, $cliente->id, '740.00', 'transferencia', 'teste:pagamento-parcial-2', $fatura->id);
         $this->assertSame(['recebido' => 114000, 'creditado' => 0, 'creditado_sem_iva' => 0, 'debitado' => 0, 'debitado_sem_iva' => 0, 'abatido' => 0, 'saldo' => 0], $gateway->resumoDaFatura($fatura->fresh()));
 
-        $this->assertRecusado(fn () => $gateway->emitirRecibo($empresa->id, $cliente->id, '0.01', 'dinheiro', $fatura->id));
+        $this->assertRecusado(fn () => $gateway->emitirRecibo($empresa->id, $cliente->id, '0.01', 'dinheiro', 'teste:pagamento-excesso-1', $fatura->id));
     }
 
     public function test_nota_de_credito_parcial_reduz_o_saldo_visto_pelo_gateway(): void
@@ -136,10 +136,10 @@ class GatewayFronteiraTest extends TestCase
 
         $this->assertSame(['recebido' => 0, 'creditado' => 57000, 'creditado_sem_iva' => 50000, 'debitado' => 0, 'debitado_sem_iva' => 0, 'abatido' => 0, 'saldo' => 57000], $gateway->resumoDaFatura($fatura->fresh()));
 
-        $gateway->emitirRecibo($empresa->id, $cliente->id, '570.00', 'dinheiro', $fatura->id);
+        $gateway->emitirRecibo($empresa->id, $cliente->id, '570.00', 'dinheiro', 'teste:pagamento-apos-nota', $fatura->id);
         $this->assertSame(0, $gateway->saldoEmCentimos($fatura->fresh()));
 
-        $this->assertRecusado(fn () => $gateway->emitirRecibo($empresa->id, $cliente->id, '0.01', 'dinheiro', $fatura->id));
+        $this->assertRecusado(fn () => $gateway->emitirRecibo($empresa->id, $cliente->id, '0.01', 'dinheiro', 'teste:pagamento-excesso-2', $fatura->id));
     }
 
     // ---------------------------------------------------------------------
@@ -160,10 +160,10 @@ class GatewayFronteiraTest extends TestCase
         ]));
 
         // Recibo da empresa B para um cliente da empresa A.
-        $this->assertRecusado(fn () => $gateway->emitirRecibo($b->id, $clienteA->id, '10.00', 'dinheiro'));
+        $this->assertRecusado(fn () => $gateway->emitirRecibo($b->id, $clienteA->id, '10.00', 'dinheiro', 'teste:cliente-alheio'));
 
         // Recibo da empresa B (cliente B) a liquidar uma fatura da empresa A.
-        $this->assertRecusado(fn () => $gateway->emitirRecibo($b->id, $clienteB->id, '10.00', 'dinheiro', $faturaA->id));
+        $this->assertRecusado(fn () => $gateway->emitirRecibo($b->id, $clienteB->id, '10.00', 'dinheiro', 'teste:fatura-alheia', $faturaA->id));
 
         $this->assertSame($antes, $this->estadoFiscal(), 'Nenhum documento pode ter sido criado nem número consumido.');
     }
