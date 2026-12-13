@@ -55,7 +55,8 @@ jobs:
             git fetch origin "$BASE_REF" --depth=1
             mapfile -t ficheiros < <(git diff --name-only "FETCH_HEAD...HEAD" -- '*.php')
           else
-            mapfile -t ficheiros < <(git diff --name-only HEAD^ HEAD -- '*.php')
+            git fetch origin main --depth=1
+            mapfile -t ficheiros < <(git diff --name-only FETCH_HEAD...HEAD -- '*.php')
           fi
           if (("${#ficheiros[@]}")); then
             vendor/bin/pint --test -v "${ficheiros[@]}"
