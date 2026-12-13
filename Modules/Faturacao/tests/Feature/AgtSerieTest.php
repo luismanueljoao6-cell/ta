@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AgtException;
+use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\AgtClient;
 use Modules\Faturacao\Services\AgtSerieService;
 use Modules\Faturacao\Services\NumeracaoService;
@@ -84,6 +85,15 @@ class AgtSerieTest extends TestCase
         return Empresa::create(['nome_comercial' => 'Loja AGT', 'nif' => '5001636863']);
     }
 
+    protected function marcarSerieReconciliada(Serie $serie, string $estado = 'U', string $metodo = 'FESF'): void
+    {
+        $serie->update([
+            'estado_agt' => $estado,
+            'metodo_faturacao_agt' => $metodo,
+            'agt_sincronizada_em' => now(),
+        ]);
+    }
+
     protected function respostaSerie(string $ultimo = '1000'): void
     {
         $this->ultimoAutorizado = $ultimo;
@@ -146,7 +156,8 @@ class AgtSerieTest extends TestCase
         config(['faturacao.agt.ativo' => true]);
         $empresa = $this->empresa();
         $this->respostaSerie('2');
-        app(AgtSerieService::class)->solicitar($empresa, 'FT', now()->year);
+        $serie = app(AgtSerieService::class)->solicitar($empresa, 'FT', now()->year);
+        $this->marcarSerieReconciliada($serie);
 
         $numeracao = app(NumeracaoService::class);
 
@@ -164,7 +175,8 @@ class AgtSerieTest extends TestCase
         config(['faturacao.agt.ativo' => true]);
         $empresa = $this->empresa();
         $this->respostaSerie('1');
-        app(AgtSerieService::class)->solicitar($empresa, 'FT', now()->year);
+        $serie = app(AgtSerieService::class)->solicitar($empresa, 'FT', now()->year);
+        $this->marcarSerieReconciliada($serie);
         app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT');
 
         $this->respostaSerie('5');
@@ -173,6 +185,129 @@ class AgtSerieTest extends TestCase
         $this->assertSame(1, $serie->ultimo_numero);
         $this->assertSame(5, $serie->ultimo_numero_autorizado);
         $this->assertSame('FT FT6325S2C/2', app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento']);
+    }
+
+    public function test_listar_series_assina_apenas_nif_e_actualiza_apenas_serie_local_correspondente(): void
+    {
+        $empresa = $this->empresa();
+        $serie = Serie::create([
+            'empresa_id' => $empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => 2026,
+            'prefixo' => 'FT6325S2C',
+            'ultimo_numero' => 7,
+            'agt_codigo' => 'FT6325S2C',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 100,
+            'ultimo_numero_autorizado' => 100,
+        ]);
+
+        Http::fake(['*listarSeries' => Http::response([
+            'resultCode' => 1,
+            'seriesResultCount' => 1,
+            'seriesInfo' => [[
+                'seriesCode' => 'FT6325S2C',
+                'seriesYear' => 2026,
+                'documentType' => 'FT',
+                'seriesStatus' => 'U',
+                'seriesCreationDate' => '2026-01-02',
+                'firstDocumentApproved' => '1',
+                'lastDocumentApproved' => '100',
+                'firstDocumentCreated' => 'FT FT6325S2C/1',
+                'lastDocumentCreated' => 'FT FT6325S2C/7',
+                'invoicingMethod' => 'FESF',
+                'seriesContingencyIndicator' => 'N',
+            ]],
+        ], 200)]);
+
+        $resultado = app(AgtSerieService::class)->listar($empresa);
+
+        $this->assertSame(['consultadas' => 1, 'reconciliadas' => 1, 'desconhecidas' => 0], $resultado);
+        $serie->refresh();
+        $this->assertSame('U', $serie->estado_agt);
+        $this->assertSame('FESF', $serie->metodo_faturacao_agt);
+        $this->assertSame(7, $serie->ultimo_numero, 'A reconciliação nunca reinicia a numeração local.');
+        $this->assertDatabaseHas('agt_series_reconciliacoes', [
+            'empresa_id' => $empresa->id,
+            'serie_id' => $serie->id,
+            'estado_agt' => 'U',
+            'metodo_faturacao_agt' => 'FESF',
+        ]);
+
+        [$pedido] = Http::recorded()[0];
+        $dados = $pedido->data();
+        $this->assertSame('https://sifphml.minfin.gov.ao/sigt/fe/v1/listarSeries', $pedido->url());
+        $this->assertSame(
+            '{"taxRegistrationNumber":"5001636863"}',
+            Jws::payload($dados['jwsSignature']),
+        );
+    }
+
+    public function test_listar_series_aceita_resultado_vazio_formal(): void
+    {
+        Http::fake(['*listarSeries' => Http::response([
+            'resultCode' => 1,
+            'seriesResultCount' => 0,
+            'seriesInfo' => [],
+        ], 200)]);
+
+        $resultado = app(AgtSerieService::class)->listar($this->empresa());
+
+        $this->assertSame(['consultadas' => 0, 'reconciliadas' => 0, 'desconhecidas' => 0], $resultado);
+    }
+
+    public function test_listar_series_rejeita_o_typo_seriresInfo_do_exemplo_nao_formal(): void
+    {
+        Http::fake(['*listarSeries' => Http::response([
+            'resultCode' => 1,
+            'seriesResultCount' => 0,
+            'seriresInfo' => [],
+        ], 200)]);
+
+        $this->expectException(AgtException::class);
+        $this->expectExceptionMessage('seriesResultCount e seriesInfo têm de existir');
+
+        app(AgtSerieService::class)->listar($this->empresa());
+    }
+
+    public function test_emissao_agt_bloqueia_serie_nao_reconciliada_ou_metodo_incompativel(): void
+    {
+        config(['faturacao.agt.ativo' => true]);
+        $empresa = $this->empresa();
+        $serie = Serie::create([
+            'empresa_id' => $empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => now()->year,
+            'prefixo' => 'FT6325S2C',
+            'ultimo_numero' => 0,
+            'agt_codigo' => 'FT6325S2C',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 10,
+            'ultimo_numero_autorizado' => 10,
+        ]);
+
+        // A associação a um rascunho continua permitida antes da reconciliação.
+        $this->assertSame($serie->id, app(NumeracaoService::class)->obterOuCriarSerie($empresa->id, 'FT')->id);
+
+        try {
+            app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT');
+            $this->fail('A emissão devia exigir reconciliação.');
+        } catch (AgtException $e) {
+            $this->assertStringContainsString('reconciliada e elegível', $e->getMessage());
+        }
+
+        $this->marcarSerieReconciliada($serie, 'U', 'FEPC');
+        try {
+            app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT');
+            $this->fail('A emissão via Portal não pode ser usada pelo software.');
+        } catch (AgtException $e) {
+            $this->assertStringContainsString('reconciliada e elegível', $e->getMessage());
+        }
+
+        $this->marcarSerieReconciliada($serie, 'U', 'FESF');
+        $this->assertSame('FT FT6325S2C/1', app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento']);
     }
 
     public function test_codigo_agt_reutilizado_com_identidade_diferente_e_rejeitado(): void
