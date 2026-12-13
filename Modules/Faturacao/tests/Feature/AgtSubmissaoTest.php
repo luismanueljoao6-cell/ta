@@ -963,6 +963,31 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame($requestIdOriginal, $submissao->request_id);
     }
 
+    public function test_consulta_agt_nao_faz_pedido_http_quando_o_lock_do_request_id_ja_esta_ocupado(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $chave = 'agt-consultar-'.$submissao->empresa_id.'-'.hash('sha256', (string) $submissao->request_id);
+        $lock = \\Illuminate\\Support\\Facades\\Cache::lock($chave, 60);
+        $this->assertTrue($lock->get());
+
+        try {
+            $resultado = $servico->consultarEstados();
+
+            $consultas = collect(Http::recorded())
+                ->filter(fn ($par) => str_contains($par[0]->url(), 'obterEstado'))
+                ->count();
+
+            $this->assertSame(1, $resultado['pendentes']);
+            $this->assertSame(0, $consultas, 'Um worker que não obteve o lock não deve chamar obterEstado.');
+        } finally {
+            $lock->release();
+        }
+    }
+
     public function test_resposta_tardia_nao_substitui_estado_terminal_gravado_durante_a_consulta(): void
     {
         $this->emitirFatura();
