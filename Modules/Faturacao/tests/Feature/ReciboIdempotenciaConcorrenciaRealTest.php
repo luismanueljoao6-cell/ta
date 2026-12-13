@@ -5,6 +5,7 @@ namespace Modules\Faturacao\Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Models\Cliente;
+use Modules\Faturacao\Services\FaturaService;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\Support\ProcessosConcorrentes;
 use Tests\TestCase;
