@@ -93,6 +93,20 @@ try {
             $resultado = ['afetadas' => $afetadas];
             break;
 
+        case 'emitir-recibo-idempotente':
+            config(['faturacao.chave_privada_path' => (string) $args['chave_path'], 'faturacao.agt.ativo' => false]);
+            $recibo = app(\\Modules\\Faturacao\\Services\\ReciboService::class)->emitir(
+                (int) $args['empresa_id'],
+                (int) $args['cliente_id'],
+                (string) $args['valor'],
+                (string) $args['meio_pagamento'],
+                null,
+                (string) $args['saft_payment_mechanism'],
+                (string) $args['chave_idempotencia'],
+            );
+            $resultado = ['recibo_id' => (int) $recibo->id, 'numero_documento' => (string) $recibo->numero_documento];
+            break;
+
         case 'emitir':
             $fatura = Fatura::withoutGlobalScopes()->findOrFail((int) $args['fatura_id']);
             $emitida = app(FaturaService::class)->emitir($fatura);
