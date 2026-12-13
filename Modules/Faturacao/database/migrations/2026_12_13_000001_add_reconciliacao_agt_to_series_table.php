@@ -17,7 +17,7 @@ return new class extends Migration
                 $table->string('agt_ultimo_documento_aprovado', 100)->nullable()->after('agt_primeiro_documento_aprovado');
                 $table->string('agt_primeiro_documento_criado', 100)->nullable()->after('agt_ultimo_documento_aprovado');
                 $table->string('agt_ultimo_documento_criado', 100)->nullable()->after('agt_primeiro_documento_criado');
-                $table->timestamp('agt_sincronizada_em')->nullable()->after('agt_ultimo_documento_criado');
+                $table->timestamp('agt_sincronizada_em', 6)->nullable()->after('agt_ultimo_documento_criado');
                 $table->index(['empresa_id', 'estado_agt', 'metodo_faturacao_agt'], 'series_agt_estado_metodo_idx');
             }
         });
@@ -31,7 +31,7 @@ return new class extends Migration
                 $table->string('metodo_faturacao_agt', 4);
                 $table->char('resposta_hash', 64);
                 $table->json('dados_resposta');
-                $table->timestamp('consultado_em');
+                $table->timestamp('consultado_em', 6);
                 $table->timestamps();
                 $table->index(['empresa_id', 'serie_id', 'consultado_em'], 'agt_series_reconciliacoes_consulta_idx');
             });
