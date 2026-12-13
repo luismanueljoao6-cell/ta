@@ -779,11 +779,11 @@ class AgtSubmissaoTest extends TestCase
         $this->assertNotNull($submissao->submission_payload_hash);
     }
 
-    public function test_resposta_http_erro_sem_resultado_agt_nao_dispara_reenvio(): void
+    public function test_request_id_em_resposta_http_erro_nao_confirma_aceitacao_agt(): void
     {
         $this->emitirFatura();
         $this->httpStatusRegistar = 502;
-        $this->respostaRegistar = ['message' => 'gateway indisponível'];
+        $this->respostaRegistar = ['requestID' => '202500000099999'];
 
         $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
         $submissao = AgtSubmissao::query()->firstOrFail();
@@ -792,6 +792,7 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
         $this->assertSame('RESPOSTA_AGT_INVALIDA', $submissao->erros[0]['codigo']);
         $this->assertNotNull($submissao->submission_uuid);
+        $this->assertNull($submissao->request_id);
     }
 
     public function test_falha_transitoria_persiste_tentativas_do_lote_atomicamente(): void
