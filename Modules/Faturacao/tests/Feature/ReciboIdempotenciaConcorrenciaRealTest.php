@@ -86,6 +86,7 @@ class ReciboIdempotenciaConcorrenciaRealTest extends TestCase
             ->where('chave_idempotencia', $argumentos['chave_idempotencia'])
             ->count());
     }
+
     public function test_dois_processos_com_a_mesma_chave_e_fatura_emitem_um_unico_recibo(): void
     {
         $faturas = app(FaturaService::class);
