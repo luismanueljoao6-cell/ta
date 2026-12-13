@@ -63,11 +63,10 @@ class NumeracaoService
 
     /**
      * Encontra (ou cria, com segurança sob concorrência) a série do ano
-     * corrente para este tipo de documento — usado tanto por
-     * proximoNumero() como por quem só precisa de saber qual É a série
-     * atual sem consumir um número (ex.: FaturaService ao criar um
-     * rascunho). $comLock só interessa dentro de uma transação que vai a
-     * seguir incrementar ultimo_numero; para leitura isolada, false chega.
+     * corrente para este tipo de documento. É usado para numeração local
+     * quando a integração AGT está desligada e para associar séries a
+     * rascunhos sem consumir números. Com AGT activa, a emissão selecciona
+     * separadamente a única série oficialmente reconciliada e elegível.
      */
     public function obterOuCriarSerie(int $empresaId, string $tipoDocumento, string $prefixo = 'A', bool $comLock = false, ?string $estabelecimento = null): Serie
     {
@@ -125,14 +124,8 @@ class NumeracaoService
     }
 
     /**
-     * A associação de uma série a um rascunho não consome numeração e pode
-     * ocorrer antes da reconciliação. A emissão, porém, exige confirmação
-     * oficial recente o suficiente para existir no registo local, estado
-     * aberto/em utilização e método de facturação via software (FESF).
-     */
-    /**
-     * Série autorizada pela AGT para o ano corrente (regime normal). Já corre
-     * dentro do semTenant() de quem chamou.
+     * Série local associada a um rascunho quando a integração AGT está activa.
+     * A elegibilidade fiscal é verificada separadamente no momento da emissão.
      */
     protected function serieAgtAtual(int $empresaId, string $tipoDocumento, int $ano, bool $comLock, ?string $estabelecimento = null): Serie
     {
