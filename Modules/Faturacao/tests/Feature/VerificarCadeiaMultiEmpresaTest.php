@@ -165,7 +165,7 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
         ]);
 
         app(AgtSerieService::class)->solicitar($empresa, 'FT', now()->year);
-        \\Illuminate\\Support\\Facades\\DB::table('series')
+        \Illuminate\Support\Facades\DB::table('series')
             ->where('empresa_id', $empresa->id)
             ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
     }
