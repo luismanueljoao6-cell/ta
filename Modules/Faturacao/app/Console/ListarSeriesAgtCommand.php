@@ -1,11 +1,11 @@
 <?php
 
-namespace Modules\\Faturacao\\Console;
+namespace Modules\Faturacao\Console;
 
-use Illuminate\\Console\\Command;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Faturacao\\Exceptions\\AgtException;
-use Modules\\Faturacao\\Services\\AgtSerieService;
+use Illuminate\Console\Command;
+use Modules\Core\Models\Empresa;
+use Modules\Faturacao\Exceptions\AgtException;
+use Modules\Faturacao\Services\AgtSerieService;
 use Throwable;
 
 /**
