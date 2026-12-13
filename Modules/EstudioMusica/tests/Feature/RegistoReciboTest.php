@@ -78,6 +78,17 @@ class RegistoReciboTest extends TestCase
         $this->assertCount(1, $this->projeto->recibos);
     }
 
+    public function test_repetir_o_mesmo_pagamento_devolve_o_recibo_original_sem_repetir_o_vinculo(): void
+    {
+        $chave = 'teste:repeticao-estudio';
+
+        $primeiro = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', $chave, null, 'CC');
+        $repetido = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', $chave, null, 'CC');
+
+        $this->assertSame($primeiro->id, $repetido->id);
+        $this->assertCount(1, $this->projeto->fresh()->recibos);
+    }
+
     public function test_recebimento_parcial_e_depois_o_restante_por_omissao(): void
     {
         $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-parcial-1', '400.0', 'CC');
