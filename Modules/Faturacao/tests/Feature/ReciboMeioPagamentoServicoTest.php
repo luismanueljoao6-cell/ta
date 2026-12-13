@@ -184,5 +184,4 @@ class ReciboMeioPagamentoServicoTest extends TestCase
             'pagamento-teste-0002',
         );
     }
-
 }
