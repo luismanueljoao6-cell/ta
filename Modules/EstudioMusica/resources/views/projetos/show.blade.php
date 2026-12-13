@@ -89,7 +89,7 @@
     <div class="rounded-lg border border-slate-200 bg-white p-4">
         <h2 class="text-sm font-semibold text-slate-900">Faturas e pagamentos</h2>
         <div class="mt-2 divide-y divide-slate-100 text-sm">
-            @forelse ($projeto->situacaoDasFaturas() as $situacao)
+            @forelse ($situacoesFaturas as $situacao)
                 @php
                     $fatura = $situacao->fatura;
                     $emFalta = $situacao->em_falta;
@@ -107,6 +107,7 @@
                         <form method="POST" action="{{ route('estudiomusica.projetos.recibos', $projeto) }}" class="flex flex-wrap items-center gap-2">
                             @csrf
                             <input type="hidden" name="fatura_id" value="{{ $fatura->id }}">
+                            <input type="hidden" name="chave_idempotencia" value="{{ old('chave_idempotencia', $chavesIdempotencia[$fatura->id]) }}">
                             <select name="meio_pagamento" class="rounded-md border-slate-300 text-xs">
                                 <option value="multicaixa">Multicaixa</option>
                                 <option value="transferencia">Transferência</option>
