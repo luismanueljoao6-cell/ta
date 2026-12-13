@@ -118,4 +118,71 @@ class ReciboMeioPagamentoServicoTest extends TestCase
             ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
         ], now()->subDay()->toDateString(), null);
     }
+    public function test_repetir_emissao_com_a_mesma_chave_e_payload_devolve_o_recibo_original(): void
+    {
+        $faturas = app(FaturaService::class);
+        $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
+            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
+        ]));
+
+        $servico = app(ReciboService::class);
+        $primeiro = $servico->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '50.00',
+            'multicaixa',
+            $fatura->id,
+            'CC',
+            'pagamento-teste-0001',
+        );
+        $repetido = $servico->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '50.00',
+            'multicaixa',
+            $fatura->id,
+            'CC',
+            'pagamento-teste-0001',
+        );
+
+        $this->assertSame($primeiro->id, $repetido->id);
+        $this->assertSame($primeiro->numero_documento, $repetido->numero_documento);
+        $this->assertSame(1, Recibo::withoutGlobalScopes()
+            ->where('empresa_id', $this->empresa->id)
+            ->where('chave_idempotencia', 'pagamento-teste-0001')
+            ->count());
+    }
+
+    public function test_mesma_chave_de_idempotencia_com_payload_diferente_e_rejeitada(): void
+    {
+        $faturas = app(FaturaService::class);
+        $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
+            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
+        ]));
+
+        $servico = app(ReciboService::class);
+        $servico->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '50.00',
+            'multicaixa',
+            $fatura->id,
+            'CC',
+            'pagamento-teste-0002',
+        );
+
+        $this->expectException(\\DomainException::class);
+        $this->expectExceptionMessage('A chave de idempotência já foi utilizada com dados diferentes.');
+
+        $servico->emitir(
+            $this->empresa->id,
+            $this->cliente->id,
+            '40.00',
+            'multicaixa',
+            $fatura->id,
+            'CC',
+            'pagamento-teste-0002',
+        );
+    }
+
 }
