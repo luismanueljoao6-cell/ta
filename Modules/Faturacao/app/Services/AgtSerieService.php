@@ -302,7 +302,9 @@ class AgtSerieService
                         [[
                             'empresa_id' => $empresa->id,
                             'serie_id' => $serie->id,
-                            'estado_agt' => $estado,
+                            // Histórico guarda o estado observado na resposta AGT;
+                            // o estado aplicado localmente pode ser mais restritivo.
+                            'estado_agt' => $item['seriesStatus'],
                             'metodo_faturacao_agt' => $item['invoicingMethod'],
                             'resposta_hash' => hash('sha256', $snapshot),
                             'dados_resposta' => $snapshot,
