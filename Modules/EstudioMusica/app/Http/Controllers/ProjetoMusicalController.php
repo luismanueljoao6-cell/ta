@@ -79,9 +79,19 @@ class ProjetoMusicalController extends Controller
         ])->findOrFail($projeto);
 
         $situacoesFaturas = $projeto->situacaoDasFaturas();
-        $chavesIdempotencia = $situacoesFaturas->mapWithKeys(
-            fn ($situacao) => [$situacao->fatura->id => (string) Str::uuid()],
-        );
+        $faturaAnterior = (int) $request->old('fatura_id', 0);
+        $chaveAnterior = $request->old('chave_idempotencia');
+
+        $chavesIdempotencia = $situacoesFaturas->mapWithKeys(function ($situacao) use ($faturaAnterior, $chaveAnterior): array {
+            $faturaId = (int) $situacao->fatura->id;
+            $chave = $faturaAnterior === $faturaId
+                && is_string($chaveAnterior)
+                && Str::isUuid($chaveAnterior)
+                    ? $chaveAnterior
+                    : (string) Str::uuid();
+
+            return [$faturaId => $chave];
+        });
 
         return view('estudiomusica::projetos.show', [
             'projeto' => $projeto,
@@ -190,7 +200,15 @@ class ProjetoMusicalController extends Controller
                 $dados['saft_payment_mechanism'] ?? null,
             );
         } catch (InvalidArgumentException|DomainException $e) {
-            return back()->with('erro', $e->getMessage());
+            return back()
+                ->withInput($request->only([
+                    'fatura_id',
+                    'chave_idempotencia',
+                    'meio_pagamento',
+                    'saft_payment_mechanism',
+                    'valor',
+                ]))
+                ->with('erro', $e->getMessage());
         }
 
         return back()->with('sucesso', "Pagamento registado (recibo {$recibo->numero_documento}).");
