@@ -4,8 +4,8 @@ namespace Modules\Faturacao\Http\Controllers;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Modules\Core\Models\Empresa;
 use Modules\Faturacao\Exceptions\AssinaturaFiscalException;
@@ -109,5 +109,4 @@ class ReciboController extends Controller
             'recibo' => Recibo::with('cliente', 'fatura', 'agtSubmissao')->findOrFail($recibo),
         ]);
     }
-
 }
