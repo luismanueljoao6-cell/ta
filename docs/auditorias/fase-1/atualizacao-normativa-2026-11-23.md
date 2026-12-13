@@ -62,7 +62,7 @@ Não foi localizado no código um serviço, estado ou job que comprove o reporte
 
 ### 4.2 Bloqueio após 60 dias
 
-`Modules/Faturacao/app/Support/GuardaEmissao.php::garantirComunicacaoAgtEmDia()` usa a idade de submissões pendentes, erro técnico ou intervenção (`created_at`) como aproximação à falha de comunicação. Isto não mede a última comunicação bem-sucedida. Pode bloquear apesar de comunicação recente bem-sucedida e pode não detectar indisponibilidade prolongada se não existirem submissões pendentes. A equivalência com o artigo 17.º, n.º 5, não está demonstrada; requer definição de estado temporal e testes de regressão.
+`Modules/Faturacao/app/Support/GuardaEmissao.php::garantirComunicacaoAgtEmDia()` usa `updated_at` de submissões ainda em `PENDENTE` e de erros classificados como `REDE` como aproximação à falha de comunicação. Não conta erros locais nem respostas de validação da AGT. Isto não mede a última comunicação bem-sucedida: pode bloquear apesar de comunicação recente bem-sucedida e pode não detectar indisponibilidade prolongada se não existirem submissões antigas elegíveis. A equivalência com o artigo 17.º, n.º 5, não está demonstrada; requer uma fonte temporal da última comunicação bem-sucedida e confirmação do critério aplicável.
 
 ### 4.3 SAF-T e certificação
 
