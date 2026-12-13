@@ -53,6 +53,7 @@ class ModulosUsamContratosDoCoreTest extends TestCase
             'core:provisionar-servicos',
             'faturacao:verificar-cadeia',
             'faturacao:agt-solicitar-serie',
+            'faturacao:agt-listar-series',
             'faturacao:agt-sincronizar',
             'faturacao:agt-corrigir',
             'faturacao:agt-reenviar',
