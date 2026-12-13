@@ -223,7 +223,7 @@ class AgtSerieTest extends TestCase
 
         $resultado = app(AgtSerieService::class)->listar($empresa);
 
-        $this->assertSame(['consultadas' => 1, 'reconciliadas' => 1, 'desconhecidas' => 0], $resultado);
+        $this->assertSame(['consultadas' => 1, 'reconciliadas' => 1, 'desconhecidas' => 0, 'obsoletas' => 0], $resultado);
         $serie->refresh();
         $this->assertSame('U', $serie->estado_agt);
         $this->assertSame('FESF', $serie->metodo_faturacao_agt);
@@ -238,6 +238,7 @@ class AgtSerieTest extends TestCase
         [$pedido] = Http::recorded()[0];
         $dados = $pedido->data();
         $this->assertSame('https://sifphml.minfin.gov.ao/sigt/fe/v1/listarSeries', $pedido->url());
+        $this->assertSame('SEDE', $dados['establishmentNumber']);
         $this->assertSame(
             '{"taxRegistrationNumber":"5001636863"}',
             Jws::payload($dados['jwsSignature']),
@@ -254,7 +255,7 @@ class AgtSerieTest extends TestCase
 
         $resultado = app(AgtSerieService::class)->listar($this->empresa());
 
-        $this->assertSame(['consultadas' => 0, 'reconciliadas' => 0, 'desconhecidas' => 0], $resultado);
+        $this->assertSame(['consultadas' => 0, 'reconciliadas' => 0, 'desconhecidas' => 0, 'obsoletas' => 0], $resultado);
     }
 
     public function test_listar_series_rejeita_o_typo_seriresInfo_do_exemplo_nao_formal(): void
