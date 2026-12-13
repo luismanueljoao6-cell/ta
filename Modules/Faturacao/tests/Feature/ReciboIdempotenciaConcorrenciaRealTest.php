@@ -49,11 +49,9 @@ class ReciboIdempotenciaConcorrenciaRealTest extends TestCase
         $this->chavePath = sys_get_temp_dir().'/recibo-concorrencia-'.uniqid().'.pem';
         file_put_contents($this->chavePath, $pem);
 
+        // Documentos fiscais emitidos são imutáveis e a BD bloqueia a sua
+        // eliminação. A base MySQL do CI é efémera; limpamos apenas a chave.
         $this->beforeApplicationDestroyed(function (): void {
-            DB::table('recibos')->where('empresa_id', $this->empresa->id)->delete();
-            DB::table('series')->where('empresa_id', $this->empresa->id)->delete();
-            DB::table('clientes')->where('empresa_id', $this->empresa->id)->delete();
-            $this->empresa->delete();
             @unlink($this->chavePath);
         });
     }
