@@ -1,26 +1,37 @@
 <?php
 
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\\Database\\Migrations\\Migration;
+use Illuminate\\Database\\Schema\\Blueprint;
+use Illuminate\\Support\\Facades\\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('series', function (Blueprint $table): void {
-            if (! Schema::hasColumn('series', 'estado_agt')) {
-                $table->string('estado_agt', 1)->nullable()->after('agt_criada_em');
-                $table->string('metodo_faturacao_agt', 4)->nullable()->after('estado_agt');
-                $table->date('agt_data_criacao')->nullable()->after('metodo_faturacao_agt');
-                $table->string('agt_primeiro_documento_aprovado', 100)->nullable()->after('agt_data_criacao');
-                $table->string('agt_ultimo_documento_aprovado', 100)->nullable()->after('agt_primeiro_documento_aprovado');
-                $table->string('agt_primeiro_documento_criado', 100)->nullable()->after('agt_ultimo_documento_aprovado');
-                $table->string('agt_ultimo_documento_criado', 100)->nullable()->after('agt_primeiro_documento_criado');
-                $table->timestamp('agt_sincronizada_em', 6)->nullable()->after('agt_ultimo_documento_criado');
-                $table->index(['empresa_id', 'estado_agt', 'metodo_faturacao_agt'], 'series_agt_estado_metodo_idx');
+        // Cada coluna é verificada individualmente para permitir recuperar
+        // instalações em que uma alteração anterior ficou parcialmente aplicada.
+        $colunas = [
+            'estado_agt' => fn (Blueprint $table) => $table->string('estado_agt', 1)->nullable()->after('agt_criada_em'),
+            'metodo_faturacao_agt' => fn (Blueprint $table) => $table->string('metodo_faturacao_agt', 4)->nullable()->after('estado_agt'),
+            'agt_data_criacao' => fn (Blueprint $table) => $table->date('agt_data_criacao')->nullable()->after('metodo_faturacao_agt'),
+            'agt_primeiro_documento_aprovado' => fn (Blueprint $table) => $table->string('agt_primeiro_documento_aprovado', 100)->nullable()->after('agt_data_criacao'),
+            'agt_ultimo_documento_aprovado' => fn (Blueprint $table) => $table->string('agt_ultimo_documento_aprovado', 100)->nullable()->after('agt_primeiro_documento_aprovado'),
+            'agt_primeiro_documento_criado' => fn (Blueprint $table) => $table->string('agt_primeiro_documento_criado', 100)->nullable()->after('agt_ultimo_documento_aprovado'),
+            'agt_ultimo_documento_criado' => fn (Blueprint $table) => $table->string('agt_ultimo_documento_criado', 100)->nullable()->after('agt_primeiro_documento_criado'),
+            'agt_sincronizada_em' => fn (Blueprint $table) => $table->timestamp('agt_sincronizada_em', 6)->nullable()->after('agt_ultimo_documento_criado'),
+        ];
+
+        foreach ($colunas as $nome => $adicionar) {
+            if (! Schema::hasColumn('series', $nome)) {
+                Schema::table('series', $adicionar);
             }
-        });
+        }
+
+        if (! Schema::hasIndex('series', 'series_agt_estado_metodo_idx')) {
+            Schema::table('series', function (Blueprint $table): void {
+                $table->index(['empresa_id', 'estado_agt', 'metodo_faturacao_agt'], 'series_agt_estado_metodo_idx');
+            });
+        }
 
         if (! Schema::hasTable('agt_series_reconciliacoes')) {
             Schema::create('agt_series_reconciliacoes', function (Blueprint $table): void {
@@ -43,19 +54,31 @@ return new class extends Migration
     {
         Schema::dropIfExists('agt_series_reconciliacoes');
 
-        if (Schema::hasColumn('series', 'estado_agt')) {
+        $colunas = [
+            'estado_agt',
+            'metodo_faturacao_agt',
+            'agt_data_criacao',
+            'agt_primeiro_documento_aprovado',
+            'agt_ultimo_documento_aprovado',
+            'agt_primeiro_documento_criado',
+            'agt_ultimo_documento_criado',
+            'agt_sincronizada_em',
+        ];
+
+        if (Schema::hasIndex('series', 'series_agt_estado_metodo_idx')) {
             Schema::table('series', function (Blueprint $table): void {
                 $table->dropIndex('series_agt_estado_metodo_idx');
-                $table->dropColumn([
-                    'estado_agt',
-                    'metodo_faturacao_agt',
-                    'agt_data_criacao',
-                    'agt_primeiro_documento_aprovado',
-                    'agt_ultimo_documento_aprovado',
-                    'agt_primeiro_documento_criado',
-                    'agt_ultimo_documento_criado',
-                    'agt_sincronizada_em',
-                ]);
+            });
+        }
+
+        $existentes = array_values(array_filter(
+            $colunas,
+            fn (string $coluna): bool => Schema::hasColumn('series', $coluna),
+        ));
+
+        if ($existentes !== []) {
+            Schema::table('series', function (Blueprint $table) use ($existentes): void {
+                $table->dropColumn($existentes);
             });
         }
     }
