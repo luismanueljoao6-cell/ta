@@ -7,7 +7,10 @@ com evidência guardada. Nada nesta lista está dado como feito.
 
 Pré-requisitos: `faturacao:verificar-chaves` a passar; credenciais de produtor;
 software registado na AGT; empresa de teste aderente; séries pedidas
-(`php artisan faturacao:agt-solicitar-serie <empresa> FT|NC|ND|RG`). RC continua bloqueado até ter linhas próprias.
+(`php artisan faturacao:agt-solicitar-serie <empresa> FT|NC|ND|RG`) e reconciliadas
+com a listagem oficial (`php artisan faturacao:agt-listar-series <empresa>`).
+A emissão via software exige uma única série local correspondente, estado remoto
+A ou U e método FESF. RC continua bloqueado até ter linhas próprias.
 Com a tabela de motivos de isenção por confirmar, as isenções ficam bloqueadas com a
 AGT ativa (ver README, "Fase 2 da auditoria"); as notas de débito seguem sem bloco `taxes`
 (ou como NS, se definires `FATURACAO_AGT_ND_CODIGO_NS`).
