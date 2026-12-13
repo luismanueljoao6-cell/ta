@@ -11,7 +11,7 @@ O gateway é a fronteira pública para:
 - emitir recibos quando o tipo documental estiver fiscalmente suportado;
 - consultar saldo e resumo de pagamentos.
 
-A implementação delega nos serviços de domínio do módulo Faturação. A chave de idempotência é persistida com uma impressão digital dos dados fiscais: repetir a mesma chave e os mesmos dados devolve o recibo original; reutilizar a chave com dados diferentes é recusado. Cada pagamento parcial legítimo tem de receber uma chave nova, mantendo a mesma chave apenas nas tentativas de repetição da mesma operação. Os módulos consumidores não devem:
+A implementação delega nos serviços de domínio do módulo Faturação. Na emissão de RC, `valor=null` significa receber o saldo disponível da factura, calculado sob o lock da própria factura e depois de verificar a chave de idempotência. A chave de idempotência é persistida com uma impressão digital dos dados fiscais: repetir a mesma chave e os mesmos dados devolve o recibo original; reutilizar a chave com dados diferentes é recusado. Cada pagamento parcial legítimo tem de receber uma chave nova, mantendo a mesma chave apenas nas tentativas de repetição da mesma operação. Os módulos consumidores não devem:
 - reservar números ou criar séries;
 - assinar documentos ou construir hashes;
 - calcular IVA ou totais fiscais;
