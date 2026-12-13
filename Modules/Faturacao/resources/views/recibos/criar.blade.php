@@ -31,6 +31,7 @@
               data-confirmacao="Emitir este recibo? Depois de emitido não pode ser alterado nem apagado.">
             @csrf
             <input type="hidden" name="fatura_id" value="{{ $fatura->id }}">
+            <input type="hidden" name="chave_idempotencia" value="{{ old('chave_idempotencia', $chaveIdempotencia) }}">
 
             <div>
                 <label for="valor" class="block text-sm font-medium text-slate-700">Valor recebido ({{ $fatura->moeda }})</label>
