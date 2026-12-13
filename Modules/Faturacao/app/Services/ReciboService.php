@@ -176,6 +176,20 @@ class ReciboService
                     ? $this->bloquearFatura($empresaId, $clienteId, $faturaId)
                     : null;
 
+                // Reconsulta depois do lock da fatura: outra transação pode ter
+                // concluído a mesma operação enquanto esta aguardava o lock.
+                if ($chaveIdempotencia !== null) {
+                    $existente = Recibo::withoutGlobalScopes()
+                        ->where('empresa_id', $empresaId)
+                        ->where('chave_idempotencia', $chaveIdempotencia)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existente) {
+                        return $this->confirmarRepeticaoIdempotente($existente, $pedidoHash);
+                    }
+                }
+
                 if ($centimos === null) {
                     if ($fatura === null) {
                         throw new \InvalidArgumentException('O valor é obrigatório quando o recibo não está associado a uma fatura.');
