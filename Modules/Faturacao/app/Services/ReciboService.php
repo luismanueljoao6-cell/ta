@@ -129,50 +129,50 @@ class ReciboService
                     }
                 }
 
-        if (! in_array($meioPagamento, self::MEIOS_PAGAMENTO, true)) {
-            throw new \InvalidArgumentException("Meio de pagamento inválido. Valor recebido: '{$meioPagamento}'. Usa dinheiro, transferencia, multicaixa ou outro.");
-        }
+                if (! in_array($meioPagamento, self::MEIOS_PAGAMENTO, true)) {
+                    throw new \InvalidArgumentException("Meio de pagamento inválido. Valor recebido: '{$meioPagamento}'. Usa dinheiro, transferencia, multicaixa ou outro.");
+                }
 
-        // A regra vive no serviço (não só nos FormRequests): qualquer módulo que emita recibos tem a mesma garantia.
-        if (! array_key_exists($meioPagamento, (array) config('faturacao.meios_pagamento', []))) {
-            throw new \InvalidArgumentException("Meio de pagamento inválido: '{$meioPagamento}'.");
-        }
+                // A regra vive no serviço (não só nos FormRequests): qualquer módulo que emita recibos tem a mesma garantia.
+                if (! array_key_exists($meioPagamento, (array) config('faturacao.meios_pagamento', []))) {
+                    throw new \InvalidArgumentException("Meio de pagamento inválido: '{$meioPagamento}'.");
+                }
 
-        if ($saftPaymentMechanism !== null
-            && ($meioPagamento !== 'multicaixa' || ! SafTPaymentMechanism::permitidoParaMulticaixa($saftPaymentMechanism))) {
-            throw new \InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
-        }
+                if ($saftPaymentMechanism !== null
+                    && ($meioPagamento !== 'multicaixa' || ! SafTPaymentMechanism::permitidoParaMulticaixa($saftPaymentMechanism))) {
+                    throw new \InvalidArgumentException('O tipo de pagamento SAF-T só pode ser MB, CD ou CC para o meio Multicaixa.');
+                }
 
-        // Resolver uma única vez e congelar no recibo. Multicaixa exige escolha explícita.
-        $mecanismoPagamento = $meioPagamento === 'multicaixa'
-            ? $saftPaymentMechanism
-            : ((array) config('faturacao.saft_meios_pagamento', []))[$meioPagamento] ?? null;
+                // Resolver uma única vez e congelar no recibo. Multicaixa exige escolha explícita.
+                $mecanismoPagamento = $meioPagamento === 'multicaixa'
+                    ? $saftPaymentMechanism
+                    : ((array) config('faturacao.saft_meios_pagamento', []))[$meioPagamento] ?? null;
 
-        if ($mecanismoPagamento !== null && (! is_string($mecanismoPagamento) || ! SafTPaymentMechanism::permitido($mecanismoPagamento))) {
-            throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
-        }
+                if ($mecanismoPagamento !== null && (! is_string($mecanismoPagamento) || ! SafTPaymentMechanism::permitido($mecanismoPagamento))) {
+                    throw new \InvalidArgumentException('O meio de pagamento não tem um código SAF-T permitido pelo XSD.');
+                }
 
-        if ($meioPagamento === 'multicaixa' && $mecanismoPagamento === null) {
-            throw new \InvalidArgumentException('Para pagamentos Multicaixa, selecciona explicitamente MB, CD ou CC.');
-        }
+                if ($meioPagamento === 'multicaixa' && $mecanismoPagamento === null) {
+                    throw new \InvalidArgumentException('Para pagamentos Multicaixa, selecciona explicitamente MB, CD ou CC.');
+                }
 
-        if ($meioPagamento !== 'multicaixa' && $mecanismoPagamento === null) {
-            throw new \DomainException("O meio de pagamento '{$meioPagamento}' não tem mapeamento SAF-T configurado.");
-        }
+                if ($meioPagamento !== 'multicaixa' && $mecanismoPagamento === null) {
+                    throw new \DomainException("O meio de pagamento '{$meioPagamento}' não tem mapeamento SAF-T configurado.");
+                }
 
-        if ($tipo === 'RG' && $faturaId === null) {
-            throw new \InvalidArgumentException('Um recibo de regularização (RG) tem de referir a fatura que regulariza.');
-        }
+                if ($tipo === 'RG' && $faturaId === null) {
+                    throw new \InvalidArgumentException('Um recibo de regularização (RG) tem de referir a fatura que regulariza.');
+                }
 
-        // A especificação publicada e o schema vivo 2.0 da AGT divergem quanto ao payload RC.
-        // Manter o tipo bloqueado até existir esclarecimento escrito ou homologação reproduzível.
-        if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
-            throw new \DomainException('A comunicação AGT de recibos RC permanece bloqueada: o Anexo I do Decreto Executivo 683/25 prevê paymentReceipt, mas o schema vivo 2.0 da AGT indica lines para RC. Aguardar esclarecimento oficial ou homologação; não converter RC em RG.');
-        }
+                // A especificação publicada e o schema vivo 2.0 da AGT divergem quanto ao payload RC.
+                // Manter o tipo bloqueado até existir esclarecimento escrito ou homologação reproduzível.
+                if ($tipo === 'RC' && config('faturacao.agt.ativo')) {
+                    throw new \DomainException('A comunicação AGT de recibos RC permanece bloqueada: o Anexo I do Decreto Executivo 683/25 prevê paymentReceipt, mas o schema vivo 2.0 da AGT indica lines para RC. Aguardar esclarecimento oficial ou homologação; não converter RC em RG.');
+                }
 
-        if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
-            throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
-        }
+                if ($tipo === 'RG' && config('faturacao.agt.ativo') && ! config('faturacao.agt.rg_alocacao_homologada')) {
+                    throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
+                }
 
                 // Repetições de uma operação já emitida devolvem o documento original,
                 // mesmo que a empresa entretanto tenha ficado impedida de emitir novos documentos.
