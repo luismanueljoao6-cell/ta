@@ -150,8 +150,6 @@ class ReciboService
 
         try {
             return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento, $chaveIdempotencia, $pedidoHash) {
-                GuardaEmissao::garantir($empresaId);
-
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
 
                 if (! $cliente) {
@@ -173,6 +171,10 @@ class ReciboService
                         return $this->confirmarRepeticaoIdempotente($existente, $pedidoHash);
                     }
                 }
+
+                // Repetições de uma operação já emitida devolvem o documento original,
+                // mesmo que a empresa entretanto tenha ficado impedida de emitir novos documentos.
+                GuardaEmissao::garantir($empresaId);
 
                 if ($fatura !== null) {
                     $this->validarSaldoDaFatura($fatura, $centimos);
