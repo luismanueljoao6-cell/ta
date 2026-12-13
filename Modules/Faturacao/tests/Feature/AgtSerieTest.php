@@ -192,46 +192,88 @@ class AgtSerieTest extends TestCase
 
     public function test_migracao_repara_indice_unico_sem_perder_historico_existente(): void
     {
-        $empresa = $this->empresa();
-        $serie = Serie::create([
-            'empresa_id' => $empresa->id,
-            'tipo_documento' => 'FT',
-            'ano' => 2026,
-            'prefixo' => 'FT6325S2C',
-            'ultimo_numero' => 0,
-            'agt_codigo' => 'FT6325S2C',
-            'estabelecimento' => 'SEDE',
-            'contingencia' => 'N',
-            'quantidade_autorizada' => 10,
-            'ultimo_numero_autorizado' => 10,
+        // A migração contém DDL, que no MySQL pode confirmar implicitamente
+        // a transacção aberta pelo RefreshDatabase. Executá-la numa ligação
+        // SQLite isolada evita contaminar os testes MySQL da suite.
+        config([
+            'database.connections.agt_migration_test' => [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+                'foreign_key_constraints' => true,
+                'busy_timeout' => null,
+                'journal_mode' => null,
+                'synchronous' => null,
+                'transaction_mode' => 'DEFERRED',
+            ],
         ]);
 
-        DB::table('agt_series_reconciliacoes')->insert([
-            'empresa_id' => $empresa->id,
-            'serie_id' => $serie->id,
-            'estado_agt' => 'U',
-            'metodo_faturacao_agt' => 'FESF',
-            'resposta_hash' => str_repeat('a', 64),
-            'dados_resposta' => json_encode(['seriesCode' => 'FT6325S2C'], JSON_THROW_ON_ERROR),
-            'consultado_em' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $ligacaoAnterior = DB::getDefaultConnection();
 
-        Schema::table('agt_series_reconciliacoes', function (Blueprint $table): void {
-            $table->dropUnique('agt_series_reconciliacoes_snapshot_uq');
-        });
+        try {
+            DB::setDefaultConnection('agt_migration_test');
+            DB::purge('agt_migration_test');
 
-        $migracao = require base_path('Modules/Faturacao/database/migrations/2026_12_13_000001_add_reconciliacao_agt_to_series_table.php');
-        $migracao->up();
+            Schema::create('empresas', function (Blueprint $table): void {
+                $table->id();
+            });
 
-        $this->assertSame(1, DB::table('agt_series_reconciliacoes')->count());
-        $this->assertDatabaseHas('agt_series_reconciliacoes', [
-            'serie_id' => $serie->id,
-            'resposta_hash' => str_repeat('a', 64),
-        ]);
-        $this->assertTrue(Schema::hasIndex('agt_series_reconciliacoes', 'agt_series_reconciliacoes_snapshot_uq'));
-        $this->assertTrue(Schema::hasIndex('agt_series_reconciliacoes', 'agt_series_reconciliacoes_consulta_idx'));
+            Schema::create('series', function (Blueprint $table): void {
+                $table->id();
+                $table->foreignId('empresa_id')->constrained('empresas')->cascadeOnDelete();
+                $table->timestamp('agt_criada_em')->nullable();
+            });
+
+            Schema::create('agt_series_reconciliacoes', function (Blueprint $table): void {
+                $table->id();
+                $table->foreignId('empresa_id')->constrained('empresas')->cascadeOnDelete();
+                $table->foreignId('serie_id')->constrained('series')->cascadeOnDelete();
+                $table->string('estado_agt', 1);
+                $table->string('metodo_faturacao_agt', 4);
+                $table->char('resposta_hash', 64);
+                $table->json('dados_resposta');
+                $table->timestamp('consultado_em', 6);
+                $table->timestamps();
+                $table->index(
+                    ['empresa_id', 'serie_id', 'consultado_em'],
+                    'agt_series_reconciliacoes_consulta_idx',
+                );
+                // Simula a estrutura existente cujo índice único falta.
+            });
+
+            $empresaId = DB::table('empresas')->insertGetId([]);
+            $serieId = DB::table('series')->insertGetId([
+                'empresa_id' => $empresaId,
+            ]);
+            $hash = str_repeat('a', 64);
+
+            DB::table('agt_series_reconciliacoes')->insert([
+                'empresa_id' => $empresaId,
+                'serie_id' => $serieId,
+                'estado_agt' => 'U',
+                'metodo_faturacao_agt' => 'FESF',
+                'resposta_hash' => $hash,
+                'dados_resposta' => json_encode(['seriesCode' => 'FT6325S2C'], JSON_THROW_ON_ERROR),
+                'consultado_em' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $migracao = require base_path('Modules/Faturacao/database/migrations/2026_12_13_000001_add_reconciliacao_agt_to_series_table.php');
+            $migracao->up();
+
+            $this->assertSame(1, DB::table('agt_series_reconciliacoes')->count());
+            $this->assertDatabaseHas('agt_series_reconciliacoes', [
+                'serie_id' => $serieId,
+                'resposta_hash' => $hash,
+            ]);
+            $this->assertTrue(Schema::hasIndex('agt_series_reconciliacoes', 'agt_series_reconciliacoes_snapshot_uq'));
+            $this->assertTrue(Schema::hasIndex('agt_series_reconciliacoes', 'agt_series_reconciliacoes_consulta_idx'));
+        } finally {
+            DB::disconnect('agt_migration_test');
+            DB::setDefaultConnection($ligacaoAnterior);
+            DB::purge('agt_migration_test');
+        }
     }
 
     public function test_listar_series_assina_apenas_nif_e_actualiza_apenas_serie_local_correspondente(): void
