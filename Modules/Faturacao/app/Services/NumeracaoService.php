@@ -38,6 +38,10 @@ class NumeracaoService
             return DB::transaction(function () use ($empresaId, $tipoDocumento, $prefixo, $estabelecimento) {
                 $serie = $this->obterOuCriarSerie($empresaId, $tipoDocumento, $prefixo, comLock: true, estabelecimento: $estabelecimento);
 
+                if (config('faturacao.agt.ativo')) {
+                    $this->validarSerieAgtParaEmissao($serie);
+                }
+
                 $novoNumero = $serie->ultimo_numero + 1;
 
                 if ($serie->agt_codigo !== null
@@ -87,6 +91,23 @@ class NumeracaoService
 
             return $serie ?? $this->criarSerieComSeguranca($empresaId, $tipoDocumento, $ano, $prefixo);
         });
+    }
+
+    /**
+     * A associação de uma série a um rascunho não consome numeração e pode
+     * ocorrer antes da reconciliação. A emissão, porém, exige confirmação
+     * oficial recente o suficiente para existir no registo local, estado
+     * aberto/em utilização e método de facturação via software (FESF).
+     */
+    protected function validarSerieAgtParaEmissao(Serie $serie): void
+    {
+        if (! in_array($serie->estado_agt, ['A', 'U'], true)
+            || $serie->metodo_faturacao_agt !== 'FESF'
+            || $serie->agt_sincronizada_em === null) {
+            throw AgtException::configuracaoInvalida(
+                "a série AGT {$serie->agt_codigo} ainda não foi reconciliada ou não está autorizada para emissão via software (estado A/U e método FESF). Executa a reconciliação listarSeries antes de emitir.",
+            );
+        }
     }
 
     /**
