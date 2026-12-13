@@ -129,17 +129,6 @@ class NumeracaoService
      * oficial recente o suficiente para existir no registo local, estado
      * aberto/em utilização e método de facturação via software (FESF).
      */
-    protected function validarSerieAgtParaEmissao(Serie $serie): void
-    {
-        if (! in_array($serie->estado_agt, ['A', 'U'], true)
-            || $serie->metodo_faturacao_agt !== 'FESF'
-            || $serie->agt_sincronizada_em === null) {
-            throw AgtException::configuracaoInvalida(
-                "a série AGT {$serie->agt_codigo} ainda não foi reconciliada ou não está autorizada para emissão via software (estado A/U e método FESF). Executa a reconciliação listarSeries antes de emitir.",
-            );
-        }
-    }
-
     /**
      * Série autorizada pela AGT para o ano corrente (regime normal). Já corre
      * dentro do semTenant() de quem chamou.
