@@ -255,7 +255,7 @@ class FaturacaoEstudioService
                 $saftPaymentMechanism,
             );
 
-            $projeto->recibos()->attach($recibo->id);
+            $projeto->recibos()->syncWithoutDetaching([$recibo->id]);
 
             return $recibo;
         });
