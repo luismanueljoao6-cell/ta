@@ -58,6 +58,7 @@ interface FaturacaoGateway
         int $clienteId,
         string|int $valor,
         string $meioPagamento,
+        string $chaveIdempotencia,
         ?int $faturaId = null,
         ?string $saftPaymentMechanism = null,
     ): Recibo;
@@ -68,6 +69,7 @@ interface FaturacaoGateway
         int $clienteId,
         string|int $valor,
         string $meioPagamento,
+        string $chaveIdempotencia,
         int $faturaId,
         ?string $saftPaymentMechanism = null,
     ): Recibo;
