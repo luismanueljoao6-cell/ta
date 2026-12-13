@@ -73,16 +73,19 @@ class AgtTimeoutConcorrenciaRealTest extends TestCase
             $resultados = $this->correrEmParalelo('agt-consulta-lock', [
                 ['empresa_id' => $this->empresa->id, 'request_id' => $requestId],
                 ['empresa_id' => $this->empresa->id, 'request_id' => $requestId.'-outro'],
+                ['empresa_id' => $this->empresa->id + 100000, 'request_id' => $requestId],
             ]);
         } finally {
             $lock->release();
         }
 
-        $this->assertCount(2, $resultados);
-        $this->assertTrue($resultados[0]['ok'] ?? false, (string) ($resultados[0]['erro'] ?? 'Worker 1 falhou.'));
-        $this->assertTrue($resultados[1]['ok'] ?? false, (string) ($resultados[1]['erro'] ?? 'Worker 2 falhou.'));
+        $this->assertCount(3, $resultados);
+        foreach ($resultados as $indice => $resultado) {
+            $this->assertTrue($resultado['ok'] ?? false, (string) ($resultado['erro'] ?? "Worker {$indice} falhou."));
+        }
         $this->assertFalse($resultados[0]['adquirido'], 'Outro processo não pode adquirir o lock do mesmo pedido.');
         $this->assertTrue($resultados[1]['adquirido'], 'Um requestID diferente deve ter lock independente.');
+        $this->assertTrue($resultados[2]['adquirido'], 'A mesma requestID de outra empresa deve ter lock independente.');
     }
 
     public function test_resposta_final_concorrente_nao_e_rebaixada_pelo_timeout(): void
