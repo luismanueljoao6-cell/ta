@@ -51,6 +51,14 @@ class AgtClient
     }
 
     /**
+     * @return array{http: int, corpo: array<string, mixed>}
+     */
+    public function listarSeries(string $corpoJson): array
+    {
+        return $this->enviar('listar_series', $corpoJson);
+    }
+
+    /**
      * Normaliza a errorList da AGT (objectos {idError, descriptionError} ou
      * textos soltos; entradas vazias são ignoradas).
      *
