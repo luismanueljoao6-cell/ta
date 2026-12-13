@@ -86,4 +86,37 @@ class ReciboIdempotenciaConcorrenciaRealTest extends TestCase
             ->where('chave_idempotencia', $argumentos['chave_idempotencia'])
             ->count());
     }
+    public function test_dois_processos_com_a_mesma_chave_e_fatura_emitem_um_unico_recibo(): void
+    {
+        $faturas = app(FaturaService::class);
+        $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
+            ['descricao' => 'Serviço', 'quantidade' => '1', 'preco_unitario' => '100.00', 'taxa_iva' => '14', 'tax_point_date' => now()->toDateString()],
+        ]));
+
+        $argumentos = [
+            'empresa_id' => $this->empresa->id,
+            'cliente_id' => $this->cliente->id,
+            'fatura_id' => $fatura->id,
+            'valor' => '50.00',
+            'meio_pagamento' => 'multicaixa',
+            'saft_payment_mechanism' => 'CC',
+            'chave_idempotencia' => 'concorrencia-recibo-fatura-'.uniqid(),
+            'chave_path' => $this->chavePath,
+        ];
+
+        $resultados = $this->correrEmParalelo('emitir-recibo-idempotente', [$argumentos, $argumentos]);
+
+        $this->assertCount(2, $resultados);
+        foreach ($resultados as $indice => $resultado) {
+            $this->assertTrue($resultado['ok'] ?? false, (string) ($resultado['erro'] ?? "Worker {$indice} falhou."));
+        }
+
+        $this->assertSame($resultados[0]['recibo_id'], $resultados[1]['recibo_id']);
+        $this->assertSame(1, DB::table('recibos')
+            ->where('empresa_id', $this->empresa->id)
+            ->where('fatura_id', $fatura->id)
+            ->where('chave_idempotencia', $argumentos['chave_idempotencia'])
+            ->count());
+    }
+
 }
