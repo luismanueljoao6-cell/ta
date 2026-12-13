@@ -9,10 +9,11 @@ use OpenSSLAsymmetricKey;
 
 /**
  * Assinaturas JWS dos pedidos à AGT: jwsSoftwareSignature usa a chave
- * configurada separadamente para o software; jwsSignature reutiliza a chave
- * resolvida por empresa em AssinaturaFiscalService. O titular, a origem e o
- * provisionamento normativos de cada chave permanecem sujeitos à confirmação
- * H10; este comentário descreve apenas a resolução técnica actual.
+ * privada própria do produtor do software, cuja chave pública é registada
+ * no portal do parceiro. jwsSignature usa a chave privada do contribuinte,
+ * emitida pela AGT e disponibilizada no portal do contribuinte; a resolução
+ * por empresa/NIF é feita por AssinaturaFiscalService. A rotação da chave do
+ * software exige registar a nova chave pública e revogar a anterior.
  */
 class AgtAssinaturaService
 {
