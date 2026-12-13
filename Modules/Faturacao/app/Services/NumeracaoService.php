@@ -110,6 +110,7 @@ class NumeracaoService
             ->whereIn('estado_agt', ['A', 'U'])
             ->where('metodo_faturacao_agt', 'FESF')
             ->whereNotNull('agt_sincronizada_em')
+            ->whereNotNull('ultimo_numero_autorizado')
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
