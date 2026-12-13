@@ -329,6 +329,9 @@ class AgtSubmissaoTest extends TestCase
     {
         app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
         app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
+        \\Illuminate\\Support\\Facades\\DB::table('series')
+            ->where('empresa_id', $this->empresa->id)
+            ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
 
         $faturas = app(FaturaService::class);
         $rascunho = $faturas->criarRascunho($this->empresa, $this->cliente, [
