@@ -137,7 +137,7 @@ class GatewayFronteiraTest extends TestCase
         $this->assertSame($primeiro->id, $repetido->id);
         $this->assertSame(74000, $gateway->saldoEmCentimos($fatura->fresh()));
 
-        $this->expectException(\\\\DomainException::class);
+        $this->expectException(DomainException::class);
 
         $gateway->emitirRecibo($empresa->id, $cliente->id, '401.00', 'dinheiro', $chave, $fatura->id);
     }
