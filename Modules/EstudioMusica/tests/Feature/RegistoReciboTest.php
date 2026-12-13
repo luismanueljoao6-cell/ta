@@ -116,7 +116,7 @@ class RegistoReciboTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
 
-        $this->servico()->registrarRecibo($outro, $this->fatura, 'multicaixa', null, 'CC');
+        $this->servico()->registrarRecibo($outro, $this->fatura, 'multicaixa', 'teste:projeto-alheio', null, 'CC');
     }
 
     public function test_mecanismo_multicaixa_chega_ao_motor_fiscal(): void
