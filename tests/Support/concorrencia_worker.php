@@ -95,7 +95,7 @@ try {
 
         case 'emitir-recibo-idempotente':
             config(['faturacao.chave_privada_path' => (string) $args['chave_path'], 'faturacao.agt.ativo' => false]);
-            $recibo = app(\\Modules\\Faturacao\\Services\\ReciboService::class)->emitir(
+            $recibo = app(\Modules\Faturacao\Services\ReciboService::class)->emitir(
                 (int) $args['empresa_id'],
                 (int) $args['cliente_id'],
                 (string) $args['valor'],
