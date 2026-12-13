@@ -233,18 +233,8 @@ class FaturacaoEstudioService
                 throw new InvalidArgumentException('A fatura não pertence a este projeto.');
             }
 
-            if ($valor === null) {
-                // Por omissão recebe o que falta (e não o total da fatura, que
-                // seria recusado se já houver recebimentos parciais ou notas de crédito).
-                $emFalta = $this->faturacao->saldoEmCentimos($fatura);
-
-                if ($emFalta <= 0) {
-                    throw new InvalidArgumentException('Esta fatura já não tem valor por receber.');
-                }
-
-                $valor = Dinheiro::formatar($emFalta);
-            }
-
+            // Quando o valor é nulo, a Faturação resolve o saldo dentro da mesma transação
+            // e depois de verificar a chave, para repetir uma operação sem saldo não falhar.
             $recibo = $this->faturacao->emitirRecibo(
                 (int) $fatura->empresa_id,
                 (int) $fatura->cliente_id,
