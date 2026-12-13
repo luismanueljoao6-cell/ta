@@ -618,7 +618,7 @@ class AgtSerieTest extends TestCase
         $tenant->set((int) $outraEmpresa->id);
 
         try {
-            $this->expectException(\\DomainException::class);
+            $this->expectException(\DomainException::class);
             app(AgtSerieService::class)->solicitar($empresa, 'FT', 2026);
         } finally {
             $tenant->clear();
@@ -637,7 +637,7 @@ class AgtSerieTest extends TestCase
         $tenant->set((int) $outraEmpresa->id);
 
         try {
-            $this->expectException(\\DomainException::class);
+            $this->expectException(\DomainException::class);
             app(AgtSerieService::class)->listar($empresa);
         } finally {
             $tenant->clear();
