@@ -374,6 +374,7 @@ class IsolamentoEPermissoesFaturacaoTest extends TestCase
         $emitida = app(FaturaService::class)->emitir($this->rascunhoDaEmpresaA());
         $this->actingAs($this->adminA)->post(route('faturacao.recibos.guardar'), [
             'fatura_id' => $emitida->id,
+            'chave_idempotencia' => (string) Str::uuid(),
             'valor' => '100.00',
             'meio_pagamento' => 'transferencia',
         ])->assertSessionHasNoErrors();
