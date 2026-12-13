@@ -78,8 +78,6 @@ class ReciboController extends Controller
     {
         $fatura = Fatura::findOrFail($request->validated('fatura_id'));
 
-        $this->garantirQuePodeEmitir($fatura->empresa);
-
         try {
             $recibo = $this->recibos->emitir(
                 (int) $fatura->empresa_id,
@@ -112,12 +110,4 @@ class ReciboController extends Controller
         ]);
     }
 
-    protected function garantirQuePodeEmitir(Empresa $empresa): void
-    {
-        abort_unless(
-            $empresa->podeEmitirFaturas(),
-            402,
-            'A tua empresa está no período de tolerância — podes consultar documentos antigos, mas não emitir novos até regularizares a subscrição.'
-        );
-    }
 }
