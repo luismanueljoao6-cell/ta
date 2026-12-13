@@ -51,7 +51,7 @@ Este documento separa a implementação e a cobertura de testes internos daquilo
 
 ## 5. H10 — separação, arquivo e rotação das chaves
 
-A documentação oficial da AGT, em *Gestão de Certificados e Chaves*, distingue expressamente os titulares e a origem das chaves:
+A documentação oficial da AGT, em [Gestão de Certificados e Chaves](https://portaldoparceiro.minfin.gov.ao/doc-agt/faturacao-electronica/1/gestao.html) e [Estrutura das Assinaturas Digitais](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/estrutura.html), distingue expressamente os titulares e a origem das chaves:
 
 - `jwsDocumentSignature` e `jwsSignature` usam a chave privada do contribuinte. A AGT emite o par de chaves do contribuinte e disponibiliza-o na conta do portal do contribuinte.
 - `jwsSoftwareSignature` usa a chave privada própria do produtor do software. O produtor gera localmente o par RSA e submete a chave pública durante o registo do software no portal do parceiro; a chave privada permanece no ambiente do produtor.
