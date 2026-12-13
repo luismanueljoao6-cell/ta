@@ -138,7 +138,7 @@ class AgtSerieService
         $pedido = [
             'schemaVersion' => '2.0',
             'taxRegistrationNumber' => $nif,
-            'submissionTimeStamp' => $instanteConsulta->copy()->utc()->format('Y-m-d\\TH:i:s\\Z'),
+            'submissionTimeStamp' => $instanteConsulta->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
             'softwareInfo' => $this->assinaturas->softwareInfo(incluirVersaoAssinatura: false),
             'jwsSignature' => $this->assinaturas->assinarRequisicao((int) $empresa->id, [
                 'taxRegistrationNumber' => $nif,
