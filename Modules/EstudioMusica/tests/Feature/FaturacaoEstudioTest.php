@@ -5,6 +5,7 @@ namespace Modules\EstudioMusica\Tests\Feature;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
@@ -12,6 +13,7 @@ use Modules\EstudioMusica\Models\CupomDesconto;
 use Modules\EstudioMusica\Models\ProjetoMusical;
 use Modules\EstudioMusica\Models\SalaEstudio;
 use Modules\EstudioMusica\Models\SessaoEstudio;
+use Modules\EstudioMusica\Http\Controllers\ProjetoMusicalController;
 use Modules\EstudioMusica\Services\FaturacaoEstudioService;
 use Modules\EstudioMusica\Tests\Support\CriaDocumentosFiscais;
 use Modules\Faturacao\Contracts\FaturacaoGateway;
@@ -172,6 +174,26 @@ class FaturacaoEstudioTest extends TestCase
         ])->save();
 
         return $sessao;
+    }
+
+    public function test_pagina_preserva_chave_idempotente_da_fatura_apos_redirecionamento(): void
+    {
+        $projeto = $this->projeto('hora');
+        $fatura = $this->faturaEmitida($this->empresa->id, $this->cliente->id, 30000);
+        $projeto->faturas()->attach($fatura->id, ['tipo' => 'avulso']);
+        $chave = (string) \Illuminate\Support\Str::uuid();
+
+        $request = Request::create('/');
+        $request->setLaravelSession(app('session.store'));
+        $request->session()->flashInput([
+            'fatura_id' => $fatura->id,
+            'chave_idempotencia' => $chave,
+            'meio_pagamento' => 'transferencia',
+        ]);
+
+        $view = app(ProjetoMusicalController::class)->show($request, $projeto->id);
+
+        $this->assertSame($chave, $view->getData()['chavesIdempotencia'][$fatura->id]);
     }
 
     public function test_sinal_fica_bloqueado_e_factura_final_so_sai_apos_conclusao(): void
