@@ -71,7 +71,7 @@ class RegistoReciboTest extends TestCase
 
     public function test_sem_valor_o_recibo_recebe_o_saldo_da_fatura(): void
     {
-        $recibo = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', null, 'CC');
+        $recibo = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-total', null, 'CC');
 
         $this->assertEquals(1140.00, (float) $recibo->valor);
         $this->assertTrue($recibo->estaEmitido());
@@ -80,9 +80,9 @@ class RegistoReciboTest extends TestCase
 
     public function test_recebimento_parcial_e_depois_o_restante_por_omissao(): void
     {
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '400.0', 'CC');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-parcial-1', '400.0', 'CC');
 
-        $restante = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', null, 'CC');
+        $restante = $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-parcial-2', null, 'CC');
 
         $this->assertEquals(740.00, (float) $restante->valor);
         $this->assertTrue($this->projeto->fresh()->financeiramenteQuitado());
@@ -90,18 +90,18 @@ class RegistoReciboTest extends TestCase
 
     public function test_recibo_acima_do_saldo_da_fatura_e_rejeitado(): void
     {
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', null, 'CC');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-outra-fatura', null, 'CC');
 
         $this->expectException(\DomainException::class);
 
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '1.0', 'CC');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-excesso', '1.0', 'CC');
     }
 
     public function test_valor_zero_ou_negativo_e_rejeitado(): void
     {
         $this->expectException(\InvalidArgumentException::class);
 
-        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', '0.0', 'CC');
+        $this->servico()->registrarRecibo($this->projeto, $this->fatura, 'multicaixa', 'teste:recibo-zero', '0.0', 'CC');
     }
 
     public function test_fatura_que_nao_e_do_projeto_e_rejeitada(): void
@@ -125,6 +125,7 @@ class RegistoReciboTest extends TestCase
             $this->projeto,
             $this->fatura,
             'multicaixa',
+            'teste:recibo-mecanismo',
             null,
             'CC',
         );
