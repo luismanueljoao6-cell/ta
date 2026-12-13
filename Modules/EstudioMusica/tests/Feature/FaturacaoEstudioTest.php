@@ -471,6 +471,52 @@ class FaturacaoEstudioTest extends TestCase
             ->update(['recibo_id' => $reciboAlheio->id]);
     }
 
+    public function test_base_de_dados_impede_mudar_empresa_do_projeto_com_fatura_ou_recibo_vinculado(): void
+    {
+        $projeto = $this->projeto();
+        $fatura = $this->faturaEmitida($this->empresa->id, $this->cliente->id, 1140);
+        $recibo = $this->reciboEmitido($fatura, '1140.00');
+        $projeto->faturas()->attach($fatura->id, ['tipo' => 'avulso']);
+        $projeto->recibos()->attach($recibo->id);
+
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Empresa destino projecto', 'nif' => '400000041']);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('projetos_musicais')
+            ->where('id', $projeto->id)
+            ->update(['empresa_id' => $outraEmpresa->id]);
+    }
+
+    public function test_base_de_dados_impede_mudar_empresa_da_fatura_ligada_a_projeto_de_outra_empresa(): void
+    {
+        $projeto = $this->projeto();
+        $fatura = $this->faturaEmitida($this->empresa->id, $this->cliente->id, 1140);
+        $projeto->faturas()->attach($fatura->id, ['tipo' => 'avulso']);
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Empresa destino factura', 'nif' => '400000042']);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('faturas')
+            ->where('id', $fatura->id)
+            ->update(['empresa_id' => $outraEmpresa->id]);
+    }
+
+    public function test_base_de_dados_impede_mudar_empresa_do_recibo_ligado_a_projeto_de_outra_empresa(): void
+    {
+        $projeto = $this->projeto();
+        $fatura = $this->faturaEmitida($this->empresa->id, $this->cliente->id, 1140);
+        $recibo = $this->reciboEmitido($fatura, '1140.00');
+        $projeto->recibos()->attach($recibo->id);
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Empresa destino recibo', 'nif' => '400000043']);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('recibos')
+            ->where('id', $recibo->id)
+            ->update(['empresa_id' => $outraEmpresa->id]);
+    }
+
     public function test_migracao_recupera_criacao_parcial_dos_triggers_mysql(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
