@@ -1141,6 +1141,30 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame(1, app(AgtSubmissaoService::class)->enviarPendentes()['enviados']);
     }
 
+    public function test_erro_local_sem_request_id_nao_pode_ser_reenviado(): void
+    {
+        $this->emitirFatura();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+        $submissao->update([
+            'estado' => AgtSubmissao::ERRO,
+            'erros' => [['codigo' => 'LOCAL', 'descricao' => 'Documento sem configuração fiscal.']],
+        ]);
+
+        $servico = app(AgtSubmissaoService::class);
+
+        $this->assertFalse($servico->aguardamIntervencao()->contains('id', $submissao->id));
+
+        try {
+            $servico->reenviar($submissao);
+            $this->fail('Um erro local de construção do documento não pode ser tratado como falha de rede.');
+        } catch (\\DomainException $e) {
+            $this->assertStringContainsString('Só se pode reenviar uma submissão em erro técnico', $e->getMessage());
+        }
+
+        $this->assertSame(AgtSubmissao::ERRO, $submissao->fresh()->estado);
+        $this->assertSame('LOCAL', $submissao->fresh()->erros[0]['codigo']);
+    }
+
     public function test_submissao_com_request_id_nao_pode_ser_reenviada(): void
     {
         $this->emitirFatura();
