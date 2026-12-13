@@ -120,8 +120,12 @@ class AgtSerieService
         if (isset($filtros['seriesCode']) && (! is_string($filtros['seriesCode']) || strlen($filtros['seriesCode']) < 3 || strlen($filtros['seriesCode']) > 60)) {
             throw new InvalidArgumentException('O filtro seriesCode deve conter entre 3 e 60 caracteres.');
         }
-        if (isset($filtros['seriesYear']) && (int) $filtros['seriesYear'] < 1) {
-            throw new InvalidArgumentException('O filtro seriesYear deve ser um ano positivo.');
+        if (isset($filtros['seriesYear'])) {
+            if ((! is_int($filtros['seriesYear']) && (! is_string($filtros['seriesYear']) || ! ctype_digit($filtros['seriesYear'])))
+                || (int) $filtros['seriesYear'] < 1) {
+                throw new InvalidArgumentException('O filtro seriesYear deve ser um ano positivo.');
+            }
+            $filtros['seriesYear'] = (int) $filtros['seriesYear'];
         }
 
         $estabelecimento = $filtros['establishmentNumber'] ?? config('faturacao.agt.estabelecimento_padrao', 'SEDE');
@@ -169,9 +173,9 @@ class AgtSerieService
 
         // A documentação formal exige seriesInfo. O typo "seriresInfo" surge
         // num exemplo ilustrativo e não é aceite como resposta válida.
-        if ((! is_int($quantidade) && (! is_string($quantidade) || ! ctype_digit($quantidade)))
+        if (! is_int($quantidade)
             || ! is_array($lista)
-            || (int) $quantidade !== count($lista)) {
+            || $quantidade !== count($lista)) {
             throw AgtException::configuracaoInvalida('resposta listarSeries malformada: seriesResultCount e seriesInfo têm de existir e corresponder.');
         }
 
@@ -194,7 +198,7 @@ class AgtSerieService
             $contingencia = $item['seriesContingencyIndicator'] ?? null;
 
             if (! is_string($codigo) || strlen(trim($codigo)) < 3 || strlen(trim($codigo)) > 60
-                || (! is_int($ano) && (! is_string($ano) || ! ctype_digit($ano)))
+                || ! is_int($ano)
                 || ! is_string($tipo) || strlen($tipo) !== 2
                 || ! in_array($estado, ['A', 'U', 'F'], true)
                 || ! is_string($dataCriacao) || ! preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dataCriacao)
@@ -225,7 +229,7 @@ class AgtSerieService
 
             $normalizadas[] = [
                 'seriesCode' => trim($codigo),
-                'seriesYear' => (int) $ano,
+                'seriesYear' => $ano,
                 'documentType' => $tipo,
                 'seriesStatus' => $estado,
                 'seriesCreationDate' => $dataCriacao,
@@ -286,6 +290,7 @@ class AgtSerieService
                         'agt_primeiro_documento_criado' => $item['firstDocumentCreated'],
                         'agt_ultimo_documento_criado' => $item['lastDocumentCreated'],
                         // Sincroniza o limite oficial, sem tocar em ultimo_numero.
+                        'quantidade_autorizada' => $item['lastDocumentApprovedNumber'] - $item['firstDocumentApprovedNumber'] + 1,
                         'ultimo_numero_autorizado' => $item['lastDocumentApprovedNumber'],
                         'agt_sincronizada_em' => $consultadoEm,
                     ]);
