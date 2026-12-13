@@ -7,9 +7,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
@@ -132,6 +132,18 @@ class AgtSubmissaoTest extends TestCase
         ]);
     }
 
+    protected function solicitarSerieReconciliada(string $tipo): void
+    {
+        $serie = app(AgtSerieService::class)->solicitar($this->empresa, $tipo, now()->year);
+
+        // Fixture: simula a série já devolvida e confirmada pela listagem oficial da AGT.
+        DB::table('series')->where('id', $serie->id)->update([
+            'estado_agt' => 'U',
+            'metodo_faturacao_agt' => 'FESF',
+            'agt_sincronizada_em' => now(),
+        ]);
+    }
+
     protected function emitirFatura(): Fatura
     {
         foreach (['FT', 'RC'] as $tipo) {
@@ -139,7 +151,7 @@ class AgtSubmissaoTest extends TestCase
         }
 
         // Fixture de testes: representa uma resposta listarSeries da AGT já validada.
-        \Illuminate\Support\Facades\DB::table('series')
+        DB::table('series')
             ->where('empresa_id', $this->empresa->id)
             ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
 
@@ -307,7 +319,7 @@ class AgtSubmissaoTest extends TestCase
     public function test_rg_fica_bloqueado_ate_homologacao_da_alocacao(): void
     {
         $fatura = $this->emitirFatura();
-        app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
+        $this->solicitarSerieReconciliada('RG');
         config(['faturacao.agt.rg_alocacao_homologada' => false]);
 
         try {
@@ -328,9 +340,9 @@ class AgtSubmissaoTest extends TestCase
 
     public function test_rg_envia_payment_receipt_com_alocacao_de_todas_as_linhas(): void
     {
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
-        app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
-        \Illuminate\Support\Facades\DB::table('series')
+        $this->solicitarSerieReconciliada('FT');
+        $this->solicitarSerieReconciliada('RG');
+        DB::table('series')
             ->where('empresa_id', $this->empresa->id)
             ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
 
@@ -401,8 +413,8 @@ class AgtSubmissaoTest extends TestCase
 
     public function test_rg_parciais_alocam_sobre_o_saldo_restante_sem_exceder_linhas(): void
     {
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
-        app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
+        $this->solicitarSerieReconciliada('FT');
+        $this->solicitarSerieReconciliada('RG');
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
@@ -439,8 +451,8 @@ class AgtSubmissaoTest extends TestCase
             'faturacao.agt.codigos_taxa' => ['14.00' => 'NOR', '7.00' => 'NOR'],
         ]);
 
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
-        app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
+        $this->solicitarSerieReconciliada('FT');
+        $this->solicitarSerieReconciliada('RG');
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
@@ -498,7 +510,7 @@ class AgtSubmissaoTest extends TestCase
     public function test_rg_legado_sem_snapshot_de_alocacao_nao_e_submetido(): void
     {
         $fatura = $this->emitirFatura();
-        app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
+        $this->solicitarSerieReconciliada('RG');
 
         config(['faturacao.agt.ativo' => false]);
         $recibo = app(ReciboService::class)->emitirRegularizacao(
@@ -520,7 +532,7 @@ class AgtSubmissaoTest extends TestCase
     {
         config(['faturacao.agt.ativo' => false]);
 
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
+        $this->solicitarSerieReconciliada('FT');
         $produto = Produto::create([
             'empresa_id' => $this->empresa->id,
             'codigo' => 'P-LEGADO',
@@ -557,7 +569,7 @@ class AgtSubmissaoTest extends TestCase
 
     public function test_tipo_de_operacao_da_linha_e_preservado_no_payload_agt(): void
     {
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
+        $this->solicitarSerieReconciliada('FT');
 
         $servico = app(FaturaService::class);
         $fatura = $servico->criarRascunho($this->empresa, $this->cliente, [[
@@ -578,7 +590,7 @@ class AgtSubmissaoTest extends TestCase
 
     public function test_desconto_da_linha_e_enviado_com_preco_base_e_settlement_amount(): void
     {
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
+        $this->solicitarSerieReconciliada('FT');
 
         $servico = app(FaturaService::class);
         $fatura = $servico->criarRascunho($this->empresa, $this->cliente, [[
@@ -1447,8 +1459,8 @@ class AgtSubmissaoTest extends TestCase
 
     public function test_rg_parciais_bloqueiam_arredondamento_que_excederia_iva_total_da_factura(): void
     {
-        app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
-        app(AgtSerieService::class)->solicitar($this->empresa, 'RG', now()->year);
+        $this->solicitarSerieReconciliada('FT');
+        $this->solicitarSerieReconciliada('RG');
 
         $faturas = app(FaturaService::class);
         $fatura = $faturas->emitir($faturas->criarRascunho($this->empresa, $this->cliente, [
