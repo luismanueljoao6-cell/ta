@@ -22,9 +22,12 @@ use OpenSSLAsymmetricKey;
  * `hash` do documento; `hash_anterior` é só cadeia interna (deteção de
  * lacunas) e não faz parte do objecto assinado.
  *
- * Nota H10: o código resolve actualmente a chave documental por NIF. A
- * titularidade e o provisionamento dessa chave, face às chaves de software
- * e de requisição da AGT, continuam pendentes de confirmação normativa.
+ * H10 — Gestão de chaves da AGT: jwsDocumentSignature e jwsSignature usam
+ * a chave privada do contribuinte, emitida pela AGT e disponibilizada no
+ * portal do contribuinte. A resolução local por NIF corresponde a esse âmbito;
+ * a chave de jwsSoftwareSignature é distinta e pertence ao produtor do software.
+ * A disponibilização segura da chave do contribuinte e a sua operação em HML
+ * continuam sujeitas a validação operacional.
  */
 class AssinaturaFiscalService
 {
