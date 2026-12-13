@@ -22,15 +22,15 @@ que esta entrega pode e não pode garantir sozinha:
    emitir faturas legalmente válidas em nome de terceiros. Isso exige um
    processo de certificação da AGT (ou usar/embeber um motor já
    certificado).
-3. **O titular e o ciclo de vida da chave de assinatura documental ainda
-   não estão fechados nesta implementação.** O código resolve actualmente
-   uma chave por NIF, enquanto a documentação histórica do módulo descreve
-   uma chave do produtor do software e comunicação da chave pública por
-   declaração Modelo 24. Não tratar nenhuma dessas descrições como decisão
-   normativa final: a titularidade, a origem, a comunicação e a rotação das
-   chaves usadas em `jwsDocumentSignature`, `jwsSignature` e
-   `jwsSoftwareSignature` estão registadas como H10 em
-   `docs/homologacao-agt.md` e exigem confirmação formal da AGT.
+3. **As chaves de assinatura têm titulares distintos, conforme a documentação oficial da AGT.**
+   `jwsDocumentSignature` e `jwsSignature` usam a chave privada do contribuinte,
+   emitida pela AGT e disponibilizada no portal do contribuinte; a aplicação
+   resolve a chave por NIF. `jwsSoftwareSignature` usa a chave privada própria
+   do produtor do software, cuja chave pública é registada no portal do parceiro.
+   Em caso de compromisso da chave do software, a AGT determina gerar novo par,
+   registar a nova chave pública e revogar a anterior. A operação de disponibilização
+   da chave do contribuinte e os procedimentos de rotação ainda exigem ensaio HML;
+   ver H10 em `docs/homologacao-agt.md`.
 
 **O que isto significa na prática para ti:** usa este módulo para
 desenvolvimento, para validar o fluxo interno da tua aplicação, e como
