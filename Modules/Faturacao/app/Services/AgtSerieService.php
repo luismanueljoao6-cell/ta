@@ -264,6 +264,7 @@ class AgtSerieService
                         || (int) $serie->ano !== $item['seriesYear']
                         || $serie->contingencia !== $item['seriesContingencyIndicator']) {
                         $desconhecidas++;
+
                         continue;
                     }
 
@@ -272,6 +273,7 @@ class AgtSerieService
                     if ($serie->agt_sincronizada_em !== null
                         && $serie->agt_sincronizada_em->greaterThanOrEqualTo($instanteConsulta)) {
                         $obsoletas++;
+
                         continue;
                     }
 
