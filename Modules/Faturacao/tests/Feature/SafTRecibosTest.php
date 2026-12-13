@@ -156,6 +156,9 @@ class SafTRecibosTest extends TestCase
             'quantidade_autorizada' => 9999,
             'ultimo_numero_autorizado' => 9999,
             'agt_criada_em' => now(),
+            'estado_agt' => 'U',
+            'metodo_faturacao_agt' => 'FESF',
+            'agt_sincronizada_em' => now(),
         ]);
 
         return app(ReciboService::class)->emitirRegularizacao(
