@@ -39,7 +39,7 @@ class ReciboService
     public function emitir(
         int $empresaId,
         int $clienteId,
-        string|int $valor,
+        string|int|null $valor,
         string $meioPagamento,
         ?int $faturaId = null,
         ?string $saftPaymentMechanism = null,
@@ -74,15 +74,15 @@ class ReciboService
         string $tipo,
         int $empresaId,
         int $clienteId,
-        string|int $valor,
+        string|int|null $valor,
         string $meioPagamento,
         ?int $faturaId,
         ?string $saftPaymentMechanism,
         ?string $chaveIdempotencia,
     ): Recibo {
-        $centimos = Dinheiro::centimos($valor);
+        $centimos = $valor !== null ? Dinheiro::centimos($valor) : null;
 
-        if ($centimos <= 0) {
+        if ($centimos !== null && $centimos <= 0) {
             throw new \InvalidArgumentException('O valor do recibo tem de ser superior a zero.');
         }
 
@@ -107,21 +107,10 @@ class ReciboService
             return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $saftPaymentMechanism, $chaveIdempotencia, $pedidoHash) {
                 GuardaEmissao::garantirTenant($empresaId);
 
-                $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
-
-                if (! $cliente) {
-                    throw new \DomainException('O cliente não pertence a esta empresa.');
-                }
-
-                $fatura = $faturaId !== null
-                    ? $this->bloquearFatura($empresaId, $clienteId, $faturaId)
-                    : null;
-
                 if ($chaveIdempotencia !== null) {
                     $existente = Recibo::withoutGlobalScopes()
                         ->where('empresa_id', $empresaId)
                         ->where('chave_idempotencia', $chaveIdempotencia)
-                        ->lockForUpdate()
                         ->first();
 
                     if ($existente) {
@@ -174,13 +163,32 @@ class ReciboService
                     throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
                 }
 
-                // Repetições de uma operação já emitida devolvem o documento original,
-                // mesmo que a empresa entretanto tenha ficado impedida de emitir novos documentos.
-                GuardaEmissao::garantir($empresaId);
+                $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
 
-                if ($fatura !== null) {
+                if (! $cliente) {
+                    throw new \DomainException('O cliente não pertence a esta empresa.');
+                }
+
+                $fatura = $faturaId !== null
+                    ? $this->bloquearFatura($empresaId, $clienteId, $faturaId)
+                    : null;
+
+                if ($centimos === null) {
+                    if ($fatura === null) {
+                        throw new \InvalidArgumentException('O valor é obrigatório quando o recibo não está associado a uma fatura.');
+                    }
+
+                    $centimos = $this->saldoDisponivelDaFatura($fatura);
+
+                    if ($centimos <= 0) {
+                        throw new \DomainException('Esta fatura já não tem valor por receber.');
+                    }
+                } elseif ($fatura !== null) {
                     $this->validarSaldoDaFatura($fatura, $centimos);
                 }
+
+                // A guarda só se aplica a uma operação nova; repetições já emitidas foram devolvidas acima.
+                GuardaEmissao::garantir($empresaId);
 
                 $alocacoesFiscais = $tipo === 'RG' && config('faturacao.agt.ativo')
                     ? $this->construirAlocacoesFiscais($empresaId, (int) $faturaId, $centimos)
@@ -282,15 +290,21 @@ class ReciboService
         return $fatura;
     }
 
-    /** O saldo é validado depois da pesquisa idempotente, para uma repetição não consumir saldo duas vezes. */
-    protected function validarSaldoDaFatura(Fatura $fatura, int $centimos): void
+    /** Saldo ainda disponível, em cêntimos, sob o lock da fatura. */
+    protected function saldoDisponivelDaFatura(Fatura $fatura): int
     {
         [$jaRecebido, $creditado, $debitado, $abatido] = $this->recebidoECreditado(
             (int) $fatura->empresa_id,
             (int) $fatura->id,
         );
 
-        if ($jaRecebido + $centimos > Dinheiro::centimos($fatura->valor_total) + $debitado - $creditado - $abatido) {
+        return max(0, Dinheiro::centimos($fatura->valor_total) + $debitado - $creditado - $abatido - $jaRecebido);
+    }
+
+    /** O saldo é validado depois da pesquisa idempotente, para uma repetição não consumir saldo duas vezes. */
+    protected function validarSaldoDaFatura(Fatura $fatura, int $centimos): void
+    {
+        if ($centimos > $this->saldoDisponivelDaFatura($fatura)) {
             throw new \DomainException('O total recebido excede o valor em dívida da fatura (já deduzidas as notas de crédito).');
         }
     }
