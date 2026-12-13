@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use InvalidArgumentException;
 use Modules\Core\Models\User;
@@ -77,8 +78,15 @@ class ProjetoMusicalController extends Controller
             'faixas.versoes.marcadores', 'sessoes.salaEstudio', 'sessoes.engenheiro', 'cliente', 'faturas', 'recibos',
         ])->findOrFail($projeto);
 
+        $situacoesFaturas = $projeto->situacaoDasFaturas();
+        $chavesIdempotencia = $situacoesFaturas->mapWithKeys(
+            fn ($situacao) => [$situacao->fatura->id => (string) Str::uuid()],
+        );
+
         return view('estudiomusica::projetos.show', [
             'projeto' => $projeto,
+            'situacoesFaturas' => $situacoesFaturas,
+            'chavesIdempotencia' => $chavesIdempotencia,
             'estadosDisponiveis' => config('estudiomusica.estados_projeto'),
             'produtosServico' => Produto::query()->where('empresa_id', $projeto->empresa_id)->where('ativo', true)->where('saft_product_type', 'S')->whereNotNull('saft_product_number_code')->orderBy('nome')->get(),
         ]);
@@ -163,6 +171,7 @@ class ProjetoMusicalController extends Controller
     {
         $dados = $request->validate([
             'fatura_id' => ['required', 'integer'],
+            'chave_idempotencia' => ['required', 'uuid'],
             'meio_pagamento' => ['required', Rule::in(['dinheiro', 'transferencia', 'multicaixa', 'outro'])],
             'saft_payment_mechanism' => ['nullable', 'required_if:meio_pagamento,multicaixa', 'string', Rule::in(['MB', 'CD', 'CC'])],
             'valor' => ['nullable', 'numeric', 'gt:0', 'max:999999999999'],
@@ -176,6 +185,7 @@ class ProjetoMusicalController extends Controller
                 $projeto,
                 $fatura,
                 $dados['meio_pagamento'],
+                $dados['chave_idempotencia'],
                 $dados['valor'] ?? null,
                 $dados['saft_payment_mechanism'] ?? null,
             );
