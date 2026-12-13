@@ -22,6 +22,7 @@ da AGT (captura ou JSON). Corre `php artisan faturacao:agt-sincronizar` para env
 
 | # | Cenário | Esperado | Evidência |
 |---|---|---|---|
+| 0 | Listar séries (`listarSeries`) após pedir série | série local reconciliada apenas quando código, tipo, ano e contingência correspondem; estado e método registados | resposta oficial, request, hash e histórico local |
 | 1 | Pedir série de cada tipo suportado nesta fase (FT, NC, ND, RG) | série criada; numeração `{tipo} {código}/{n}` | |
 | 2 | Estender uma série existente | mesma série, limite maior | |
 | 3 | FT com IVA 14% | `valido` | |
