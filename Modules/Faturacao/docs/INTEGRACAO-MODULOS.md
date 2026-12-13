@@ -5,12 +5,13 @@
 Os módulos de negócio devem depender de `Modules\\Faturacao\\Contracts\\FaturacaoGateway`, resolvido pelo contentor Laravel no `FaturacaoServiceProvider`.
 
 O gateway é a fronteira pública para:
+- emitir recibos com uma chave de idempotência obrigatória por operação;
 - criar rascunhos de fatura;
 - emitir faturas;
 - emitir recibos quando o tipo documental estiver fiscalmente suportado;
 - consultar saldo e resumo de pagamentos.
 
-A implementação delega nos serviços de domínio do módulo Faturação. Os módulos consumidores não devem:
+A implementação delega nos serviços de domínio do módulo Faturação. A chave de idempotência é persistida com uma impressão digital dos dados fiscais: repetir a mesma chave e os mesmos dados devolve o recibo original; reutilizar a chave com dados diferentes é recusado. Cada pagamento parcial legítimo tem de receber uma chave nova, mantendo a mesma chave apenas nas tentativas de repetição da mesma operação. Os módulos consumidores não devem:
 - reservar números ou criar séries;
 - assinar documentos ou construir hashes;
 - calcular IVA ou totais fiscais;
