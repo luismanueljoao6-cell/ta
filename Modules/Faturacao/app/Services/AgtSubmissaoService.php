@@ -428,6 +428,45 @@ class AgtSubmissaoService
      */
     protected function consultarPedido(array $grupo): array
     {
+        $pendente = ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => count($grupo)];
+
+        if ($grupo === []) {
+            return $pendente;
+        }
+
+        $empresaId = (int) $grupo[0]->empresa_id;
+        $requestId = (string) $grupo[0]->request_id;
+
+        if ($empresaId <= 0 || $requestId === '') {
+            return $this->marcarGrupo($grupo, AgtSubmissao::AGUARDA_INTERVENCAO, [[
+                'codigo' => 'IDENTIDADE_PEDIDO_DIVERGENTE',
+                'descricao' => 'A submissão não tem empresa ou requestID válido; é necessária reconciliação manual.',
+            ]], ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0], 'erros');
+        }
+
+        // O lock é partilhado entre workers e limita-se à identidade do pedido AGT.
+        // A lista é relida já dentro do lock para não aplicar respostas a modelos obsoletos.
+        $resultado = Cache::lock('agt-consultar-'.$empresaId.'-'.hash('sha256', $requestId), 120)
+            ->get(function () use ($empresaId, $requestId): array {
+                $atuais = AgtSubmissao::query()
+                    ->where('empresa_id', $empresaId)
+                    ->where('request_id', $requestId)
+                    ->whereIn('estado', [AgtSubmissao::ENVIADO, AgtSubmissao::AGUARDA_INTERVENCAO])
+                    ->orderBy('id')
+                    ->get()
+                    ->all();
+
+                return $atuais === []
+                    ? ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0]
+                    : $this->consultarPedidoComLock($atuais);
+            });
+
+        // Outro worker já está a consultar este pedido. Não alterar estado nem timestamp.
+        return is_array($resultado) ? $resultado : $pendente;
+    }
+
+    protected function consultarPedidoComLock(array $grupo): array
+    {
         $res = ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0];
 
         // Um requestID identifica um único pedido/lote dentro do NIF. Se o
