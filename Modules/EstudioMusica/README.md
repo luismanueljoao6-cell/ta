@@ -44,7 +44,7 @@ php artisan test                             # inclui os testes do módulo
   `ESTUDIOMUSICA_APD_AUTORIZACAO` estar definido.
 - **Termos de Serviço**: versionados, publicados em *Termos e Privacidade*; o cliente aceita no portal antes de aprovar/descarregar.
 - **Reclamações**: canal digital na landing + lista em *Reclamações* (não substitui o Livro de Reclamações físico).
-- **Pagamentos**: na página do projeto, "Registar pagamento" emite o recibo; é isto que quita o projeto e liberta o download.
+- **Pagamentos**: na página do projeto, "Registar pagamento" emite o recibo; é isto que quita o projeto e liberta o download. Cada envio tem uma chave de idempotência própria; uma repetição do mesmo pedido recupera o recibo original, enquanto um novo pagamento parcial recebe uma chave nova.
 - **Pedidos de orçamento**: "Converter em cliente" cria (ou reaproveita) o cliente e leva o consentimento de marketing.
 - **valor_pacote é SEM IVA**: o IVA é acrescentado nas faturas de sinal/saldo.
 - **Upload de áudio**: o limite do módulo é 50 MB, mas o PHP por omissão só aceita 2 MB — sobe
