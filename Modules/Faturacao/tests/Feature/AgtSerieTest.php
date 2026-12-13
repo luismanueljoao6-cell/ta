@@ -259,6 +259,72 @@ class AgtSerieTest extends TestCase
         $this->assertSame(['consultadas' => 0, 'reconciliadas' => 0, 'desconhecidas' => 0, 'obsoletas' => 0], $resultado);
     }
 
+    public function test_listar_series_nao_cria_automaticamente_codigos_desconhecidos(): void
+    {
+        Http::fake(['*listarSeries' => Http::response([
+            'resultCode' => 1,
+            'seriesResultCount' => 1,
+            'seriesInfo' => [[
+                'seriesCode' => 'FT-NAO-LOCAL',
+                'seriesYear' => 2026,
+                'documentType' => 'FT',
+                'seriesStatus' => 'A',
+                'seriesCreationDate' => '2026-01-02',
+                'firstDocumentApproved' => '1',
+                'lastDocumentApproved' => '100',
+                'invoicingMethod' => 'FESF',
+                'seriesContingencyIndicator' => 'N',
+            ]],
+        ], 200)]);
+
+        $empresa = $this->empresa();
+        $resultado = app(AgtSerieService::class)->listar($empresa);
+
+        $this->assertSame(['consultadas' => 1, 'reconciliadas' => 0, 'desconhecidas' => 1, 'obsoletas' => 0], $resultado);
+        $this->assertDatabaseMissing('series', ['empresa_id' => $empresa->id, 'agt_codigo' => 'FT-NAO-LOCAL']);
+    }
+
+    public function test_resposta_mais_antiga_nao_substitui_reconciliacao_mais_recente(): void
+    {
+        $empresa = $this->empresa();
+        $serie = Serie::create([
+            'empresa_id' => $empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => 2026,
+            'prefixo' => 'FT6325S2C',
+            'ultimo_numero' => 7,
+            'agt_codigo' => 'FT6325S2C',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 100,
+            'ultimo_numero_autorizado' => 100,
+            'estado_agt' => 'U',
+            'metodo_faturacao_agt' => 'FESF',
+            'agt_sincronizada_em' => now()->addMinute(),
+        ]);
+
+        Http::fake(['*listarSeries' => Http::response([
+            'resultCode' => 1,
+            'seriesResultCount' => 1,
+            'seriesInfo' => [[
+                'seriesCode' => 'FT6325S2C',
+                'seriesYear' => 2026,
+                'documentType' => 'FT',
+                'seriesStatus' => 'F',
+                'seriesCreationDate' => '2026-01-02',
+                'firstDocumentApproved' => '1',
+                'lastDocumentApproved' => '100',
+                'invoicingMethod' => 'FESF',
+                'seriesContingencyIndicator' => 'N',
+            ]],
+        ], 200)]);
+
+        $resultado = app(AgtSerieService::class)->listar($empresa);
+
+        $this->assertSame(1, $resultado['obsoletas']);
+        $this->assertSame('U', $serie->fresh()->estado_agt);
+    }
+
     public function test_listar_series_rejeita_o_typo_seriresInfo_do_exemplo_nao_formal(): void
     {
         Http::fake(['*listarSeries' => Http::response([
