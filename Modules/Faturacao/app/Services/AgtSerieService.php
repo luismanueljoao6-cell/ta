@@ -86,6 +86,198 @@ class AgtSerieService
         return $this->guardar($empresa, $tipoDocumento, $ano, $estabelecimento, $contingencia, $resultado);
     }
 
+    /**
+     * Consulta as séries oficiais do contribuinte e reconcilia apenas códigos
+     * que já existem localmente. Nunca cria séries a partir de uma listagem.
+     *
+     * @param  array{seriesCode?: string, seriesYear?: int, seriesStatus?: string, documentType?: string, establishmentNumber?: string}  $filtros
+     * @return array{consultadas: int, reconciliadas: int, desconhecidas: int}
+     */
+    public function listar(Empresa $empresa, array $filtros = []): array
+    {
+        $nif = trim((string) $empresa->nif);
+
+        if ($nif === '') {
+            throw new InvalidArgumentException('A empresa não tem NIF configurado.');
+        }
+
+        $permitidos = ['seriesCode', 'seriesYear', 'seriesStatus', 'documentType', 'establishmentNumber'];
+        foreach ($filtros as $campo => $valor) {
+            if (! in_array($campo, $permitidos, true)) {
+                throw new InvalidArgumentException("Filtro AGT '{$campo}' não suportado.");
+            }
+            if (! is_string($valor) && ! is_int($valor)) {
+                throw new InvalidArgumentException("Filtro AGT '{$campo}' tem tipo inválido.");
+            }
+        }
+
+        if (isset($filtros['seriesStatus']) && ! in_array($filtros['seriesStatus'], ['A', 'U', 'F'], true)) {
+            throw new InvalidArgumentException('O filtro seriesStatus deve ser A, U ou F.');
+        }
+
+        $pedido = [
+            'schemaVersion' => '2.0',
+            'taxRegistrationNumber' => $nif,
+            'submissionTimeStamp' => now()->utc()->format('Y-m-d\\TH:i:s\\Z'),
+            'softwareInfo' => $this->assinaturas->softwareInfo(incluirVersaoAssinatura: false),
+            'jwsSignature' => $this->assinaturas->assinarRequisicao((int) $empresa->id, [
+                'taxRegistrationNumber' => $nif,
+            ]),
+        ];
+
+        foreach ($permitidos as $campo) {
+            if (array_key_exists($campo, $filtros)) {
+                $pedido[$campo] = $filtros[$campo];
+            }
+        }
+
+        $resposta = $this->cliente->listarSeries(Jws::canonico($pedido));
+        $dados = $resposta['corpo'];
+
+        if ($resposta['http'] !== 200) {
+            $erros = AgtClient::normalizarErros($dados['errorList'] ?? $dados['requestErrorList'] ?? []);
+            throw $erros !== []
+                ? AgtException::rejeitado($erros)
+                : AgtException::respostaInesperada($resposta['http']);
+        }
+
+        if (isset($dados['resultCode']) && (string) $dados['resultCode'] !== '1') {
+            $erros = AgtClient::normalizarErros($dados['errorList'] ?? []);
+            throw $erros !== []
+                ? AgtException::rejeitado($erros)
+                : AgtException::configuracaoInvalida('a AGT devolveu um resultCode inesperado ao listar séries.');
+        }
+
+        $quantidade = $dados['seriesResultCount'] ?? null;
+        $lista = $dados['seriesInfo'] ?? null;
+
+        // A documentação formal exige seriesInfo. O typo "seriresInfo" surge
+        // num exemplo ilustrativo e não é aceite como resposta válida.
+        if ((! is_int($quantidade) && (! is_string($quantidade) || ! ctype_digit($quantidade)))
+            || ! is_array($lista)
+            || (int) $quantidade !== count($lista)) {
+            throw AgtException::configuracaoInvalida('resposta listarSeries malformada: seriesResultCount e seriesInfo têm de existir e corresponder.');
+        }
+
+        $normalizadas = [];
+        $codigos = [];
+
+        foreach ($lista as $item) {
+            if (! is_array($item)) {
+                throw AgtException::configuracaoInvalida('resposta listarSeries contém uma entrada que não é objecto.');
+            }
+
+            $codigo = $item['seriesCode'] ?? null;
+            $ano = $item['seriesYear'] ?? null;
+            $tipo = $item['documentType'] ?? null;
+            $estado = $item['seriesStatus'] ?? null;
+            $dataCriacao = $item['seriesCreationDate'] ?? null;
+            $primeiroAprovado = $item['firstDocumentApproved'] ?? null;
+            $ultimoAprovado = $item['lastDocumentApproved'] ?? null;
+            $metodo = $item['invoicingMethod'] ?? null;
+            $contingencia = $item['seriesContingencyIndicator'] ?? null;
+
+            if (! is_string($codigo) || trim($codigo) === ''
+                || (! is_int($ano) && (! is_string($ano) || ! ctype_digit($ano)))
+                || ! is_string($tipo) || strlen($tipo) !== 2
+                || ! in_array($estado, ['A', 'U', 'F'], true)
+                || ! is_string($dataCriacao) || ! preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dataCriacao)
+                || ! checkdate((int) substr($dataCriacao, 5, 2), (int) substr($dataCriacao, 8, 2), (int) substr($dataCriacao, 0, 4))
+                || ! is_string($primeiroAprovado) || trim($primeiroAprovado) === ''
+                || ! is_string($ultimoAprovado) || trim($ultimoAprovado) === ''
+                || ! in_array($metodo, ['FEPC', 'FESF', 'SF'], true)
+                || ! in_array($contingencia, ['N', 'C'], true)) {
+                throw AgtException::configuracaoInvalida('resposta listarSeries contém uma série incompleta ou com valores fora do contrato oficial.');
+            }
+
+            if (isset($codigos[$codigo])) {
+                throw AgtException::configuracaoInvalida('resposta listarSeries contém códigos de série duplicados.');
+            }
+            $codigos[$codigo] = true;
+
+            foreach (['firstDocumentCreated', 'lastDocumentCreated'] as $opcional) {
+                if (array_key_exists($opcional, $item) && $item[$opcional] !== null && ! is_string($item[$opcional])) {
+                    throw AgtException::configuracaoInvalida("resposta listarSeries contém {$opcional} com tipo inválido.");
+                }
+            }
+
+            $normalizadas[] = [
+                'seriesCode' => trim($codigo),
+                'seriesYear' => (int) $ano,
+                'documentType' => $tipo,
+                'seriesStatus' => $estado,
+                'seriesCreationDate' => $dataCriacao,
+                'firstDocumentApproved' => $primeiroAprovado,
+                'lastDocumentApproved' => $ultimoAprovado,
+                'firstDocumentCreated' => $item['firstDocumentCreated'] ?? null,
+                'lastDocumentCreated' => $item['lastDocumentCreated'] ?? null,
+                'invoicingMethod' => $metodo,
+                'seriesContingencyIndicator' => $contingencia,
+            ];
+        }
+
+        return $this->tenantManager->semTenant(function () use ($empresa, $normalizadas): array {
+            $reconciliadas = 0;
+            $desconhecidas = 0;
+
+            DB::transaction(function () use ($empresa, $normalizadas, &$reconciliadas, &$desconhecidas): void {
+                foreach ($normalizadas as $item) {
+                    $serie = Serie::query()
+                        ->where('empresa_id', $empresa->id)
+                        ->where('agt_codigo', $item['seriesCode'])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $serie
+                        || $serie->tipo_documento !== $item['documentType']
+                        || (int) $serie->ano !== $item['seriesYear']
+                        || $serie->contingencia !== $item['seriesContingencyIndicator']) {
+                        $desconhecidas++;
+                        continue;
+                    }
+
+                    // Uma leitura antiga nunca reabre uma série já fechada localmente.
+                    $estado = $serie->estado_agt === 'F' && $item['seriesStatus'] !== 'F'
+                        ? 'F'
+                        : $item['seriesStatus'];
+                    $consultadoEm = now();
+
+                    $serie->update([
+                        'estado_agt' => $estado,
+                        'metodo_faturacao_agt' => $item['invoicingMethod'],
+                        'agt_data_criacao' => $item['seriesCreationDate'],
+                        'agt_primeiro_documento_aprovado' => $item['firstDocumentApproved'],
+                        'agt_ultimo_documento_aprovado' => $item['lastDocumentApproved'],
+                        'agt_primeiro_documento_criado' => $item['firstDocumentCreated'],
+                        'agt_ultimo_documento_criado' => $item['lastDocumentCreated'],
+                        'agt_sincronizada_em' => $consultadoEm,
+                    ]);
+
+                    $snapshot = json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                    DB::table('agt_series_reconciliacoes')->insert([
+                        'empresa_id' => $empresa->id,
+                        'serie_id' => $serie->id,
+                        'estado_agt' => $estado,
+                        'metodo_faturacao_agt' => $item['invoicingMethod'],
+                        'resposta_hash' => hash('sha256', $snapshot),
+                        'dados_resposta' => $snapshot,
+                        'consultado_em' => $consultadoEm,
+                        'created_at' => $consultadoEm,
+                        'updated_at' => $consultadoEm,
+                    ]);
+
+                    $reconciliadas++;
+                }
+            });
+
+            return [
+                'consultadas' => count($normalizadas),
+                'reconciliadas' => $reconciliadas,
+                'desconhecidas' => $desconhecidas,
+            ];
+        });
+    }
+
     /** @param  array<string, mixed>  $resultado  seriesFEResult */
     protected function guardar(Empresa $empresa, string $tipoDocumento, int $ano, string $estabelecimento, string $contingencia, array $resultado): Serie
     {
