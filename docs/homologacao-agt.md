@@ -49,12 +49,19 @@ Este documento separa a implementação e a cobertura de testes internos daquilo
   com a especificação da AGT; nunca para desbloquear a exportação.
 - Testes: `AbatimentoReconciliacaoSafTTest`, `AbatimentoIdempotenciaConcorrenteTest`.
 
-## 5. H10 — arquivo de chaves públicas e documentos históricos
+## 5. H10 — separação, arquivo e rotação das chaves
 
-- A implementação guarda a chave pública e o fingerprint por combinação `empresa_id + versao`. O arquivo é imutável por versão: tentar reutilizar a mesma versão com outra chave interrompe a emissão.
-- Antes da submissão à AGT e da publicação do SAF-T, o JWS é verificado com a chave pública arquivada para a empresa e a versão exacta do documento. O payload assinado também é comparado com os dados fiscais persistidos. Não se usa a chave actualmente instalada para validar automaticamente documentos antigos.
-- Documentos emitidos antes desta migração podem não ter chave pública arquivada. Esses documentos ficam bloqueados para submissão até a chave original ser recuperada e associada à versão correcta; não se deve preencher o histórico com a chave actual por conveniência.
-- **Pendente de confirmação externa:** o âmbito jurídico/técnico da chave (produtor do software vs. empresa emitente), a forma de comunicação à AGT e o processo de rotação têm de ser confirmados na documentação técnica vigente e em homologação. A implementação técnica não constitui prova de aceitação pela AGT. Os testes novos de assinatura e rotação aguardam a execução completa da CI.
+A documentação oficial da AGT, em *Gestão de Certificados e Chaves*, distingue expressamente os titulares e a origem das chaves:
+
+- `jwsDocumentSignature` e `jwsSignature` usam a chave privada do contribuinte. A AGT emite o par de chaves do contribuinte e disponibiliza-o na conta do portal do contribuinte.
+- `jwsSoftwareSignature` usa a chave privada própria do produtor do software. O produtor gera localmente o par RSA e submete a chave pública durante o registo do software no portal do parceiro; a chave privada permanece no ambiente do produtor.
+- Em caso de comprometimento da chave do software, a documentação determina revogar a chave comprometida, gerar um novo par, registar a nova chave pública e marcar a antiga como revogada no portal. A documentação consultada também esclarece que documentos já processados e aceites permanecem válidos se a assinatura for tecnicamente válida; novas submissões com a chave revogada deixam de ser aceites.
+
+A implementação actual acompanha esta separação: `AssinaturaFiscalService` resolve a chave do contribuinte por NIF e arquiva a chave pública/fingerprint por `empresa_id + versao`; `AgtAssinaturaService` usa uma chave separada do produtor para `jwsSoftwareSignature`. O arquivo por empresa/versão é imutável: reutilizar a mesma versão com outra chave interrompe a emissão.
+
+Antes da submissão à AGT e da publicação do SAF-T, o JWS é verificado com a chave pública arquivada para a empresa e a versão exacta do documento. O payload assinado também é comparado com os dados fiscais persistidos. Não se usa a chave actualmente instalada para validar automaticamente documentos antigos. Documentos emitidos antes desta migração podem não ter chave pública arquivada; ficam bloqueados até a chave original ser recuperada e associada à versão correcta.
+
+**Pendente de validação operacional em HML:** confirmar o procedimento de obtenção e instalação da chave do contribuinte, testar a assinatura de pedidos/documentos com a chave correspondente, testar a rotação da chave do software e verificar a continuidade de documentos históricos. A definição dos titulares já não é uma pendência normativa. Esta documentação não constitui prova de homologação nem de aceitação pela AGT.
 
 ## 6. H11 — SAF-T AO / Payments (XSD 1.01_01)
 
