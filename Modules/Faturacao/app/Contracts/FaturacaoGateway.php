@@ -56,7 +56,7 @@ interface FaturacaoGateway
     public function emitirRecibo(
         int $empresaId,
         int $clienteId,
-        string|int $valor,
+        string|int|null $valor,
         string $meioPagamento,
         string $chaveIdempotencia,
         ?int $faturaId = null,
