@@ -1157,7 +1157,7 @@ class AgtSubmissaoTest extends TestCase
         try {
             $servico->reenviar($submissao);
             $this->fail('Um erro local de construção do documento não pode ser tratado como falha de rede.');
-        } catch (\\DomainException $e) {
+        } catch (\DomainException $e) {
             $this->assertStringContainsString('Só se pode reenviar uma submissão em erro técnico', $e->getMessage());
         }
 
