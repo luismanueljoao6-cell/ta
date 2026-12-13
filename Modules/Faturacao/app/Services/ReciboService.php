@@ -2,6 +2,7 @@
 
 namespace Modules\Faturacao\Services;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Faturacao\Models\Cliente;
@@ -42,8 +43,9 @@ class ReciboService
         string $meioPagamento,
         ?int $faturaId = null,
         ?string $saftPaymentMechanism = null,
+        ?string $chaveIdempotencia = null,
     ): Recibo {
-        return $this->emitirTipo('RC', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
+        return $this->emitirTipo('RC', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism, $chaveIdempotencia);
     }
 
     /**
@@ -62,8 +64,9 @@ class ReciboService
         string $meioPagamento,
         int $faturaId,
         ?string $saftPaymentMechanism = null,
+        ?string $chaveIdempotencia = null,
     ): Recibo {
-        return $this->emitirTipo('RG', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism);
+        return $this->emitirTipo('RG', $empresaId, $clienteId, $valor, $meioPagamento, $faturaId, $saftPaymentMechanism, $chaveIdempotencia);
     }
 
     /** @throws Throwable */
@@ -75,11 +78,19 @@ class ReciboService
         string $meioPagamento,
         ?int $faturaId,
         ?string $saftPaymentMechanism,
+        ?string $chaveIdempotencia,
     ): Recibo {
         $centimos = Dinheiro::centimos($valor);
 
         if ($centimos <= 0) {
             throw new \InvalidArgumentException('O valor do recibo tem de ser superior a zero.');
+        }
+
+        if ($chaveIdempotencia !== null
+            && (strlen($chaveIdempotencia) < 8
+                || strlen($chaveIdempotencia) > 100
+                || ! preg_match('/\A[A-Za-z0-9][A-Za-z0-9._:-]{7,99}\z/D', $chaveIdempotencia))) {
+            throw new \InvalidArgumentException('A chave de idempotência do recibo é inválida.');
         }
 
         if (! in_array($meioPagamento, self::MEIOS_PAGAMENTO, true)) {
@@ -127,8 +138,18 @@ class ReciboService
             throw new \DomainException('A emissão de recibos RG com AGT activa aguarda homologação da alocação por linha em ambiente HML (FATURACAO_AGT_RG_ALOCACAO_HOMOLOGADA).');
         }
 
+        $pedidoHash = hash('sha256', json_encode([
+            'tipo' => $tipo,
+            'empresa_id' => $empresaId,
+            'cliente_id' => $clienteId,
+            'valor_centimos' => $centimos,
+            'meio_pagamento' => $meioPagamento,
+            'fatura_id' => $faturaId,
+            'saft_payment_mechanism' => $mecanismoPagamento,
+        ], JSON_THROW_ON_ERROR));
+
         try {
-            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento) {
+            return DB::transaction(function () use ($tipo, $empresaId, $clienteId, $centimos, $meioPagamento, $faturaId, $mecanismoPagamento, $chaveIdempotencia, $pedidoHash) {
                 GuardaEmissao::garantir($empresaId);
 
                 $cliente = Cliente::withoutGlobalScopes()->where('empresa_id', $empresaId)->find($clienteId);
@@ -137,8 +158,24 @@ class ReciboService
                     throw new \DomainException('O cliente não pertence a esta empresa.');
                 }
 
-                if ($faturaId !== null) {
-                    $this->validarFatura($empresaId, $clienteId, $faturaId, $centimos);
+                $fatura = $faturaId !== null
+                    ? $this->bloquearFatura($empresaId, $clienteId, $faturaId)
+                    : null;
+
+                if ($chaveIdempotencia !== null) {
+                    $existente = Recibo::withoutGlobalScopes()
+                        ->where('empresa_id', $empresaId)
+                        ->where('chave_idempotencia', $chaveIdempotencia)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existente) {
+                        return $this->confirmarRepeticaoIdempotente($existente, $pedidoHash);
+                    }
+                }
+
+                if ($fatura !== null) {
+                    $this->validarSaldoDaFatura($fatura, $centimos);
                 }
 
                 $alocacoesFiscais = $tipo === 'RG' && config('faturacao.agt.ativo')
@@ -151,6 +188,8 @@ class ReciboService
                     'serie_id' => $this->numeracaoService->obterOuCriarSerie($empresaId, $tipo)->id,
                     'cliente_id' => $clienteId,
                     'fatura_id' => $faturaId,
+                    'chave_idempotencia' => $chaveIdempotencia,
+                    'pedido_idempotencia_hash' => $chaveIdempotencia !== null ? $pedidoHash : null,
                     'estado' => 'rascunho',
                     'valor' => Dinheiro::formatar($centimos),
                     'moeda' => 'AOA',
@@ -196,6 +235,19 @@ class ReciboService
 
                 return Recibo::withoutGlobalScopes()->findOrFail($recibo->id);
             }, attempts: 5);
+        } catch (QueryException $e) {
+            if ($chaveIdempotencia !== null && $this->conflitoDeChaveIdempotencia($e)) {
+                $existente = Recibo::withoutGlobalScopes()
+                    ->where('empresa_id', $empresaId)
+                    ->where('chave_idempotencia', $chaveIdempotencia)
+                    ->first();
+
+                if ($existente) {
+                    return $this->confirmarRepeticaoIdempotente($existente, $pedidoHash);
+                }
+            }
+
+            throw $e;
         } catch (Throwable $e) {
             Log::error('Falha ao emitir recibo', [
                 'empresa_id' => $empresaId,
@@ -207,8 +259,8 @@ class ReciboService
         }
     }
 
-    /** Lock na fatura serializa recibos concorrentes; o total recebido nunca excede o da fatura. */
-    protected function validarFatura(int $empresaId, int $clienteId, int $faturaId, int $centimos): void
+    /** Bloqueia a fatura antes da pesquisa idempotente para serializar repetições concorrentes. */
+    protected function bloquearFatura(int $empresaId, int $clienteId, int $faturaId): Fatura
     {
         $fatura = Fatura::withoutGlobalScopes()
             ->where('empresa_id', $empresaId)
@@ -223,11 +275,42 @@ class ReciboService
             throw new \DomainException('O cliente do recibo tem de ser o da fatura.');
         }
 
-        [$jaRecebido, $creditado, $debitado, $abatido] = $this->recebidoECreditado($empresaId, $faturaId);
+        return $fatura;
+    }
+
+    /** O saldo é validado depois da pesquisa idempotente, para uma repetição não consumir saldo duas vezes. */
+    protected function validarSaldoDaFatura(Fatura $fatura, int $centimos): void
+    {
+        [$jaRecebido, $creditado, $debitado, $abatido] = $this->recebidoECreditado(
+            (int) $fatura->empresa_id,
+            (int) $fatura->id,
+        );
 
         if ($jaRecebido + $centimos > Dinheiro::centimos($fatura->valor_total) + $debitado - $creditado - $abatido) {
             throw new \DomainException('O total recebido excede o valor em dívida da fatura (já deduzidas as notas de crédito).');
         }
+    }
+
+    protected function confirmarRepeticaoIdempotente(Recibo $existente, string $pedidoHash): Recibo
+    {
+        if (! is_string($existente->pedido_idempotencia_hash)
+            || ! hash_equals($existente->pedido_idempotencia_hash, $pedidoHash)) {
+            throw new \DomainException('A chave de idempotência já foi utilizada com dados diferentes. Inicia uma nova operação para este pagamento.');
+        }
+
+        if (! $existente->estaEmitido()) {
+            throw new \DomainException('A operação de recibo já existe, mas ainda não está num estado fiscal final. É necessária análise técnica.');
+        }
+
+        return $existente;
+    }
+
+    protected function conflitoDeChaveIdempotencia(QueryException $erro): bool
+    {
+        $mensagem = $erro->getMessage();
+
+        return str_contains($mensagem, 'recibos_empresa_id_chave_idempotencia_uq')
+            || str_contains($mensagem, 'recibos.empresa_id, recibos.chave_idempotencia');
     }
 
     /**
