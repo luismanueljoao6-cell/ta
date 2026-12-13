@@ -171,7 +171,7 @@ class ReciboMeioPagamentoServicoTest extends TestCase
             'pagamento-teste-0002',
         );
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         $this->expectExceptionMessage('A chave de idempotência já foi utilizada com dados diferentes.');
 
         $servico->emitir(
