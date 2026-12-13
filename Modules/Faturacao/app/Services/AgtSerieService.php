@@ -175,6 +175,7 @@ class AgtSerieService
         // num exemplo ilustrativo e não é aceite como resposta válida.
         if (! is_int($quantidade)
             || ! is_array($lista)
+            || ! array_is_list($lista)
             || $quantidade !== count($lista)) {
             throw AgtException::configuracaoInvalida('resposta listarSeries malformada: seriesResultCount e seriesInfo têm de existir e corresponder.');
         }
@@ -210,6 +211,7 @@ class AgtSerieService
                 throw AgtException::configuracaoInvalida('resposta listarSeries contém uma série incompleta ou com valores fora do contrato oficial.');
             }
 
+            $codigo = trim($codigo);
             $primeiroAprovadoNumero = $this->numeroDe($primeiroAprovado);
             $ultimoAprovadoNumero = $this->numeroDe($ultimoAprovado);
             if ($primeiroAprovadoNumero < 1 || $ultimoAprovadoNumero < $primeiroAprovadoNumero) {
@@ -296,20 +298,20 @@ class AgtSerieService
                     ]);
 
                     $snapshot = json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-                    DB::table('agt_series_reconciliacoes')->updateOrInsert(
-                        [
-                            'serie_id' => $serie->id,
-                            'resposta_hash' => hash('sha256', $snapshot),
-                        ],
-                        [
+                    DB::table('agt_series_reconciliacoes')->upsert(
+                        [[
                             'empresa_id' => $empresa->id,
+                            'serie_id' => $serie->id,
                             'estado_agt' => $estado,
                             'metodo_faturacao_agt' => $item['invoicingMethod'],
+                            'resposta_hash' => hash('sha256', $snapshot),
                             'dados_resposta' => $snapshot,
                             'consultado_em' => $consultadoEm,
-                            'updated_at' => $consultadoEm,
                             'created_at' => $consultadoEm,
-                        ],
+                            'updated_at' => $consultadoEm,
+                        ]],
+                        ['serie_id', 'resposta_hash'],
+                        ['empresa_id', 'estado_agt', 'metodo_faturacao_agt', 'dados_resposta', 'consultado_em', 'updated_at'],
                     );
 
                     $reconciliadas++;
