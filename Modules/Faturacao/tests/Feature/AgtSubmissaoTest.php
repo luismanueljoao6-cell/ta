@@ -955,6 +955,41 @@ class AgtSubmissaoTest extends TestCase
         $this->assertSame($requestIdOriginal, $submissao->request_id);
     }
 
+    public function test_resposta_tardia_nao_substitui_estado_terminal_gravado_durante_a_consulta(): void
+    {
+        $this->emitirFatura();
+        $servico = app(AgtSubmissaoService::class);
+        $servico->enviarPendentes();
+
+        $submissao = AgtSubmissao::query()->firstOrFail();
+
+        // Simula uma transição terminal concorrente enquanto a chamada HTTP está em curso.
+        Http::fake([
+            '*obterEstado' => function () use ($submissao) {
+                AgtSubmissao::query()->whereKey($submissao->id)->update([
+                    'estado' => AgtSubmissao::CANCELADO_AGT,
+                    'erros' => json_encode([['codigo' => 'CANCELAMENTO_CONCORRENTE', 'descricao' => 'Estado terminal concorrente.']], JSON_THROW_ON_ERROR),
+                ]);
+
+                return Http::response([
+                    'resultCode' => 0,
+                    'documentStatusList' => [[
+                        'documentNo' => $submissao->documento_no,
+                        'documentStatus' => 'V',
+                    ]],
+                ], 200);
+            },
+        ]);
+
+        $resultado = $servico->consultarEstados();
+
+        $submissao->refresh();
+
+        $this->assertSame(0, $resultado['validos']);
+        $this->assertSame(AgtSubmissao::CANCELADO_AGT, $submissao->estado);
+        $this->assertSame('CANCELAMENTO_CONCORRENTE', $submissao->erros[0]['codigo']);
+    }
+
     public function test_resultado_9_da_agt_fica_em_estado_terminal_sem_reenvio(): void
     {
         $this->emitirFatura();
