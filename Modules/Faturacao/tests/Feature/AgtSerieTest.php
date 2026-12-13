@@ -378,6 +378,14 @@ class AgtSerieTest extends TestCase
             $this->assertStringContainsString('reconciliada e elegível', $e->getMessage());
         }
 
+        $this->marcarSerieReconciliada($serie, 'F', 'FESF');
+        try {
+            app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT');
+            $this->fail('Uma série fechada não pode ser usada na emissão.');
+        } catch (AgtException $e) {
+            $this->assertStringContainsString('reconciliada e elegível', $e->getMessage());
+        }
+
         $this->marcarSerieReconciliada($serie, 'U', 'FESF');
         $this->assertSame('FT FT6325S2C/1', app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento']);
     }
