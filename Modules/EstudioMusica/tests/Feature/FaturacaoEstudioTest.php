@@ -615,4 +615,29 @@ class FaturacaoEstudioTest extends TestCase
 
         $this->faturacao->gerarFaturaSinal($this->projeto());
     }
+
+    public function test_migracao_recupera_criacao_parcial_dos_triggers_de_vinculos_fiscais_mysql(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('A recuperação dos triggers fiscais é validada no job MySQL.');
+        }
+
+        DB::unprepared('DROP TRIGGER IF EXISTS recibo_empresa_vinculo_projeto_update');
+
+        $migracao = require base_path('Modules/EstudioMusica/database/migrations/2026_12_13_000003_proteger_empresa_em_vinculos_fiscais_projeto.php');
+        $migracao->up();
+
+        $triggers = DB::selectOne(
+            'SELECT COUNT(*) AS total FROM information_schema.TRIGGERS
+             WHERE TRIGGER_SCHEMA = DATABASE()
+               AND TRIGGER_NAME IN (?, ?, ?)',
+            [
+                'projeto_musical_empresa_vinculos_fiscais_update',
+                'fatura_empresa_vinculo_projeto_update',
+                'recibo_empresa_vinculo_projeto_update',
+            ],
+        );
+
+        $this->assertSame(3, (int) $triggers->total);
+    }
 }
