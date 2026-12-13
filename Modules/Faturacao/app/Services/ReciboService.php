@@ -190,9 +190,6 @@ class ReciboService
                     $this->validarSaldoDaFatura($fatura, $centimos);
                 }
 
-                // A guarda só se aplica a uma operação nova; repetições já emitidas foram devolvidas acima.
-                GuardaEmissao::garantir($empresaId);
-
                 $alocacoesFiscais = $tipo === 'RG' && config('faturacao.agt.ativo')
                     ? $this->construirAlocacoesFiscais($empresaId, (int) $faturaId, $centimos)
                     : null;
