@@ -72,7 +72,7 @@ class ProjetoMusicalController extends Controller
         return redirect()->route('estudiomusica.projetos.show', $projeto)->with('sucesso', 'Projeto criado.');
     }
 
-    public function show(int $projeto): View
+    public function show(Request $request, int $projeto): View
     {
         $projeto = ProjetoMusical::with([
             'faixas.versoes.marcadores', 'sessoes.salaEstudio', 'sessoes.engenheiro', 'cliente', 'faturas', 'recibos',
