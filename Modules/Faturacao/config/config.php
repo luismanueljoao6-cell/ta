@@ -14,16 +14,15 @@ return [
     | assinado como JWS compacto, algoritmo RS256 (RSA + SHA-256), sobre o
     | objecto JSON do documento, com chave RSA de pelo menos 2048 bits.
     |
-    | Comportamento técnico actual: a aplicação resolve a chave documental
-    | por NIF em {chaves_dir}/{NIF}.pem. A titularidade normativa desta chave,
-    | a sua origem/provisionamento e a relação com jwsSignature continuam
-    | pendentes de confirmação formal da AGT (H10 em docs/homologacao-agt.md).
-    | Não assumir que o modelo por NIF está homologado nem activar produção
-    | com base apenas nesta configuração.
-    |
-    | A chave usada em jwsSoftwareSignature é separada e configurada pelo
-    | produtor do software. A finalidade e o titular de cada chave devem ser
-    | confirmados na especificação vigente antes da integração de produção.
+    | H10 — A documentação oficial da AGT distingue as chaves:
+    | - jwsDocumentSignature e jwsSignature: chave privada do contribuinte,
+    |   emitida pela AGT e disponibilizada no portal do contribuinte. A aplicação
+    |   resolve-a por NIF em {chaves_dir}/{NIF}.pem.
+    | - jwsSoftwareSignature: chave privada própria do produtor do software;
+    |   a chave pública é registada no portal do parceiro. Em caso de compromisso,
+    |   gerar novo par, registar a nova chave pública e revogar a anterior.
+    | A confirmação operacional de disponibilização e rotação em HML continua
+    | necessária; nunca committes chaves privadas para o Git.
     | NUNCA committes chaves privadas para o Git.
     */
     // `?:` e não o 2.º argumento de env(): uma variável presente mas vazia
