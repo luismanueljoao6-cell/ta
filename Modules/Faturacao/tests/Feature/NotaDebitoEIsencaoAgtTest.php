@@ -77,6 +77,9 @@ class NotaDebitoEIsencaoAgtTest extends TestCase
         foreach (['FT', 'NC', 'ND'] as $tipo) {
             app(AgtSerieService::class)->solicitar($this->empresa, $tipo, now()->year);
         }
+        \\Illuminate\\Support\\Facades\\DB::table('series')
+            ->where('empresa_id', $this->empresa->id)
+            ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
     }
 
     protected function gerarChave(string $caminho): string
