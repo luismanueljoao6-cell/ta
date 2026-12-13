@@ -331,7 +331,7 @@ class AgtSubmissaoService
         }
 
         // Aceite — ou pedido duplicado (E09), caso em que a AGT devolve o requestID original.
-        if ($requestId !== '') {
+        if ($http === 200 && $requestId !== '') {
             // A AGT já aceitou o lote. Persistir o requestID e o estado de
             // todos os documentos numa única transacção evita deixar apenas
             // parte do lote marcado como enviado se uma gravação falhar.
