@@ -19,6 +19,7 @@ class GuardarReciboRequest extends FormRequest
 
         return [
             'fatura_id' => ['required', 'integer', Rule::exists('faturas', 'id')->where('empresa_id', $empresaId)],
+            'chave_idempotencia' => ['required', 'uuid'],
             'valor' => ['required', 'numeric', 'decimal:0,2', 'min:0.01', 'max:999999999999.99'],
             'meio_pagamento' => ['required', 'string', Rule::in(array_keys((array) config('faturacao.meios_pagamento', [])))],
             'saft_payment_mechanism' => ['nullable', 'required_if:meio_pagamento,multicaixa', 'string', Rule::in(['MB', 'CD', 'CC'])],
