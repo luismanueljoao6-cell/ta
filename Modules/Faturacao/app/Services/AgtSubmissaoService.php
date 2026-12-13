@@ -613,21 +613,33 @@ class AgtSubmissaoService
         DB::transaction(function () use ($grupo, $estados, &$res): void {
             foreach ($grupo as $submissao) {
                 $item = $estados[$submissao->documento_no] ?? null;
+                $actualizacao = ['ultima_consulta_em' => now(), 'updated_at' => now()];
 
                 if ($item === null) {
-                    $submissao->update(['ultima_consulta_em' => now()]);
-                    $res['pendentes']++;
+                    $chave = 'pendentes';
                 } elseif ($item['documentStatus'] === 'V') {
-                    $submissao->update(['estado' => AgtSubmissao::VALIDO, 'validado_em' => now(), 'ultima_consulta_em' => now(), 'erros' => null]);
-                    $res['validos']++;
+                    $actualizacao += [
+                        'estado' => AgtSubmissao::VALIDO,
+                        'validado_em' => now(),
+                        'erros' => null,
+                    ];
+                    $chave = 'validos';
                 } else {
-                    $submissao->update([
+                    $actualizacao += [
                         'estado' => AgtSubmissao::INVALIDO,
-                        'ultima_consulta_em' => now(),
-                        'erros' => AgtClient::normalizarErros($item['errorList'] ?? []),
-                    ]);
-                    $res['invalidos']++;
+                        'erros' => json_encode(AgtClient::normalizarErros($item['errorList'] ?? []), JSON_THROW_ON_ERROR),
+                    ];
+                    $chave = 'invalidos';
                 }
+
+                // Só actualizar se o documento continuar num estado consultável.
+                // Uma resposta tardia não reabre nem substitui um estado terminal.
+                $alteradas = AgtSubmissao::query()
+                    ->whereKey($submissao->id)
+                    ->whereIn('estado', [AgtSubmissao::ENVIADO, AgtSubmissao::AGUARDA_INTERVENCAO])
+                    ->update($actualizacao);
+
+                $res[$chave] += $alteradas;
             }
         });
 
