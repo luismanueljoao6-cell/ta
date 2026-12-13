@@ -192,7 +192,7 @@ class AgtSubmissaoService
         }
 
         return match ($submissao->estado) {
-            AgtSubmissao::ERRO => true,
+            AgtSubmissao::ERRO => ($submissao->erros[0]['codigo'] ?? null) === 'REDE',
             AgtSubmissao::AGUARDA_INTERVENCAO => ($submissao->erros[0]['codigo'] ?? null) === 'PAYLOAD_DIVERGENTE',
             default => false,
         };
