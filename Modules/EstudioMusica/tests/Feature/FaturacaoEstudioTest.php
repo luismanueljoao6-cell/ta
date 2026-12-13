@@ -18,6 +18,7 @@ use Modules\Faturacao\Contracts\FaturacaoGateway;
 use Modules\Faturacao\Models\Cliente;
 use Modules\Faturacao\Models\NotaCreditoDebito;
 use Modules\Faturacao\Models\Produto;
+use Modules\Faturacao\Models\Recibo;
 use Modules\Faturacao\Models\Serie;
 use Modules\Faturacao\Services\NotaCreditoDebitoService;
 use Modules\Faturacao\Services\ReciboService;
@@ -91,6 +92,21 @@ class FaturacaoEstudioTest extends TestCase
         }
 
         return ProjetoMusical::create($dados);
+    }
+
+    protected function reciboDeOutraEmpresa(ProjetoMusical $projeto): Recibo
+    {
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Outro Estúdio de Recibos', 'nif' => '400000039']);
+
+        return app(TenantManager::class)->semTenant(function () use ($outraEmpresa) {
+            $outroCliente = Cliente::create([
+                'empresa_id' => $outraEmpresa->id,
+                'nome' => 'Outro Artista de Recibos',
+            ]);
+            $faturaAlheia = $this->faturaEmitida($outraEmpresa->id, $outroCliente->id, 1140);
+
+            return $this->reciboEmitido($faturaAlheia, '1140.00');
+        });
     }
 
     protected function concluirProjeto(ProjetoMusical $projeto): ProjetoMusical
@@ -396,6 +412,40 @@ class FaturacaoEstudioTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    public function test_base_de_dados_impede_associar_recibo_de_outra_empresa_ao_projeto(): void
+    {
+        $projeto = $this->projeto();
+        $reciboAlheio = $this->reciboDeOutraEmpresa($projeto);
+
+        $this->assertNotSame((int) $projeto->empresa_id, (int) $reciboAlheio->empresa_id);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('projeto_musical_recibo')->insert([
+            'projeto_musical_id' => $projeto->id,
+            'recibo_id' => $reciboAlheio->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function test_base_de_dados_impede_actualizar_vinculo_para_recibo_de_outra_empresa(): void
+    {
+        $projeto = $this->projeto();
+        $fatura = $this->faturaEmitida($this->empresa->id, $this->cliente->id, 1140);
+        $recibo = $this->reciboEmitido($fatura, '1140.00');
+        $projeto->recibos()->attach($recibo->id);
+
+        $reciboAlheio = $this->reciboDeOutraEmpresa($projeto);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('projeto_musical_recibo')
+            ->where('projeto_musical_id', $projeto->id)
+            ->where('recibo_id', $recibo->id)
+            ->update(['recibo_id' => $reciboAlheio->id]);
     }
 
     public function test_abatimento_de_adiantamento_fica_bloqueado_sem_homologacao(): void
