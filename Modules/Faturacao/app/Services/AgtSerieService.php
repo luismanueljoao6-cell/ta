@@ -293,7 +293,9 @@ class AgtSerieService
                         'agt_ultimo_documento_aprovado' => $item['lastDocumentApproved'],
                         'agt_primeiro_documento_criado' => $item['firstDocumentCreated'],
                         'agt_ultimo_documento_criado' => $item['lastDocumentCreated'],
-                        // Sincroniza o limite oficial, sem tocar em ultimo_numero.
+                        // Mantém a posição consumida e salta qualquer intervalo anterior
+                        // ao primeiro número que a AGT aprovou para esta série.
+                        'ultimo_numero' => max((int) $serie->ultimo_numero, $item['firstDocumentApprovedNumber'] - 1),
                         'quantidade_autorizada' => $item['lastDocumentApprovedNumber'] - $item['firstDocumentApprovedNumber'] + 1,
                         'ultimo_numero_autorizado' => $item['lastDocumentApprovedNumber'],
                         'agt_sincronizada_em' => $consultadoEm,
