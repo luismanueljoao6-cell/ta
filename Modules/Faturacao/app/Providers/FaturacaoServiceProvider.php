@@ -8,6 +8,7 @@ use Modules\Core\Services\MenuRegistry;
 use Modules\Core\Services\TenantProvisionerRegistry;
 use Modules\Faturacao\Console\AuditarSnapshotsFiscaisCommand;
 use Modules\Faturacao\Console\CorrigirDocumentoAgtCommand;
+use Modules\Faturacao\Console\ListarSeriesAgtCommand;
 use Modules\Faturacao\Console\ReenviarAgtCommand;
 use Modules\Faturacao\Console\SincronizarAgtCommand;
 use Modules\Faturacao\Console\SolicitarSerieAgtCommand;
@@ -51,6 +52,7 @@ class FaturacaoServiceProvider extends ServiceProvider
             AuditarSnapshotsFiscaisCommand::class,
             VerificarCadeiaFiscalCommand::class,
             SolicitarSerieAgtCommand::class,
+            ListarSeriesAgtCommand::class,
             SincronizarAgtCommand::class,
             CorrigirDocumentoAgtCommand::class,
             ReenviarAgtCommand::class,
