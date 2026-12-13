@@ -329,7 +329,7 @@ class AgtSerieTest extends TestCase
         $this->assertSame('U', $serie->fresh()->estado_agt);
     }
 
-    public function test_listar_series_rejeita_o_typo_seriresInfo_do_exemplo_nao_formal(): void
+    public function test_listar_series_rejeita_o_typo_serires_info_do_exemplo_nao_formal(): void
     {
         Http::fake(['*listarSeries' => Http::response([
             'resultCode' => 1,
