@@ -34,6 +34,7 @@ return new class extends Migration
                 $table->timestamp('consultado_em', 6);
                 $table->timestamps();
                 $table->index(['empresa_id', 'serie_id', 'consultado_em'], 'agt_series_reconciliacoes_consulta_idx');
+                $table->unique(['serie_id', 'resposta_hash'], 'agt_series_reconciliacoes_snapshot_uq');
             });
         }
     }
