@@ -52,7 +52,10 @@ interface FaturacaoGateway
      */
     public function obterProdutoFiscal(int $empresaId, int $produtoId, string $tipoEsperado): Produto;
 
-    /** Emite um recibo pela sequência fiscal central. */
+    /**
+     * Emite um recibo pela sequência fiscal central.
+     * Se valor=null, recebe o saldo disponível da fatura sob lock, depois da verificação idempotente.
+     */
     public function emitirRecibo(
         int $empresaId,
         int $clienteId,
