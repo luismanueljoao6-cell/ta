@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -165,7 +166,7 @@ class VerificarCadeiaMultiEmpresaTest extends TestCase
         ]);
 
         app(AgtSerieService::class)->solicitar($empresa, 'FT', now()->year);
-        \Illuminate\Support\Facades\DB::table('series')
+        DB::table('series')
             ->where('empresa_id', $empresa->id)
             ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
     }
