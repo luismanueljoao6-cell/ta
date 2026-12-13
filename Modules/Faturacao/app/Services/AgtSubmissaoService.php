@@ -40,7 +40,9 @@ class AgtSubmissaoService
             ->pluck('empresa_id');
 
         foreach ($empresas as $id) {
-            $parcial = Cache::lock("agt-enviar-{$id}", 120)->get(fn () => $this->enviarEmpresa((int) $id));
+            $this->garantirCacheComLocksPartilhados();
+            $duracaoLock = max(120, (int) config('faturacao.agt.timeout', 20) + 30);
+            $parcial = Cache::lock("agt-enviar-{$id}", $duracaoLock)->get(fn () => $this->enviarEmpresa((int) $id));
 
             foreach (is_array($parcial) ? $parcial : [] as $chave => $valor) {
                 $total[$chave] += $valor;
@@ -426,6 +428,21 @@ class AgtSubmissaoService
      * @param  array<int, AgtSubmissao>  $grupo  submissões do mesmo pedido (requestID)
      * @return array{validos: int, invalidos: int, erros: int, pendentes: int}
      */
+    /**
+     * Envio e consulta AGT dependem de locks atómicos partilhados entre workers.
+     * Stores locais podem permitir que instâncias diferentes processem o mesmo pedido.
+     */
+    protected function garantirCacheComLocksPartilhados(): void
+    {
+        $store = (string) config('cache.default');
+
+        if (! app()->environment('testing') && ! in_array($store, ['database', 'redis', 'memcached'], true)) {
+            throw AgtException::configuracaoInvalida(
+                "as operações concorrentes da AGT exigem cache partilhada com locks atómicos (database, redis ou memcached); store actual: {$store}.",
+            );
+        }
+    }
+
     protected function consultarPedido(array $grupo): array
     {
         $pendente = ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => count($grupo)];
@@ -444,14 +461,7 @@ class AgtSubmissaoService
             ]], ['validos' => 0, 'invalidos' => 0, 'erros' => 0, 'pendentes' => 0], 'erros');
         }
 
-        // Em produção, o lock tem de ser partilhado entre instâncias.
-        // Stores locais (array/file) não garantem exclusão mútua num cluster.
-        $store = (string) config('cache.default');
-        if (! app()->environment('testing') && ! in_array($store, ['database', 'redis', 'memcached'], true)) {
-            throw AgtException::configuracaoInvalida(
-                "a reconciliação concorrente exige cache partilhada com locks atómicos (database, redis ou memcached); store actual: {$store}.",
-            );
-        }
+        $this->garantirCacheComLocksPartilhados();
 
         // O lock é partilhado entre workers e limita-se à identidade do pedido AGT.
         // A lista é relida já dentro do lock para não aplicar respostas a modelos obsoletos.
