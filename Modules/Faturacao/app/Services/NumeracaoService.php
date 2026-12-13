@@ -36,11 +36,9 @@ class NumeracaoService
     {
         return $this->tenantManager->semTenant(function () use ($empresaId, $tipoDocumento, $prefixo, $estabelecimento) {
             return DB::transaction(function () use ($empresaId, $tipoDocumento, $prefixo, $estabelecimento) {
-                $serie = $this->obterOuCriarSerie($empresaId, $tipoDocumento, $prefixo, comLock: true, estabelecimento: $estabelecimento);
-
-                if (config('faturacao.agt.ativo')) {
-                    $this->validarSerieAgtParaEmissao($serie);
-                }
+                $serie = config('faturacao.agt.ativo')
+                    ? $this->serieAgtParaEmissao($empresaId, $tipoDocumento, $estabelecimento)
+                    : $this->obterOuCriarSerie($empresaId, $tipoDocumento, $prefixo, comLock: true, estabelecimento: $estabelecimento);
 
                 $novoNumero = $serie->ultimo_numero + 1;
 
@@ -91,6 +89,38 @@ class NumeracaoService
 
             return $serie ?? $this->criarSerieComSeguranca($empresaId, $tipoDocumento, $ano, $prefixo);
         });
+    }
+
+    /**
+     * Selecciona a única série AGT reconciliada e elegível para emissão.
+     * Se houver zero ou várias candidatas, falha sem escolher uma série ao acaso.
+     */
+    protected function serieAgtParaEmissao(int $empresaId, string $tipoDocumento, ?string $estabelecimento): Serie
+    {
+        $ano = now()->year;
+        $estabelecimento ??= (string) config('faturacao.agt.estabelecimento_padrao');
+
+        $candidatas = Serie::query()
+            ->where('empresa_id', $empresaId)
+            ->where('tipo_documento', $tipoDocumento)
+            ->where('ano', $ano)
+            ->where('estabelecimento', $estabelecimento)
+            ->whereNotNull('agt_codigo')
+            ->where('contingencia', 'N')
+            ->whereIn('estado_agt', ['A', 'U'])
+            ->where('metodo_faturacao_agt', 'FESF')
+            ->whereNotNull('agt_sincronizada_em')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($candidatas->count() !== 1) {
+            throw AgtException::configuracaoInvalida(
+                "é necessária exactamente uma série AGT reconciliada e elegível para {$tipoDocumento}/{$ano}/{$estabelecimento}; encontradas {$candidatas->count()}. Actualiza a listagem AGT ou resolve a ambiguidade antes de emitir.",
+            );
+        }
+
+        return $candidatas->first();
     }
 
     /**
