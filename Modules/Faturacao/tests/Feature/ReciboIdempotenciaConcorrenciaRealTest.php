@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\\Faturacao\\Tests\\Feature;
+namespace Modules\Faturacao\Tests\Feature;
 
-use Illuminate\\Support\\Facades\\DB;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Faturacao\\Models\\Cliente;
-use PHPUnit\\Framework\\Attributes\\Group;
-use Tests\\Support\\ProcessosConcorrentes;
-use Tests\\TestCase;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Models\Empresa;
+use Modules\Faturacao\Models\Cliente;
+use PHPUnit\Framework\Attributes\Group;
+use Tests\Support\ProcessosConcorrentes;
+use Tests\TestCase;
 
 /**
  * Prova a idempotência de recibos sem factura em dois processos PHP reais.
