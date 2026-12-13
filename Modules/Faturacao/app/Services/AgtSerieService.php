@@ -129,8 +129,8 @@ class AgtSerieService
         }
 
         $estabelecimento = $filtros['establishmentNumber'] ?? config('faturacao.agt.estabelecimento_padrao', 'SEDE');
-        if (! is_string($estabelecimento) || trim($estabelecimento) === '') {
-            throw new InvalidArgumentException('O estabelecimento AGT é obrigatório para listar séries.');
+        if (! is_string($estabelecimento) || trim($estabelecimento) === '' || strlen(trim($estabelecimento)) > 200) {
+            throw new InvalidArgumentException('O estabelecimento AGT é obrigatório e deve ter no máximo 200 caracteres.');
         }
         $filtros['establishmentNumber'] = trim($estabelecimento);
         $instanteConsulta = now();
