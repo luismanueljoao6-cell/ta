@@ -124,6 +124,24 @@ class GatewayFronteiraTest extends TestCase
         $this->assertRecusado(fn () => $gateway->emitirRecibo($empresa->id, $cliente->id, '0.01', 'dinheiro', 'teste:pagamento-excesso-1', $fatura->id));
     }
 
+    public function test_recibo_repetido_com_a_mesma_chave_retorna_o_documento_original(): void
+    {
+        [$empresa, $cliente] = $this->cenario('610000012');
+        $gateway = app(FaturacaoGateway::class);
+        $fatura = $this->emitirPeloGateway($empresa, $cliente, '1000.00', '1', '14');
+        $chave = 'teste:recibo-idempotente';
+
+        $primeiro = $gateway->emitirRecibo($empresa->id, $cliente->id, '400.00', 'dinheiro', $chave, $fatura->id);
+        $repetido = $gateway->emitirRecibo($empresa->id, $cliente->id, '400.00', 'dinheiro', $chave, $fatura->id);
+
+        $this->assertSame($primeiro->id, $repetido->id);
+        $this->assertSame(74000, $gateway->saldoEmCentimos($fatura->fresh()));
+
+        $this->expectException(\\\\DomainException::class);
+
+        $gateway->emitirRecibo($empresa->id, $cliente->id, '401.00', 'dinheiro', $chave, $fatura->id);
+    }
+
     public function test_nota_de_credito_parcial_reduz_o_saldo_visto_pelo_gateway(): void
     {
         [$empresa, $cliente] = $this->cenario('610000005');
