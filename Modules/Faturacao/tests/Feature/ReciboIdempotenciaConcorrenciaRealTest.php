@@ -119,5 +119,4 @@ class ReciboIdempotenciaConcorrenciaRealTest extends TestCase
             ->where('chave_idempotencia', $argumentos['chave_idempotencia'])
             ->count());
     }
-
 }
