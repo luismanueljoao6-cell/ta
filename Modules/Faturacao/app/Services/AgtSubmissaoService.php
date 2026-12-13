@@ -352,11 +352,61 @@ class AgtSubmissaoService
             return $res;
         }
 
-        if ($erros !== []) {
+        // Uma resposta HTTP foi recebida: ausência de requestID não é falha
+        // de transporte. Só HTTP 400 com errorList normalizada é rejeição
+        // confirmada; qualquer outra resposta ambígua exige intervenção e
+        // preserva UUID/timestamp/hash para impedir um novo pedido cego.
+        if ($http === 400 && $erros !== []) {
+            $temErrosGerais = collect($erros)->contains(fn (array $erro): bool => ! isset($erro['documento']));
+            $temErrosPorDocumento = collect($erros)->contains(fn (array $erro): bool => isset($erro['documento']));
+
+            if ($temErrosGerais && $temErrosPorDocumento) {
+                return $this->aguardarIntervencaoResposta(
+                    $enviar,
+                    'RESPOSTA_AGT_MISTA',
+                    'A AGT devolveu erros gerais e erros por documento no mesmo lote. A decisão foi suspensa para evitar perda de erros ou reenvio indevido.',
+                    $erros,
+                    $res,
+                );
+            }
+
             return $this->rejeitarPorDocumento($enviar, $erros, $res);
         }
 
-        return $this->falhaTransitoria($enviar, "resposta inesperada da AGT (HTTP {$http})", $res);
+        return $this->aguardarIntervencaoResposta(
+            $enviar,
+            'RESPOSTA_AGT_INVALIDA',
+            "Resposta HTTP {$http} sem confirmação inequívoca de aceitação ou rejeição pela AGT.",
+            $erros,
+            $res,
+        );
+    }
+
+    /**
+     * Resposta HTTP recebida mas sem resultado fiscal inequívoco.
+     * Preserva a identidade do pedido e bloqueia reenvio automático.
+     *
+     * @param  array<int, AgtSubmissao>  $lote
+     * @param  array<int, array<string, string>>  $erros
+     * @param  array{enviados: int, rejeitados: int, erros: int}  $res
+     * @return array{enviados: int, rejeitados: int, erros: int}
+     */
+    protected function aguardarIntervencaoResposta(array $lote, string $codigo, string $descricao, array $erros, array $res): array
+    {
+        $diagnostico = [['codigo' => $codigo, 'descricao' => $descricao]];
+        $diagnostico = array_merge($diagnostico, $erros);
+
+        DB::transaction(function () use ($lote, $diagnostico, &$res): void {
+            foreach ($lote as $submissao) {
+                $submissao->update([
+                    'estado' => AgtSubmissao::AGUARDA_INTERVENCAO,
+                    'erros' => $diagnostico,
+                ]);
+                $res['erros']++;
+            }
+        });
+
+        return $res;
     }
 
     /**
