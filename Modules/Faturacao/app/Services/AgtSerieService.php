@@ -117,6 +117,12 @@ class AgtSerieService
         if (isset($filtros['documentType']) && (! is_string($filtros['documentType']) || strlen($filtros['documentType']) !== 2)) {
             throw new InvalidArgumentException('O filtro documentType deve conter dois caracteres.');
         }
+        if (isset($filtros['seriesCode']) && (! is_string($filtros['seriesCode']) || strlen($filtros['seriesCode']) < 3 || strlen($filtros['seriesCode']) > 60)) {
+            throw new InvalidArgumentException('O filtro seriesCode deve conter entre 3 e 60 caracteres.');
+        }
+        if (isset($filtros['seriesYear']) && (int) $filtros['seriesYear'] < 1) {
+            throw new InvalidArgumentException('O filtro seriesYear deve ser um ano positivo.');
+        }
 
         $estabelecimento = $filtros['establishmentNumber'] ?? config('faturacao.agt.estabelecimento_padrao', 'SEDE');
         if (! is_string($estabelecimento) || trim($estabelecimento) === '') {
@@ -187,7 +193,7 @@ class AgtSerieService
             $metodo = $item['invoicingMethod'] ?? null;
             $contingencia = $item['seriesContingencyIndicator'] ?? null;
 
-            if (! is_string($codigo) || trim($codigo) === ''
+            if (! is_string($codigo) || strlen(trim($codigo)) < 3 || strlen(trim($codigo)) > 60
                 || (! is_int($ano) && (! is_string($ano) || ! ctype_digit($ano)))
                 || ! is_string($tipo) || strlen($tipo) !== 2
                 || ! in_array($estado, ['A', 'U', 'F'], true)
@@ -198,6 +204,12 @@ class AgtSerieService
                 || ! in_array($metodo, ['FEPC', 'FESF', 'SF'], true)
                 || ! in_array($contingencia, ['N', 'C'], true)) {
                 throw AgtException::configuracaoInvalida('resposta listarSeries contém uma série incompleta ou com valores fora do contrato oficial.');
+            }
+
+            $primeiroAprovadoNumero = $this->numeroDe($primeiroAprovado);
+            $ultimoAprovadoNumero = $this->numeroDe($ultimoAprovado);
+            if ($primeiroAprovadoNumero < 1 || $ultimoAprovadoNumero < $primeiroAprovadoNumero) {
+                throw AgtException::configuracaoInvalida('resposta listarSeries contém um intervalo de documentos aprovados inválido.');
             }
 
             if (isset($codigos[$codigo])) {
@@ -219,6 +231,8 @@ class AgtSerieService
                 'seriesCreationDate' => $dataCriacao,
                 'firstDocumentApproved' => $primeiroAprovado,
                 'lastDocumentApproved' => $ultimoAprovado,
+                'firstDocumentApprovedNumber' => $primeiroAprovadoNumero,
+                'lastDocumentApprovedNumber' => $ultimoAprovadoNumero,
                 'firstDocumentCreated' => $item['firstDocumentCreated'] ?? null,
                 'lastDocumentCreated' => $item['lastDocumentCreated'] ?? null,
                 'invoicingMethod' => $metodo,
@@ -271,6 +285,8 @@ class AgtSerieService
                         'agt_ultimo_documento_aprovado' => $item['lastDocumentApproved'],
                         'agt_primeiro_documento_criado' => $item['firstDocumentCreated'],
                         'agt_ultimo_documento_criado' => $item['lastDocumentCreated'],
+                        // Sincroniza o limite oficial, sem tocar em ultimo_numero.
+                        'ultimo_numero_autorizado' => $item['lastDocumentApprovedNumber'],
                         'agt_sincronizada_em' => $consultadoEm,
                     ]);
 
