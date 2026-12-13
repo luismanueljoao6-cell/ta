@@ -296,17 +296,21 @@ class AgtSerieService
                     ]);
 
                     $snapshot = json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-                    DB::table('agt_series_reconciliacoes')->insert([
-                        'empresa_id' => $empresa->id,
-                        'serie_id' => $serie->id,
-                        'estado_agt' => $estado,
-                        'metodo_faturacao_agt' => $item['invoicingMethod'],
-                        'resposta_hash' => hash('sha256', $snapshot),
-                        'dados_resposta' => $snapshot,
-                        'consultado_em' => $consultadoEm,
-                        'created_at' => $consultadoEm,
-                        'updated_at' => $consultadoEm,
-                    ]);
+                    DB::table('agt_series_reconciliacoes')->updateOrInsert(
+                        [
+                            'serie_id' => $serie->id,
+                            'resposta_hash' => hash('sha256', $snapshot),
+                        ],
+                        [
+                            'empresa_id' => $empresa->id,
+                            'estado_agt' => $estado,
+                            'metodo_faturacao_agt' => $item['invoicingMethod'],
+                            'dados_resposta' => $snapshot,
+                            'consultado_em' => $consultadoEm,
+                            'updated_at' => $consultadoEm,
+                            'created_at' => $consultadoEm,
+                        ],
+                    );
 
                     $reconciliadas++;
                 }
