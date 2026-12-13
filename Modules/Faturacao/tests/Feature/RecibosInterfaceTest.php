@@ -114,7 +114,12 @@ class RecibosInterfaceTest extends TestCase
     /** @return array<string, mixed> */
     protected function pedido(Fatura $fatura, string $valor, string $meio = 'transferencia'): array
     {
-        return ['fatura_id' => $fatura->id, 'valor' => $valor, 'meio_pagamento' => $meio];
+        return [
+            'fatura_id' => $fatura->id,
+            'chave_idempotencia' => (string) \Illuminate\Support\Str::uuid(),
+            'valor' => $valor,
+            'meio_pagamento' => $meio,
+        ];
     }
 
     public function test_formulario_mostra_o_valor_em_divida_como_sugestao(): void
