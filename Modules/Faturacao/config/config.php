@@ -232,6 +232,7 @@ return [
         ],
         'caminhos' => [
             'solicitar_serie' => '/solicitarSerie',
+            'listar_series' => '/listarSeries',
             'registar_factura' => '/registarFactura',
             'obter_estado' => '/obterEstado',
         ],
