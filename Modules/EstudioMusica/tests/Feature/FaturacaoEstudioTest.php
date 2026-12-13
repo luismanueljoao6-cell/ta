@@ -471,6 +471,30 @@ class FaturacaoEstudioTest extends TestCase
             ->update(['recibo_id' => $reciboAlheio->id]);
     }
 
+    public function test_migracao_recupera_criacao_parcial_dos_triggers_mysql(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('A recuperação de DDL parcial é validada no job MySQL.');
+        }
+
+        DB::unprepared('DROP TRIGGER IF EXISTS projeto_musical_recibo_mesma_empresa_update');
+
+        $migracao = require base_path('Modules/EstudioMusica/database/migrations/2026_12_13_000002_proteger_vinculo_recibo_projeto_tenant.php');
+        $migracao->up();
+
+        $triggers = DB::selectOne(
+            'SELECT COUNT(*) AS total FROM information_schema.TRIGGERS
+             WHERE TRIGGER_SCHEMA = DATABASE()
+               AND TRIGGER_NAME IN (?, ?)',
+            [
+                'projeto_musical_recibo_mesma_empresa_insert',
+                'projeto_musical_recibo_mesma_empresa_update',
+            ],
+        );
+
+        $this->assertSame(2, (int) $triggers->total);
+    }
+
     public function test_abatimento_de_adiantamento_fica_bloqueado_sem_homologacao(): void
     {
         // Com a AGT ativa, a chave genérica de testes não é aceite: instalar a chave por NIF.
