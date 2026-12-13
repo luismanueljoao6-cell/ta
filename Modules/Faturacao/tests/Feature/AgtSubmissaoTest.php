@@ -44,6 +44,8 @@ class AgtSubmissaoTest extends TestCase
 
     protected bool $falharRede = false;
 
+    protected ?int $httpStatusRegistar = null;
+
     protected bool $falharRedeEstado = false;
 
     protected int $httpStatusEstado = 200;
@@ -125,7 +127,10 @@ class AgtSubmissaoTest extends TestCase
             ], 200),
             '*registarFactura' => fn () => $this->falharRede
                 ? throw new ConnectionException('timeout')
-                : Http::response($this->respostaRegistar, isset($this->respostaRegistar['requestID']) ? 200 : 400),
+                : Http::response(
+                    $this->respostaRegistar,
+                    $this->httpStatusRegistar ?? (isset($this->respostaRegistar['requestID']) ? 200 : 400),
+                ),
             '*obterEstado' => fn () => $this->falharRedeEstado
                 ? throw new ConnectionException('timeout')
                 : Http::response($this->respostaEstado, $this->httpStatusEstado),
@@ -713,6 +718,60 @@ class AgtSubmissaoTest extends TestCase
         $this->assertNull($submissoes[1]->submission_timestamp);
         $this->assertNull($submissoes[1]->submission_payload_hash);
         $this->assertSame(AgtSubmissao::PENDENTE, $submissoes[1]->estado);
+    }
+
+    public function test_resposta_agt_mista_preserva_erros_e_bloqueia_todo_o_lote(): void
+    {
+        $primeira = $this->emitirFatura();
+        $segunda = $this->emitirFatura();
+        $this->respostaRegistar = ['errorList' => [
+            ['idError' => 'E01', 'descriptionError' => 'Pedido inválido'],
+            ['idError' => 'E16', 'descriptionError' => 'Documento inválido', 'documentNo' => $primeira->numero_documento],
+        ]];
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissoes = AgtSubmissao::query()->orderBy('id')->get();
+
+        $this->assertSame(2, $resultado['erros']);
+        $this->assertCount(2, $submissoes);
+        foreach ($submissoes as $submissao) {
+            $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+            $this->assertSame(['RESPOSTA_AGT_MISTA', 'E01', 'E16'], array_column($submissao->erros, 'codigo'));
+            $this->assertNotNull($submissao->submission_uuid);
+            $this->assertNotNull($submissao->submission_timestamp);
+            $this->assertNotNull($submissao->submission_payload_hash);
+        }
+    }
+
+    public function test_resposta_agt_malformada_nao_e_classificada_como_falha_de_rede(): void
+    {
+        $this->emitirFatura();
+        $this->respostaRegistar = ['errorList' => 'formato-invalido'];
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('RESPOSTA_AGT_INVALIDA', $submissao->erros[0]['codigo']);
+        $this->assertNotNull($submissao->submission_uuid);
+        $this->assertNotNull($submissao->submission_timestamp);
+        $this->assertNotNull($submissao->submission_payload_hash);
+    }
+
+    public function test_resposta_http_erro_sem_resultado_agt_nao_dispara_reenvio(): void
+    {
+        $this->emitirFatura();
+        $this->httpStatusRegistar = 502;
+        $this->respostaRegistar = ['message' => 'gateway indisponível'];
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('RESPOSTA_AGT_INVALIDA', $submissao->erros[0]['codigo']);
+        $this->assertNotNull($submissao->submission_uuid);
     }
 
     public function test_falha_transitoria_persiste_tentativas_do_lote_atomicamente(): void
