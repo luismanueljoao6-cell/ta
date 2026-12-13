@@ -7,6 +7,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantManager;
 use Modules\EstudioMusica\Models\CupomDesconto;
@@ -181,7 +182,7 @@ class FaturacaoEstudioTest extends TestCase
         $projeto = $this->projeto('hora');
         $fatura = $this->faturaEmitida($this->empresa->id, $this->cliente->id, 30000);
         $projeto->faturas()->attach($fatura->id, ['tipo' => 'avulso']);
-        $chave = (string) \Illuminate\Support\Str::uuid();
+        $chave = (string) Str::uuid();
 
         $request = Request::create('/');
         $request->setLaravelSession(app('session.store'));
