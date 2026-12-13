@@ -25,6 +25,8 @@ class Recibo extends Model implements DocumentoFiscalInterface
         'tipo_documento',
         'cliente_id',
         'fatura_id',
+        'chave_idempotencia',
+        'pedido_idempotencia_hash',
         'numero_sequencial',
         'numero_documento',
         'data_emissao',
