@@ -236,6 +236,10 @@ class AgtSerieTest extends TestCase
             'metodo_faturacao_agt' => 'FESF',
         ]);
 
+        // Repetir a mesma resposta actualiza o snapshot, sem duplicar o histórico.
+        app(AgtSerieService::class)->listar($empresa);
+        $this->assertDatabaseCount('agt_series_reconciliacoes', 1);
+
         [$pedido] = Http::recorded()[0];
         $dados = $pedido->data();
         $this->assertSame('https://sifphml.minfin.gov.ao/sigt/fe/v1/listarSeries', $pedido->url());
