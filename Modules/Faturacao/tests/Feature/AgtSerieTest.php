@@ -250,6 +250,48 @@ class AgtSerieTest extends TestCase
         );
     }
 
+    public function test_reconciliacao_avanca_ate_ao_primeiro_numero_aprovado_sem_recuar(): void
+    {
+        config(['faturacao.agt.ativo' => true]);
+        $empresa = $this->empresa();
+        $serie = Serie::create([
+            'empresa_id' => $empresa->id,
+            'tipo_documento' => 'FT',
+            'ano' => now()->year,
+            'prefixo' => 'FT6325S2C',
+            'ultimo_numero' => 7,
+            'agt_codigo' => 'FT6325S2C',
+            'estabelecimento' => 'SEDE',
+            'contingencia' => 'N',
+            'quantidade_autorizada' => 100,
+            'ultimo_numero_autorizado' => 100,
+        ]);
+
+        Http::fake(['*listarSeries' => Http::response([
+            'resultCode' => 1,
+            'seriesResultCount' => 1,
+            'seriesInfo' => [[
+                'seriesCode' => 'FT6325S2C',
+                'seriesYear' => now()->year,
+                'documentType' => 'FT',
+                'seriesStatus' => 'U',
+                'seriesCreationDate' => '2026-01-02',
+                'firstDocumentApproved' => '50',
+                'lastDocumentApproved' => '100',
+                'invoicingMethod' => 'FESF',
+                'seriesContingencyIndicator' => 'N',
+            ]],
+        ], 200)]);
+
+        app(AgtSerieService::class)->listar($empresa);
+
+        $this->assertSame(49, $serie->fresh()->ultimo_numero);
+        $this->assertSame(
+            'FT FT6325S2C/50',
+            app(NumeracaoService::class)->proximoNumero($empresa->id, 'FT')['numero_documento'],
+        );
+    }
+
     public function test_listar_series_aceita_resultado_vazio_formal(): void
     {
         Http::fake(['*listarSeries' => Http::response([
