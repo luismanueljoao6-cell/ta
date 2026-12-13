@@ -428,6 +428,19 @@ class AgtSubmissaoService
             }
         }
 
+        $documentosDoLote = collect($lote)->pluck('documento_no')->all();
+        $documentosDesconhecidos = array_values(array_diff(array_keys($porDocumento), $documentosDoLote));
+
+        if ($documentosDesconhecidos !== []) {
+            return $this->aguardarIntervencaoResposta(
+                $lote,
+                'DOCUMENTO_AGT_DESCONHECIDO',
+                'A AGT associou erros a números de documento que não pertencem ao lote enviado. O lote foi preservado para análise e não será reenviado automaticamente.',
+                $erros,
+                $res,
+            );
+        }
+
         DB::transaction(function () use ($lote, $porDocumento, $geral, &$res): void {
             foreach ($lote as $submissao) {
                 if (isset($porDocumento[$submissao->documento_no])) {
