@@ -277,7 +277,10 @@ submeter imediatamente os pendentes (`registarFactura`) através do worker da fi
 `php artisan faturacao:agt-sincronizar` (agendado de minuto a minuto) funciona como recuperação
 e consulta os estados dos enviados (`obterEstado`): `valido`, `invalido` (erros da AGT
 guardados em `erros`), `rejeitado` ou `erro`. O que se envia é copiado do JWS guardado
-no documento, por isso é igual ao que foi assinado.
+no documento, por isso é igual ao que foi assinado. A consulta de estados serializa
+cada `empresa + requestID` com lock atómico; em produção, configura um cache partilhado
+(`database`, `redis` ou `memcached`) para que os workers e instâncias não consultem
+o mesmo pedido em simultâneo.
 
 Limitações atuais (os documentos nestes casos ficam em `erro`, sem bloquear os outros):
 isenções enquanto a tabela de motivos não estiver confirmada (ver "Fase 2 da auditoria"),
