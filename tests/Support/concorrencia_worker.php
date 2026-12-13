@@ -101,7 +101,7 @@ try {
                 (int) $args['cliente_id'],
                 (string) $args['valor'],
                 (string) $args['meio_pagamento'],
-                null,
+                isset($args['fatura_id']) ? (int) $args['fatura_id'] : null,
                 (string) $args['saft_payment_mechanism'],
                 (string) $args['chave_idempotencia'],
             );
