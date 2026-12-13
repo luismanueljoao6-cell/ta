@@ -3,6 +3,7 @@
 namespace Modules\Faturacao\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -80,7 +81,7 @@ class EstadoAgtInterfaceTest extends TestCase
         $this->cliente = Cliente::create(['empresa_id' => $this->empresa->id, 'nome' => 'Cliente Teste', 'nif' => null]);
 
         app(AgtSerieService::class)->solicitar($this->empresa, 'FT', now()->year);
-        \Illuminate\Support\Facades\DB::table('series')
+        DB::table('series')
             ->where('empresa_id', $this->empresa->id)
             ->update(['estado_agt' => 'U', 'metodo_faturacao_agt' => 'FESF', 'agt_sincronizada_em' => now()]);
 
