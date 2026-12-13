@@ -743,6 +743,26 @@ class AgtSubmissaoTest extends TestCase
         }
     }
 
+    public function test_erro_agt_de_documento_que_nao_pertence_ao_lote_bloqueia_reenvio(): void
+    {
+        $this->emitirFatura();
+        $this->respostaRegistar = ['errorList' => [[
+            'idError' => 'E16',
+            'descriptionError' => 'Documento não reconhecido no lote',
+            'documentNo' => 'FT-DOCUMENTO-EXTERNO/99',
+        ]]];
+
+        $resultado = app(AgtSubmissaoService::class)->enviarPendentes();
+        $submissao = AgtSubmissao::query()->firstOrFail();
+
+        $this->assertSame(1, $resultado['erros']);
+        $this->assertSame(AgtSubmissao::AGUARDA_INTERVENCAO, $submissao->estado);
+        $this->assertSame('DOCUMENTO_AGT_DESCONHECIDO', $submissao->erros[0]['codigo']);
+        $this->assertNotNull($submissao->submission_uuid);
+        $this->assertNotNull($submissao->submission_timestamp);
+        $this->assertNotNull($submissao->submission_payload_hash);
+    }
+
     public function test_resposta_agt_malformada_nao_e_classificada_como_falha_de_rede(): void
     {
         $this->emitirFatura();
