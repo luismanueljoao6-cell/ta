@@ -9,6 +9,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
@@ -971,7 +972,7 @@ class AgtSubmissaoTest extends TestCase
 
         $submissao = AgtSubmissao::query()->firstOrFail();
         $chave = 'agt-consultar-'.$submissao->empresa_id.'-'.hash('sha256', (string) $submissao->request_id);
-        $lock = \\Illuminate\\Support\\Facades\\Cache::lock($chave, 60);
+        $lock = Cache::lock($chave, 60);
         $this->assertTrue($lock->get());
 
         try {
