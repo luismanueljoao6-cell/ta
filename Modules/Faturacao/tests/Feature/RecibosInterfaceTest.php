@@ -4,6 +4,7 @@ namespace Modules\Faturacao\Tests\Feature;
 
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
 use Modules\Core\Services\TenantManager;
@@ -116,7 +117,7 @@ class RecibosInterfaceTest extends TestCase
     {
         return [
             'fatura_id' => $fatura->id,
-            'chave_idempotencia' => (string) \Illuminate\Support\Str::uuid(),
+            'chave_idempotencia' => (string) Str::uuid(),
             'valor' => $valor,
             'meio_pagamento' => $meio,
         ];
