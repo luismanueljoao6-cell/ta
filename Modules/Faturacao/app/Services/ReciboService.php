@@ -31,7 +31,7 @@ class ReciboService
     ) {}
 
     /**
-     * @param  string|int  $valor  em unidades monetárias (ex.: '500.00')
+     * @param  string|int|null  $valor  em unidades monetárias; null recebe o saldo disponível da fatura
      * @param  int|null  $faturaId  nullable apenas nos fluxos legados; comunicação AGT exige documento de origem
      *
      * @throws Throwable
