@@ -1132,3 +1132,67 @@ Também não foi encontrada evidência HML que aprove esta estratégia de distri
 **Por comprovar:** se a estratégia de IVA por excesso em cada RG parcial permite liquidar todos os padrões de pagamento admitidos pela AGT, especialmente com várias taxas e muitos recibos.
 
 Nenhuma lógica fiscal foi alterada. Nenhuma submissão HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 43. Nona ronda — interação entre abatimentos FA→FT e notas de crédito da FT
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `AbatimentoAdiantamentoService`, `NotaCreditoDebitoService::garantirLimiteDeCredito`, `ReciboService::resumoDaFatura` e testes de adiantamentos.
+
+## 43.1. Defeito confirmado: a NC da FT não desconta abatimentos anteriores
+
+O serviço de abatimentos valida que o montante não ultrapassa o saldo actual da FT e grava o movimento interno em `adiantamento_abatimentos`. O saldo da FT passa a ser calculado como:
+
+`total da FT + notas de débito - recibos - notas de crédito - abatimentos`.
+
+Porém, `NotaCreditoDebitoService::garantirLimiteDeCredito` limita as NC emitidas sobre uma factura ao total original da factura (com a tolerância de arredondamento documentada no próprio método), e depois valida a base por linha e por taxa. A função `garantirCreditoCompativelComAbatimentos` só aplica a regra especial quando a factura de origem é do tipo FA. Não existe verificação equivalente para uma FT que já tenha abatimentos FA→FT.
+
+**Exemplo aritmético:** FT de 1.000.000 Kz, abatimento anterior de 500.000 Kz e NC posterior de 600.000 Kz. O limite de crédito actual compara 600.000 Kz com o total original de 1.000.000 Kz e pode aceitar a NC. O resumo da FT passa a apresentar saldo de -100.000 Kz, porque subtrai os dois movimentos.
+
+Isto é uma inconsistência interna demonstrável pelo código. Não é uma afirmação de rejeição ou interpretação fiscal da AGT.
+
+## 43.2. Cobertura de testes encontrada
+
+`AdiantamentoNotaCreditoTest` cobre:
+- crédito parcial na FA depois de parte do adiantamento ter sido abatida;
+- bloqueio de NC na FA que invada a parte já abatida;
+- bloqueio da anulação total da FA depois de abatimentos;
+- disponibilidade remanescente do adiantamento.
+
+Não foi encontrado teste que emita uma NC sobre a FT depois de esta receber um abatimento e confirme que o saldo não fica negativo. O teste actual de crédito que invade a parte abatida refere-se à própria FA, não à FT de destino.
+
+## 43.3. Correcção proposta
+
+Ao emitir uma NC sobre uma FT, sob o mesmo `lockForUpdate` já usado para serializar NC e abatimentos:
+1. somar os abatimentos associados à FT;
+2. somar as NC anteriores emitidas sobre a FT e a NC actual;
+3. impedir que o crédito acumulado, somado aos abatimentos, ultrapasse o total bruto da FT, respeitando apenas a tolerância de arredondamento que seja tecnicamente justificada e testada;
+4. manter as validações existentes por linha e por taxa;
+5. garantir que o saldo final nunca fica negativo por combinação de abatimentos e NC.
+
+A regra tem de considerar também os recibos emitidos: estes já reduzem o saldo disponível para novos abatimentos, mas a política de crédito posterior a recibos precisa de ser explicitamente definida e coberta, para evitar duplicação de regularizações. Não assumir que o abatimento pode ser convertido em NC ou vice-versa sem regra jurídica/AGT.
+
+## 43.4. Testes de regressão obrigatórios
+
+1. Emitir FT, abater parte do valor com FA e tentar emitir NC cujo valor isolado cabe no total original, mas que, somado ao abatimento, ultrapassa o total: deve bloquear.
+2. Repetir com NC inferior ao saldo ainda não abatido: deve aceitar, se a política de crédito posterior ao abatimento for confirmada.
+3. Verificar que o saldo da FT nunca fica negativo depois de qualquer sequência permitida de abatimentos, recibos e NC.
+4. Testar duas operações concorrentes (abatimento e NC) sobre a mesma FT, confirmando que o lock da FT serializa a decisão e não permite ultrapassar o limite.
+5. Cobrir a tolerância de cêntimos do método actual e demonstrar que não permite saldo negativo.
+6. Confirmar o comportamento quando já existem recibos na FT antes do abatimento e quando são emitidos recibos depois.
+
+## 43.5. Duas flags de salvaguarda — funções distintas, não equivalentes
+
+A investigação confirmou duas configurações separadas:
+- `faturacao.agt.abatimentos_homologados` (`FATURACAO_AGT_ABATIMENTOS_HOMOLOGADOS`): permite ao serviço criar abatimentos quando a comunicação AGT está activa;
+- `faturacao.abatimentos_adiantamento_confirmados` (`FATURACAO_ABATIMENTOS_ADIANTAMENTO_CONFIRMADOS`): permite à pré-validação SAF-T não bloquear em produção por causa de abatimentos.
+
+As flags protegem superfícies diferentes e não devem ser tratadas como sinónimos. Ambas têm valor por omissão falso. O risco é operacional: configuração parcial pode permitir a criação de abatimentos enquanto a exportação permanece bloqueada, ou retirar o bloqueio da pré-validação sem que a representação fiscal esteja de facto implementada. O ponto H3 continua aberto; nenhuma das flags deve ser activada sem evidência AGT e implementação completa. Os bloqueios independentes de FA e Payments continuam activos.
+
+## 43.6. Estado
+
+**Defeito confirmado:** NC posterior sobre FT não desconta abatimentos anteriores no limite global do crédito; pode produzir saldo interno negativo.
+
+**Protecções existentes:** o serviço de abatimento bloqueia valor acima do saldo da FT no momento da operação; o lock da FT é usado pelo abatimento e pela emissão de NC; a validação das NC continua a limitar base por linha e taxa; as duas flags de salvaguarda têm valores por omissão falsos.
+
+Nenhuma lógica fiscal foi alterada nesta ronda. Nenhuma submissão HML/produção foi efectuada. `main` permanece intocada.
