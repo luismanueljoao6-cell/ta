@@ -1072,3 +1072,63 @@ A leitura adicional de `garantirLimiteDeCredito`, `garantirLimitePorLinha` e `ga
 Existe uma tolerância de até um cêntimo por linha na comparação global bruta para acomodar arredondamento do IVA por excesso; a base líquida por linha e por taxa continua limitada. Esta tolerância deve continuar coberta por testes para impedir que seja usada como margem comercial de crédito.
 
 **Conclusão:** a protecção contra créditos parciais sucessivos e concorrentes está implementada no serviço. A lacuna é sobretudo de cobertura integrada e regressão, não ausência da regra no código. Os testes devem cobrir NC concorrentes, NC sucessivas por quantidade, ajustes por valor, várias taxas e arredondamento no limite.
+
+
+# 42. Oitava ronda — arredondamento e reconciliação de RG parciais
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `Dinheiro::multiplicarDividirPorExcesso`, `Dinheiro::distribuirProporcionalmente`, `ReciboService::construirAlocacoesFiscais` e testes de Payments.
+
+## 42.1. Aritmética usada pelo algoritmo
+
+A implementação trabalha em cêntimos inteiros. `multiplicarDividirPorExcesso` calcula o tecto da proporção sem construir produtos que possam causar overflow. `distribuirProporcionalmente` preserva a soma exacta e atribui os cêntimos residuais pelas maiores fracções, com desempate estável pela ordem original das linhas.
+
+Na alocação de RG:
+1. valida que os totais líquidos, IVA e brutos das linhas coincidem exactamente com os totais assinados da factura;
+2. calcula o IVA do recibo por excesso a partir da proporção IVA total / bruto total da factura;
+3. distribui base líquida e IVA separadamente pelos saldos remanescentes de cada linha;
+4. conserva a classificação fiscal original de cada linha;
+5. bloqueia se qualquer linha ultrapassar o saldo líquido, IVA ou bruto, ou se a soma final não coincidir exactamente com o recibo.
+
+A separação entre base e imposto é matematicamente coerente em valores exactos: a base é distribuída segundo os pesos líquidos e o IVA segundo os pesos de imposto. Isso permite manter taxas e classes diferentes sem misturá-las. A coerência matemática não substitui, contudo, a regra AGT para a alocação de pagamentos parciais.
+
+## 42.2. Arredondamento por excesso por recibo — risco de acumulação
+
+Cada RG é um documento independente e o IVA do documento é arredondado por excesso ao cêntimo. Consequentemente, a soma do IVA de vários RG pequenos pode, em certos padrões de divisão, ser superior ao IVA calculado uma única vez sobre o total acumulado. O código detecta o excesso contra o IVA ainda disponível e bloqueia a emissão quando a alocação não cabe nos saldos restantes.
+
+Este bloqueio evita ultrapassar o imposto da factura, mas pode deixar um saldo bruto residual que já não consegue ser recebido através do mesmo algoritmo, caso o IVA mínimo por excesso do último RG seja superior ao IVA remanescente. Não declarar isto como defeito confirmado sem executar uma matriz de casos e obter a regra AGT para pagamentos parciais.
+
+## 42.3. Cobertura de testes existente e lacuna exacta
+
+Os testes existentes cobrem:
+- alocação de RG com uma linha tributada;
+- preservação da classificação histórica de uma linha isenta;
+- um recibo RG numa factura com classes fiscais diferentes por linha;
+- detecção de adulteração de classificação, divergência de snapshot e excesso acumulado numa linha;
+- reconciliação da soma de base + IVA + bruto de um recibo individual.
+
+Não foi encontrada cobertura integrada que emita uma sequência de muitos RG pequenos até liquidar totalmente uma factura com:
+- duas ou mais taxas de IVA;
+- linhas isentas e tributadas;
+- valores que gerem fracções de cêntimo;
+- arredondamento por excesso em cada recibo;
+- validação de que o último RG liquida exactamente os saldos de base, IVA e bruto, sem ficar bloqueado nem ultrapassar o imposto original.
+
+Também não foi encontrada evidência HML que aprove esta estratégia de distribuição por linha para várias taxas e vários RG parciais.
+
+## 42.4. Plano de verificação antes de alterar o algoritmo
+
+1. Criar testes determinísticos com factura de uma taxa, várias taxas e mistura de linhas isentas/tributadas.
+2. Em cada cenário, dividir o recebimento em 2, 3, 7, 10 e muitos RG de valores pequenos, variando a ordem e os montantes.
+3. Registar para cada RG o bruto, base e IVA calculados; somar por documento e por linha.
+4. Confirmar que nenhum RG excede saldos e que a liquidação integral termina com todos os saldos em zero.
+5. Incluir cenários em que o arredondamento por excesso produz cêntimos residuais; não compensar silenciosamente IVA entre linhas nem alterar o valor assinado do recibo.
+6. Submeter os casos representativos a HML e pedir à AGT confirmação da regra de alocação e arredondamento para RG parciais.
+
+## 42.5. Estado
+
+**Confirmado:** aritmética inteira, distribuição de restos estável, verificação de saldos por linha e bloqueio quando o IVA acumulado excede o saldo fiscal.
+
+**Por comprovar:** se a estratégia de IVA por excesso em cada RG parcial permite liquidar todos os padrões de pagamento admitidos pela AGT, especialmente com várias taxas e muitos recibos.
+
+Nenhuma lógica fiscal foi alterada. Nenhuma submissão HML/produção foi efectuada. `main` permanece intocada.
