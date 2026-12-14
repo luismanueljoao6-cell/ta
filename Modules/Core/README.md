@@ -20,7 +20,7 @@ o Core através de **contratos**, nunca de classes internas.
 
 ## Regras para quem desenvolve um módulo
 
-- Código novo injeta as **interfaces**, não o `TenantManager` nem classes concretas. O `TenantManager` continua a ser o mecanismo interno (scopes, middleware, jobs).
+- Código novo deve injetar as **interfaces públicas**, não o `TenantManager` nem classes concretas. O `TenantManager` continua a ser mecanismo interno (scopes, middleware e jobs). **Exceção transitória identificada:** Subscrições ainda injeta `TenantManager` e `TenantService` diretamente em serviços, jobs e comandos; a migração deve introduzir contratos públicos para as operações de ciclo de vida da subscrição e substituir o acesso ao contexto por `TenantContextInterface`, sem alterar o comportamento financeiro. Não copiar este padrão para módulos novos.
 - Rotas autenticadas de negócio usam os middlewares `tenant` e, quando for um serviço contratado, `servico:<valor>`.
 - Não consultar tabelas nem controladores de outros módulos; comunicar por contratos e eventos.
 - O Core não calcula impostos nem emite documentos fiscais: isso é da Faturação.
