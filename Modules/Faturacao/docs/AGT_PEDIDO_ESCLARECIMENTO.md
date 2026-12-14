@@ -32,6 +32,10 @@ No âmbito da integração do software [NOME DO SOFTWARE], versão [VERSÃO], co
 12. Os campos `deductibleVATPercentage` e `nonDeductibleAmount` continuam válidos, foram substituídos por `deductAllVAT`/`deductibleVATLines`, ou coexistem sob condições específicas? Quais campos devem integrar exactamente o payload JWS?
 13. Podem fornecer exemplos oficiais completos de confirmação total (AD), não dedução total (ND), dedução por linhas (LD) e rejeição (R), incluindo a assinatura e as respostas esperadas?
 
+
+14. O campo `referenceInfo.reason` tem máximo de 60 caracteres. Confirmam que o motivo é facultativo e que não existe regra adicional de conteúdo? O software deve rejeitar motivos acima do limite, sem truncamento?
+15. Confirmam que, para uma `NC`, cada linha deve conter `referenceInfo` e que a referência deve identificar a factura original? Em notas com várias linhas, a referência deve repetir-se em todas as linhas ou existe uma referência ao nível do documento?
+
 ## 5. Homologação
 
 Solicitamos, se possível, indicação dos cenários e do ambiente HML adequados para validar:
