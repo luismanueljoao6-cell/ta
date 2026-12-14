@@ -1403,3 +1403,67 @@ Não alterar a política de acesso de forma a libertar masters por simples ausê
 **Ainda por esclarecer:** a semântica financeira exacta do crédito resultante de NC sobre FA e o tratamento de eventual excedente/reembolso. A correcção não deve inventar essa política.
 
 Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 48. FA parcialmente recebida — a NC pode exceder o dinheiro recebido, sem fluxo explícito de excedente
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `NotaCreditoDebitoService::garantirLimiteDeCredito()`, `garantirCreditoCompativelComAbatimentos()`, `AbatimentoAdiantamentoService::disponivelCentimos()` e reconciliação financeira do Estúdio.
+
+## 48.1. O limite actual da NC é documental, não um limite de caixa recebido
+
+Na emissão de uma NC, `garantirLimiteDeCredito()`:
+- bloqueia a factura de origem;
+- soma as NC anteriores emitidas sobre a mesma factura;
+- impede que o crédito bruto acumulado ultrapasse o total da FA, com a pequena tolerância técnica documentada para arredondamento;
+- mantém limites adicionais por taxa de IVA e por linha;
+- chama `garantirCreditoCompativelComAbatimentos()`, que só acrescenta uma restrição especial para FA quando já existem abatimentos.
+
+A restrição especial da FA impede que NC + abatimentos consumam mais do que o total da FA e impede que a NC incida sobre a parte já abatida. **Não compara o valor da NC com o montante efectivamente recebido em recibos.**
+
+Consequentemente, uma FA parcialmente recebida pode receber uma NC cujo valor bruto seja superior ao dinheiro já recebido, desde que a NC respeite os limites do documento e não invada valores já abatidos. O código não demonstra que isto seja fiscalmente inválido; demonstra apenas que o limite de emissão é o valor/documento original, não o caixa recebido.
+
+## 48.2. O cálculo de disponibilidade elimina o valor negativo, mas não resolve o excedente
+
+`AbatimentoAdiantamentoService::disponivelCentimos()` calcula:
+
+`max(0, recebido da FA - NC emitidas sobre a FA - abatimentos anteriores)`.
+
+O mesmo critério é revalidado dentro da transacção de abatimento. Quando NC + abatimentos excedem o recebido, o resultado disponível é zero. O excesso não é guardado por este método como crédito autónomo, nem é associado a uma ordem de reembolso.
+
+A pesquisa do módulo não encontrou um fluxo de reembolso/estorno ligado à emissão de NC sobre FA. A documentação de mapeamento SAF-T também regista que não foi localizado fluxo de reembolso associado à emissão de NC. Isto não prova que não exista uma regularização manual fora do módulo; significa que não há neste percurso de código um movimento rastreável que feche automaticamente o excedente.
+
+## 48.3. Consequência para o agregado do Estúdio
+
+A conclusão da secção 46 tem de ser aplicada com cuidado: não se pode subtrair automaticamente o valor integral de cada NC sobre FA ao dinheiro recebido pelo projecto.
+
+Uma NC pode corrigir parte ainda não recebida da FA. Nesse caso, reduzir os recibos reais do projecto pelo valor integral da NC seria incorrecto como representação de caixa. Se a NC atingir montantes já recebidos, pode existir um valor a devolver, manter como crédito do cliente ou regularizar por outro meio — mas a decisão e o movimento correspondente não estão representados neste percurso.
+
+O agregado financeiro precisa, por isso, de distinguir pelo menos:
+- montante da FA facturado;
+- montante recebido em recibos emitidos;
+- parte da NC que corrige valor ainda não recebido;
+- parte da NC que afecta valor já recebido;
+- montante já abatido à FT;
+- excedente a reembolsar ou a transportar como crédito, quando aplicável.
+
+A fórmula final depende da política de negócio/contabilística aprovada. Não deve ser inferida apenas de `recebido - NC - abatimentos`.
+
+## 48.4. Testes e decisões em falta
+
+1. FA de 1.140,00 Kz com recebimento parcial de 500,00 Kz; emitir NC documentalmente válida superior ao recebido e confirmar que a disponibilidade para abatimento fica em zero, sem criar saldo negativo.
+2. Confirmar, com decisão contabilística, como o excedente da NC sobre o dinheiro recebido é classificado: redução de valor ainda por receber, crédito do cliente, devolução ou outra regularização aplicável.
+3. FA parcialmente recebida com NC inferior ao recebido: testar separadamente a parte não recebida e a parte potencialmente reembolsável.
+4. FA parcialmente recebida com abatimento anterior: confirmar que a emissão de NC não consome o valor já aplicado à FT.
+5. Definir o movimento e a evidência necessários para reembolso/crédito do cliente, incluindo idempotência, conta corrente e eventual representação SAF-T, antes de implementar.
+6. Acrescentar teste integrado no Estúdio para impedir que o indicador de quitação liberte o master quando a FT mantém saldo, sem assumir que toda a NC sobre FA é uma saída de caixa.
+
+## 48.5. Estado
+
+**Confirmado no código:** a emissão da NC sobre FA é limitada pelo total documental, pelas linhas/taxas e pelos abatimentos existentes; não há limite directo pelo total de recibos recebidos. A disponibilidade de abatimento é limitada a zero quando NC + abatimentos excedem o recebido.
+
+**Não demonstrado:** que uma NC superior ao recebido seja, por si só, erro fiscal ou que deva ser bloqueada. Isso depende da natureza da correcção e da regra contabilística aplicável.
+
+**Lacuna funcional:** não foi localizado fluxo de reembolso ou transporte do excedente ligado a esta emissão. A correcção do agregado do Estúdio deve aguardar definição dessa semântica para não confundir caixa, crédito fiscal e aplicação do adiantamento.
+
+Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
