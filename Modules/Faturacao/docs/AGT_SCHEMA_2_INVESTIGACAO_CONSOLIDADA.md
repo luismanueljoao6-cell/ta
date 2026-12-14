@@ -838,3 +838,79 @@ Constatações:
 - Não alterar assinaturas existentes, não substituir os bloqueios actuais e não fazer chamadas a HML/produção com credenciais ou dados reais nesta fase de auditoria.
 
 **Estado da quarta ronda:** leitura estática do código e conferência documental; nenhuma alteração à lógica fiscal, nenhum pedido remoto à AGT, nenhuma alteração à `main`.
+
+
+---
+
+# 39. Quinta ronda — FA/NC/ND, referência de origem e assinatura Schema 2
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** confronto entre o contrato oficial Schema 2, o XSD SAF-T AO 1.01_01 e os serializadores de notas de crédito/débito.
+
+## 39.1. Contrato Schema 2 para NC e ND — confirmado documentalmente
+
+A página oficial Schema 2 de `registarFactura` estabelece:
+
+- `NC` e `ND` são tipos de documento aceites.
+- `lines` é obrigatório para todos os tipos, excepto `AR` e `RG`.
+- `paymentReceipt` é obrigatório para `AR` e `RG`, e não deve ser preenchido nos restantes tipos.
+- `referenceInfo` é obrigatório nas linhas de uma `NC`, para identificar a factura base a que a devolução respeita.
+- `referenceInfo.reference` tem comprimento máximo de 60; `reason` é opcional e tem máximo de 60.
+- Só um dos campos `debitAmount` e `creditAmount` pode estar preenchido por linha.
+
+Fonte oficial consultada:
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+
+## 39.2. Confronto com AgtDocumentoBuilder
+
+O código actual já:
+1. exige fatura de origem para NC;
+2. cria `referenceInfo` por linha quando existe documento de origem;
+3. usa `debitAmount` para NC e `creditAmount` para os restantes documentos;
+4. encaminha NC/ND pelo ramo `lines`.
+
+**Risco concreto a corrigir:** o motivo da referência é actualmente construído com `mb_substr(motivo, 0, 60)`. Isto pode truncar silenciosamente o texto fiscal fornecido no documento. A regra do Schema 2 limita o campo a 60 caracteres, mas não autoriza o software a alterar silenciosamente o motivo. Correcção segura: validar antes da emissão/submissão e bloquear com mensagem clara quando exceder o limite; nunca truncar.
+
+A referência da fatura deve também ser validada quanto ao limite de 60 antes de construir o payload, mesmo que a numeração interna já tenha validações próprias.
+
+## 39.3. SAF-T AO 1.01_01 — estrutura de NC/ND
+
+A leitura directa do XSD local confirma:
+- `InvoiceType` enumera `NC` e `ND`;
+- cada linha admite uma escolha entre `DebitAmount` e `CreditAmount`;
+- `References` é permitido dentro de cada linha;
+- o exportador actual mapeia NC para `DebitAmount`, ND para `CreditAmount` e coloca a referência da factura original nas linhas da nota.
+
+Esta correspondência estrutural é coerente com o XSD consultado. Não prova, isoladamente, aceitação do ficheiro pela AGT nem resolve o bloqueio de `Hash`/JWS.
+
+## 39.4. Dependência de dados da fatura de origem no SAF-T
+
+O exportador resolve `fatura_id` e consulta a factura original na base de dados para obter o número que coloca em `References/Reference`. O snapshot fiscal da nota conserva dados do adquirente e das linhas originais, mas a referência textual do documento de origem não está demonstrada como valor congelado próprio da nota.
+
+Risco: a reprodutibilidade histórica do SAF-T fica dependente de a factura original continuar acessível e inalterada no armazenamento. Antes de qualquer alteração, verificar restrições de eliminação/imutabilidade e os documentos históricos. A solução preferível é guardar no snapshot da NC a identidade fiscal da origem (tipo, número e data), sem reconstruir a referência a partir do cadastro corrente.
+
+## 39.5. Motivos de isenção herdados pela NC
+
+Na captura do snapshot, o código da isenção da linha é resolvido através do catálogo de motivos actualmente configurado. Para NC, os dados do produto e do adquirente são recuperados do snapshot da factura original, mas a descrição/mencão do motivo de isenção deve ser confrontada com o snapshot histórico original, e não presumida a partir do catálogo actual.
+
+Classificação: **risco de integridade histórica a investigar**, não declarar ainda como defeito confirmado sem verificar a imutabilidade do catálogo e os testes de regressão. A NC deve reproduzir a classificação e o fundamento fiscal da linha original, mesmo que a configuração da empresa tenha mudado entretanto.
+
+## 39.6. Comprimento da assinatura Schema 2 — contradição documental
+
+A página Schema 2 descreve `jwsDocumentSignature` com comprimento mínimo e máximo de 256 caracteres, mas também diz que o tamanho final varia consoante a chave RSA (2048, 3072 ou 4096 bits). O código local constrói um JWS compacto com três segmentos (`header.payload.signature`), não apenas a assinatura Base64URL isolada.
+
+A descrição publicada não permite concluir, sem risco, se a API espera o JWS compacto completo ou apenas a assinatura codificada, nem como conciliar o comprimento fixo de 256 com a variação descrita. Manter a questão no pedido à AGT e não alterar o formato de assinatura sem resposta escrita ou teste HML controlado.
+
+Fonte oficial:
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+
+## 39.7. Plano de testes e correcções
+
+1. Adicionar teste unitário para rejeitar `reference` acima de 60 caracteres e `reason` acima de 60 sem truncamento.
+2. Adicionar teste de payload Schema 2 de NC parcial e total: todas as linhas devem ter `referenceInfo`, apenas `debitAmount`, e totais reconciliados com a assinatura.
+3. Adicionar teste de ND com `creditAmount` e sem `referenceInfo` quando não existe factura de origem; quando existe origem, validar a referência opcional.
+4. Adicionar teste SAF-T integral para NC e ND, validando XSD, referência de origem, sinal das linhas e totais.
+5. Congelar no snapshot da NC a referência fiscal da factura original e o fundamento histórico de isenção, depois de confirmar compatibilidade com documentos já emitidos.
+6. Manter bloqueada a exportação SAF-T de documentos cujo JWS não caiba no campo `Hash`; não truncar nem substituir por hash inventado.
+
+**Estado da quinta ronda:** leitura estática e comparação documental; nenhuma lógica fiscal alterada, nenhuma chamada HML/produção efectuada.
