@@ -109,11 +109,11 @@ string, e só na fase 2 o documento passa a `emitida`. Antes disso, a
 `Imutavel` trait não bloqueia nada — o bloqueio olha sempre para o estado
 ORIGINAL do registo, nunca para o novo.
 
-**3. Numeração sem lacunas sob concorrência real.** `NumeracaoService`
-usa `lockForUpdate()` dentro de uma transação: duas emissões em
-simultâneo para a mesma empresa/série nunca saem com o mesmo número nem
-saltam um. A criação da própria Serie (na primeira fatura do ano) trata a
-race condition da unique constraint explicitamente — ver comentários.
+**3. Numeração local e séries autorizadas.** A numeração local usa
+`lockForUpdate()` dentro de uma transação e protege contra duplicações
+concorrentes. Com a comunicação AGT activa, a emissão depende também de uma
+série autorizada e reconciliada; não se deve extrapolar a garantia local
+para além do intervalo autorizado pela AGT.
 
 **4. Imutabilidade é só a primeira camada de defesa.** A trait `Imutavel`
 protege ao nível do Eloquent (mesmo um super admin da plataforma não
@@ -209,14 +209,14 @@ grace period, consegues consultar faturas antigas mas não criar novas
 | `/faturacao/faturas/{fatura}/emitir` | POST | Emitir (numeração + hash, irreversível) |
 | `/faturacao/saft` | GET/POST | Pedir exportação SAF-T (AO) |
 
-## Sugestão para a próxima entrega
+## Integração com módulos de negócio
 
-Core, Subscrições e Faturação cobrem o essencial "genérico" do sistema.
-Atelier de Costura e Estúdio de Música ficam agora como módulos de negócio
-verticais — cada um só precisa de `BelongsToTenant` nos seus models e,
-onde vender bens/serviços a clientes gerar necessidade de fatura, podem
-chamar `FaturaService` diretamente (ex.: fechar uma encomenda do Atelier e
-criar logo o rascunho de fatura correspondente).
+Atelier e Estúdio de Música devem consumir os contratos públicos do módulo
+Faturação (em particular `FaturacaoGateway`) para criar e acompanhar
+documentos. Não devem duplicar numeração, assinatura, cálculo fiscal ou
+regras de emissão. A integração deve ser validada por fluxo e por tenant;
+não assumir que chamar directamente uma classe interna constitui um
+contrato público estável.
 
 
 ## Assinatura JWS (AGT) — regime atual
@@ -322,9 +322,10 @@ exportado para submissões.
 
 ## Auditoria técnica — estado das correções
 
-Revisão feita contra o código de `main`. Distingue-se **implementado**, **testado
-automaticamente** e **validado em homologação AGT**. Nada neste módulo está
-certificado pela AGT.
+Revisão documental do estado registado nesta branch. Distingue-se
+**implementado**, **testado automaticamente** e **validado em homologação AGT**.
+Confirmar sempre o commit e os testes correspondentes antes de usar esta lista.
+Nada neste módulo está certificado pela AGT.
 
 **Já corrigido antes desta revisão (verificado no código):** chave genérica só em
 `local`/`testing` e com a AGT desligada; nota de crédito exige a fatura de origem;
@@ -351,8 +352,9 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
   namespace, assinatura SAF-T compatível e restantes requisitos do esquema
   continuam por concluir/confirmar.
 - Isenções de IVA (códigos M) e demais códigos de taxa AGT.
-- Fluxo de correção de documentos rejeitados; rotas/interface de notas e recibos;
-  edição/eliminação de rascunhos.
+- Correção assistida de notas de crédito/débito e recibos rejeitados; edição
+  de rascunhos de notas; validação fiscal completa das operações ainda
+  condicionadas.
 - Matriz de requisitos legais; testes em MySQL com concorrência real;
   homologação com a AGT.
 
@@ -364,8 +366,9 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
 - Anulação total por nota de crédito a partir da página da fatura
   (`POST /faturacao/faturas/{id}/anular`, só Administrador): criar + emitir na
   mesma transação; o motivo tem no máximo 60 caracteres (o limite enviado à AGT).
-- Continua por fazer: notas de crédito **parciais** e notas de débito pela
-  interface, recibos pela interface, e o fluxo de correção de documentos rejeitados.
+- Continua por fazer: edição de rascunhos de notas e correção assistida de
+  notas de crédito/débito e recibos rejeitados. A interface de notas parciais
+  e recibos está descrita na Fase 3 abaixo.
 
 ## Fase 2 da auditoria (complemento)
 
