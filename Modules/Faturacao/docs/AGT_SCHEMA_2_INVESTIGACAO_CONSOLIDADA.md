@@ -1844,3 +1844,56 @@ O serviço central de emissão garante que o recibo pertence ao cliente da factu
 **Não demonstrado:** não há prova de dados históricos incoerentes nem de libertação indevida ocorrida.
 
 **Acção nesta ronda:** documentação e proposta de testes apenas. Nenhuma lógica, migration ou dado foi alterado. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 55. Portal do cliente — cadeia de autorização dos ficheiros e ciclo de vida do token
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `VerificarTokenPortalCliente`, `PerfilArtistaService::gerarTokenPortal()`, `PortalClienteController`, rotas do portal e testes HTTP.
+
+## 55.1. Cadeia de autorização confirmada
+
+A leitura do código confirma estes controlos:
+1. Todas as rotas do portal estão agrupadas sob `throttle:estudiomusica-portal` e `portal.cliente`.
+2. O middleware lê o token exclusivamente do parâmetro da rota; não aceita `?token=`.
+3. A base de dados guarda o SHA-256 do token, não o token em claro.
+4. O token só é aceite enquanto `token_portal_expira_em > now()`.
+5. O cliente é resolvido pela consulta Eloquent normal, que mantém o `SoftDeletes` e o tenant scope do modelo Cliente; depois o tenant é definido para o pedido.
+6. O middleware limpa o cliente temporário e o TenantManager em `finally`, mesmo quando há excepções.
+7. A listagem do portal filtra projectos por `cliente_id`.
+8. Cada operação que recebe uma versão chama `autorizarVersao()`, que percorre versão → faixa → projecto e exige que o `cliente_id` do projecto coincida com o cliente autenticado.
+9. Reprodução, download, comentário, aprovação e pedido de ajustes passam por essa autorização. O original ainda exige quitação e aceitação dos termos; sem isso, a reprodução tenta servir apenas a pré-visualização.
+
+## 55.2. Ciclo de vida do token
+
+`PerfilArtistaService::gerarTokenPortal()` cria um token aleatório com `Str::random(48)`, persiste apenas o seu SHA-256 e define a validade com `portal_token_validade_dias` (por omissão, 30 dias).
+
+A geração de novo link substitui o hash e a expiração guardados no cliente. Portanto, o link anterior deixa de autenticar. O token é ao nível do cliente, não do projecto: o mesmo link lista todos os projectos associados àquele cliente. Isto parece coerente com o portal actual, mas significa que o link é uma credencial de acesso a todo o portal desse cliente, não apenas ao projecto que originou o envio.
+
+O controller de geração obtém o cliente a partir do projecto e envia o link. Não foi encontrada uma autorização por projecto adicional no token; a separação é feita pelo cliente autenticado e pela relação do projecto.
+
+## 55.3. Conclusão de segurança
+
+**Não foi identificado nesta leitura um bypass directo de autorização de versão:** o token identifica um cliente, o tenant é definido antes do controller e a versão só é aceite quando o projecto pertence a esse cliente.
+
+A cadeia de quitação/termos também está aplicada nos dois caminhos que podem servir o original: player e download. O middleware acrescenta `Cache-Control: private, no-store` e `Referrer-Policy: no-referrer` às respostas, reduzindo exposição acidental do token e cache partilhada.
+
+## 55.4. Lacunas de testes a fechar
+
+O teste `PortalRotasHttpTest` cobre resolução posicional dos parâmetros, limpeza do tenant, reprodução, ausência do ficheiro e entrega do original apenas com quitação e termos aceites. Nesta leitura não encontrei testes explícitos para:
+- token expirado;
+- token antigo depois de gerar um novo;
+- cliente eliminado (SoftDeletes);
+- tentativa de abrir uma versão pertencente a outro cliente da mesma empresa;
+- tentativa de abrir uma versão de outra empresa;
+- garantir 403/404 em todas as operações de versão, não apenas no fluxo de reprodução.
+
+Adicionar estes testes é recomendado para fixar o contrato de segurança. Não implica que os controlos correspondentes estejam ausentes no código.
+
+## 55.5. Estado e decisão
+
+**Controlos confirmados:** hash do token, expiração, substituição/invalidação, tenant temporário, filtragem por cliente e autorização da versão através do projecto.
+
+**Decisão:** manter o modelo actual de token ao nível do cliente, desde que o produto aceite explicitamente que um link dá acesso a todos os projectos desse cliente. Se for necessário partilhar apenas um projecto, isso exige um desenho diferente de credencial e escopo, não uma alteração improvisada no controller.
+
+**Acção nesta ronda:** apenas documentação. Nenhuma lógica, migration, token real, dado ou configuração foi alterado. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
