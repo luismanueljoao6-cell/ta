@@ -2603,3 +2603,43 @@ Os testes devem usar bases descartáveis isoladas. O passo de concorrência já 
 **Auditoria de configuração concluída:** a CI actual dá evidência de instalação limpa SQLite/MySQL e execução da suite em MySQL 8.4, mas não demonstra recuperação de migrations interrompidas.
 
 Nenhum workflow foi executado por esta auditoria; nenhum teste, migration ou base de dados foi executado/alterado; nenhum código funcional foi modificado; nenhum PR foi criado; `main` permanece intocada.
+
+
+
+# 66. Evidência real de integridade das receções de transferências
+
+**Âmbito:** `tests/Feature/ArmazemTransferenciaRececaoIntegridadeTest.php`, migrations 17 e 19 do Armazém e workflow `.github/workflows/ci.yml`.
+
+## 66.1. Correcção à conclusão de cobertura da secção 65
+
+A pesquisa adicional localizou um teste específico que não tinha sido identificado na pesquisa anterior: `ArmazemTransferenciaRececaoIntegridadeTest`.
+
+O teste:
+- consulta `Schema::getForeignKeys()` e confirma que as duas FKs antigas foram substituídas pelas FKs compostas que incluem `empresa_id` e `transferencia_id`;
+- confirma que uma linha de receção não pode referenciar uma linha de outra transferência da mesma empresa;
+- confirma que a receção não pode indicar uma transferência diferente da transferência da linha;
+- confirma que o serviço persiste `transferencia_id` na linha de receção.
+
+Assim, a afirmação da secção 65 de que não tinham sido localizados testes dedicados às migrations 17–19 precisa de ser delimitada: **existe cobertura funcional específica para o resultado da migration 19 e para a integridade da relação receção/transferência**.
+
+## 66.2. O que este teste prova — e limites
+
+Como usa `RefreshDatabase`, o teste verifica o schema produzido pela cadeia de migrations e não apenas uma validação isolada do serviço. O workflow executa a suite tanto no percurso SQLite como no job MySQL 8.4, pelo que o teste está incluído nos dois percursos normais da CI, salvo exclusões externas não identificadas no ficheiro consultado.
+
+No entanto, este teste não:
+- constrói uma base de dados legada imediatamente anterior às migrations 17–19 e executa apenas a actualização;
+- injecta uma falha entre operações DDL;
+- reexecuta uma migration depois de uma falha parcial;
+- verifica o rollback de um estado intermédio;
+- cobre de forma equivalente todas as FKs compostas criadas pelas migrations 17 e 18.
+
+A existência deste teste melhora a evidência de instalação limpa e integridade funcional da relação de receções, mas **não elimina a lacuna de recuperação de migrations parcialmente aplicadas** identificada nas secções 64–65.
+
+## 66.3. Estado corrigido da evidência
+
+- **Comprovado por código de teste:** a migration 19 produz as FKs compostas esperadas e a base rejeita associações entre receção e linha de transferências diferentes.
+- **Comprovado pela configuração da CI:** a suite é executada nos percursos SQLite e MySQL 8.4.
+- **Ainda não comprovado:** upgrade a partir de schema legado, falha parcial, repetição segura, rollback parcial e cobertura comportamental equivalente de todas as constraints das migrations 17 e 18.
+- **Não alegar:** que a migration 19 está sem testes, ou que as migrations 17–19 falham na CI. Não foram executados workflows nesta ronda.
+
+**Acção nesta ronda:** correcção documental baseada na leitura do teste e do workflow. Nenhum teste/migration foi executado, nenhuma base de dados foi consultada ou alterada, nenhum código funcional foi modificado, nenhum PR foi criado e `main` permanece intocada.
