@@ -2348,3 +2348,89 @@ A regra do serviço de abatimento de bloquear FA e FT por ordem de ID é uma def
 **Não demonstrado:** deadlock real em produção, perda real de stock/dias pagos, dupla cobrança ou numeração duplicada; falha dos testes existentes; saturação causada pelo lock abrangente da empresa.
 
 **Acção nesta ronda:** leitura de código, controladores, worker e testes existentes. Nenhum teste foi executado, nenhuma operação de base de dados foi feita, nenhuma lógica/migration foi alterada, nenhum PR foi criado e `main` permanece intocada.
+
+
+# 62. Constraints únicas e integridade multi-tenant nas migrations
+
+**Data:** 15 de Dezembro de 2026  
+**Âmbito:** séries, facturas, notas, recibos, submissões AGT, Outbox, stock, inventários e compras.
+
+## 62.1. Constraints únicas fiscais
+
+- `series`: unique `(empresa_id, tipo_documento, ano, prefixo)`. A numeração de documentos é também unique `(serie_id, numero_sequencial)` nas facturas, notas e recibos. Isto impede repetir o número sequencial dentro da mesma série, mas permite séries distintas por prefixo no mesmo ano/tipo.
+- `recibos`: unique `(empresa_id, chave_idempotencia)`, adicionada na migration `2026_12_13_000003_adicionar_idempotencia_recibos`. A chave é nullable: em MySQL, múltiplos NULL são permitidos, pelo que recibos sem chave continuam possíveis e não são deduplicados por esta constraint. O índice não substitui a obrigação de o chamador reutilizar a mesma chave em retries.
+- `notification_outbox`: unique `(empresa_id, idempotency_key, channel)`; UUID também único. A tabela de tentativas tem unique `(notification_outbox_id, attempt_number)` e FK composta `(notification_outbox_id, empresa_id)` para o registo Outbox. Esta última impede associar uma tentativa a uma notificação de outra empresa.
+- `webhook_eventos`: `chave_evento` é globalmente unique e calculada pelo código a partir do gateway e corpo bruto. Não inclui empresa porque a inbox é resolvida antes de a associação ao pagamento ser confirmada.
+- `agt_submissoes`: unique `(documento_type, documento_id)`, global para o par polimórfico. Evita duas submissões para o mesmo model/documento, mas não prova por FK que `empresa_id` corresponde à empresa do documento referido.
+- `agt_series_reconciliacoes`: unique `(serie_id, resposta_hash)`, impedindo guardar duas vezes o mesmo snapshot de resposta para a série.
+
+## 62.2. Stock e inventários: protecção estrutural mais completa
+
+As migrations de Armazém criam unique `(empresa_id, armazem_id, produto_id)` em saldos e unique `(empresa_id, chave_idempotencia)` em movimentos. A migration `2026_11_18_000001_proteger_tenant_stock_inventarios` acrescenta FKs compostas para exigir que armazém, produto, inventário, linha e contagem pertençam à mesma empresa e ao mesmo inventário, conforme a relação.
+
+A migration executa verificações prévias de dados existentes e interrompe-se se encontrar referências cruzadas; não tenta corrigir nem apagar os dados automaticamente. As FKs compostas de stock também protegem saldos, movimentos e mínimos contra referências a armazém/produto de outra empresa.
+
+**Conclusão:** este é um exemplo de garantia multi-tenant no próprio motor SQL, não apenas no Eloquent.
+
+## 62.3. Facturas, notas e recibos: FKs simples deixam coerência de tenant fora da constraint
+
+Nas migrations base:
+- factura tem FKs independentes para `empresa_id`, `serie_id` e `cliente_id`;
+- nota de crédito/débito tem FKs independentes para empresa, série, cliente e factura original;
+- recibo tem FKs independentes para empresa, série, cliente e factura opcional.
+
+A migration `2026_10_09_000010_endurecer_imutabilidade_linhas_series_e_fks` protege imutabilidade das linhas e séries e altera a eliminação da empresa para RESTRICT nos documentos fiscais. Não acrescenta FKs compostas que obriguem série/cliente/factura a pertencer à mesma empresa do documento.
+
+A migration `2026_11_10_000025_integridade_abatimentos_e_fks_fiscais` protege explicitamente os dois documentos ligados por um abatimento, mas não cria constraints compostas gerais para todas as relações factura/nota/recibo.
+
+**Impacto:** uma escrita directa à base de dados, ou um novo caminho de código que não execute as validações dos serviços, pode construir relações com IDs válidos mas de empresas diferentes. A FK simples confirma que cada ID existe; não confirma que os registos pertencem ao mesmo tenant. Isto não demonstra que o fluxo HTTP actual aceite esses dados, nem que existam registos cruzados na base de dados.
+
+**Acção recomendada para a fase de correcção:** estudar FKs compostas `(empresa_id, serie_id)`, `(empresa_id, cliente_id)` e, quando aplicável, `(empresa_id, fatura_id)`. Exige primeiro índices únicos correspondentes nas tabelas referenciadas e uma auditoria de dados legados. Não aplicar constraints cegamente: as relações polimórficas e os documentos históricos requerem tratamento próprio.
+
+## 62.4. Compras e pagamentos a fornecedores: integridade multi-tenant incompleta
+
+As migrations de compras declaram `empresa_id`, `fornecedor_id`, `compra_id` e `produto_id` com FKs simples. Existem unique `(empresa_id, numero)` em compras, `(empresa_id, nif)` em fornecedores e unique `(empresa_id, chave_idempotencia)` em pagamentos de compra.
+
+Contudo, as FKs simples não garantem na base de dados que fornecedor, compra e produto associados pertençam todos à empresa indicada. A migration de idempotência de pagamentos acrescenta a chave e o hash do payload, mas não fecha essa coerência de tenant. Também não foi identificada, nas migrations consultadas, FK composta entre pagamento e compra por empresa.
+
+**Impacto:** a unicidade da chave impede repetição dentro da empresa, mas não impede por si só uma associação cruzada se uma escrita ignorar a validação da aplicação. É uma lacuna estrutural a tratar separadamente da idempotência.
+
+## 62.5. Submissões AGT: unicidade sem FK polimórfica
+
+A tabela `agt_submissoes` guarda `documento_type` e `documento_id`, sem FK SQL para factura/nota/recibo, porque a relação é polimórfica. A unique global sobre o par evita duplicação do registo de submissão para o mesmo tipo/ID. `empresa_id` tem FK para empresas e passou de CASCADE para RESTRICT, preservando evidência fiscal quando a empresa é encerrada.
+
+A integridade entre `empresa_id` e a empresa real do documento depende de validação da aplicação. É necessário testar explicitamente tentativas de associar uma submissão à empresa errada e garantir que consultas/serviços sempre comparam ambos os lados.
+
+## 62.6. Matriz de conclusão
+
+| Área | Unicidade/constraint | Coerência de tenant |
+|---|---|---|
+| Séries e números fiscais | Unique por série e sequência | Serviço; sem FK composta geral |
+| Recibos | Unique empresa/chave idempotente | FKs fiscais simples |
+| Outbox e tentativas | Unique idempotência e FK composta tentativa/outbox | Protegida para tentativa/outbox |
+| Webhook inbox | Hash do corpo único | Associação ao pagamento validada no processamento |
+| Submissão AGT | Unique tipo/ID do documento | Serviço; relação polimórfica |
+| Stock e inventários | Unique saldo/movimento e FKs compostas | Fortemente protegida em SQL |
+| Compras e pagamentos | Unique número/chave | FKs simples; falta coerência composta |
+| Abatimentos | Constraints/triggers de mesma empresa | Protegida para as duas facturas ligadas |
+
+## 62.7. Testes e correcções propostos
+
+1. Testes MySQL de integridade: tentar inserir factura com série de outra empresa, factura com cliente de outra empresa, nota com factura/cliente de outra empresa e recibo com factura/série/cliente incompatíveis. Confirmar primeiro quais são bloqueados pela camada de serviço e quais passam por SQL directo.
+2. Repetir a matriz para fornecedor/compra/produto/pagamento de compra.
+3. Testar submissão AGT com empresa divergente do documento polimórfico.
+4. Confirmar que múltiplos recibos com chave NULL são aceites pelo comportamento esperado e que a aplicação exige chave estável nos fluxos sujeitos a retry.
+5. Confirmar semântica de unicidade para prefixos diferentes na mesma empresa/tipo/ano com as regras de séries AGT aplicáveis; não reduzir a chave única sem evidência fiscal.
+6. Para cada nova FK composta, criar índice único referenciado e query de pré-validação de dados existentes; migração deve abortar sem apagar ou reatribuir registos.
+7. Testar migrations em MySQL limpo e numa cópia descartável de dados legados, incluindo rollback apenas onde seja seguro.
+8. Não executar estas migrações em produção antes de relatório de inconsistências, backup verificado e plano de recuperação.
+
+## 62.8. Estado
+
+**Confirmado nas migrations:** unique e FKs descritas nas secções anteriores; stock/inventários têm protecção composta multi-tenant; Outbox/tentativas têm FK composta; recibos têm unique idempotência nullable; facturas/notas/recibos e compras usam FKs simples para várias relações; submissões AGT têm relação polimórfica sem FK ao documento.
+
+**Risco estrutural confirmado:** nas relações fiscais e de compras enumeradas, as FKs simples não garantem igualdade de `empresa_id`. O código pode validar os fluxos normais, mas a base de dados não oferece a mesma garantia para toda e qualquer escrita.
+
+**Não demonstrado:** existência de registos inconsistentes em dados reais, exploração por utilizador, aceitação de relações cruzadas pelo fluxo HTTP actual, falha de migrations em produção ou violação fiscal causada por estes casos.
+
+**Acção nesta ronda:** leitura das migrations e constraints no branch de consolidação. Nenhuma query foi executada contra uma base de dados, nenhuma migration foi aplicada ou alterada, nenhum dado foi modificado, nenhum PR foi criado e `main` permanece intocada.
