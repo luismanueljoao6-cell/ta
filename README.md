@@ -25,7 +25,7 @@ Plataforma modular e multiempresa para gestão operacional, faturação, subscri
 | **Faturação** | Clientes, artigos, documentos fiscais, recibos, numeração, assinaturas, pagamentos e exportação SAF-T. | Motor fiscal em evolução e sob auditoria; não declarar certificação ou homologação AGT. [README](Modules/Faturacao/README.md) |
 | **Atelier** | Medidas, pedidos, provas, produção, equipa, CRM, campanhas, portal do cliente e portfólio. | Funcionalidades e testes presentes; canais WhatsApp/SMS e fluxos de adiantamento com AGT têm limitações documentadas. [README](Modules/Atelier/README.md) |
 | **Estúdio de Música** | Artistas, projetos, faixas, salas, sessões, portal, áudio, faturação e marketing. | Funcionalidades e testes presentes; integrações externas e alguns fluxos fiscais dependem de validação real. [README](Modules/EstudioMusica/README.md) |
-| **Armazém** | Gestão operacional de armazéns, localizações e existências por empresa. | Módulo presente; consultar o [plano de stock multi-armazém](Modules/Armazem/docs/PLANO-STOCK-MULTIARMAZEM.md). |
+| **Armazém** | Gestão de armazéns, stock por localização, transferências, inventários e relatórios. | Implementação presente; reconciliação e validação operacional continuam obrigatórias antes de produção. [README](Modules/Armazem/README.md) |
 
 O Core é a fundação comum. Os módulos de negócio não devem criar emissores fiscais, mecanismos de autenticação ou regras de isolamento paralelos.
 
@@ -214,7 +214,8 @@ Guias obrigatórios:
 | [Faturação](Modules/Faturacao/README.md) | Documentos fiscais, assinatura, SAF-T e limites conhecidos |
 | [Atelier](Modules/Atelier/README.md) | Produção, clientes, portal, CRM e notificações |
 | [Estúdio de Música](Modules/EstudioMusica/README.md) | Projetos, salas, áudio, portal e faturação |
-| [Plano multi-armazém](Modules/Armazem/docs/PLANO-STOCK-MULTIARMAZEM.md) | Planeamento funcional do Armazém |
+| [Armazém](Modules/Armazem/README.md) | Funcionalidades, regras de stock, rotas e verificações de produção |
+| [Plano multi-armazém](Modules/Armazem/docs/PLANO-STOCK-MULTIARMAZEM.md) | Histórico de decisões e evolução do stock multi-armazém |
 | [Auditoria AGT](docs/homologacao-agt.md) | Questões fiscais, evidências e homologação |
 | [Auditorias de arquitectura e segurança](docs/) | Decisões, riscos e resultados de auditoria |
 | [Preparação para produção](docs/deploy-producao.md) | Checklist de implantação e aceitação |
