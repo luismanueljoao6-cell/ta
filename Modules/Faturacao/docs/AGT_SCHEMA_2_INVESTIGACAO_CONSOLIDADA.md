@@ -1237,3 +1237,51 @@ Também não se pode concluir, apenas pelo código, que todo o abatimento deva s
 - Acrescentar testes integrados de sequências NC/ND/recibos/abatimentos e teste concorrente MySQL, sem alterar documentos assinados.
 
 **Estado:** auditoria de código concluída para esta sequência; regra fiscal/operacional do excedente continua por esclarecer. Nenhuma lógica foi alterada, nenhuma chamada HML/produção foi efectuada e `main` permanece intocada.
+
+# 45. Revalidação cruzada — Faturação e Estúdio de Música
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `ProjetoMusical`, `FaturacaoEstudioService`, `FaturacaoGateway` e testes de integração.
+
+## 45.1. Estado real do fluxo de sinal no Estúdio
+
+A leitura directa da branch confirma que `FaturacaoEstudioService::gerarFaturaSinal()` não emite qualquer documento: termina sempre com bloqueio explícito, mesmo com a comunicação AGT desactivada. A razão indicada é a ausência de fluxo FA e da regularização fiscal correspondente.
+
+A emissão da factura final também recusa continuar se existir uma factura activa associada ao projecto com pivot `tipo = sinal`. Quando não existe sinal activo, o método emite uma FT apenas pelo restante do pacote ainda não facturado, depois da conclusão do projecto.
+
+O teste `test_sinal_fica_bloqueado_e_factura_final_so_sai_apos_conclusao` confirma o bloqueio do sinal e a emissão de uma FT integral no cenário sem sinal. Portanto, o fluxo FA→FT integral ainda não está operacional no Estúdio; não deve ser descrito como funcional só porque o gateway central já dispõe de operações FA e abatimento.
+
+## 45.2. Reconciliação monetária actualmente centralizada
+
+O modelo `ProjetoMusical` usa `FaturacaoGateway::resumoDaFatura()` para calcular o resumo e a situação de cada factura. A fórmula agregada distingue:
+- vendas do projecto: considera FT, acrescenta ND e subtrai NC;
+- adiantamentos: não soma FA como uma segunda venda do pacote;
+- recebimentos: soma os recibos das facturas associadas e evita voltar a somar recibos já cobertos pelo gateway;
+- abatimentos: não os trata como novo dinheiro recebido.
+
+A dívida do projecto por pacote é calculada a partir do valor contratual com os ajustes NC/ND das FT, comparado com o total efectivamente facturado. O recebido agrega os pagamentos reais ligados às facturas. Esta separação é coerente com o princípio de não contar o abatimento como um segundo recebimento, mas o fluxo futuro FA→FT continua a exigir testes integrados próprios, incluindo NC sobre FA e tratamento de eventual valor a devolver/transportar.
+
+## 45.3. Lacuna de cobertura encontrada para ND
+
+O teste do Estúdio `test_nota_de_debito_aumenta_o_devido_e_o_saldo_do_projeto` usa o helper `notaDebitoEmitida()`, que cria directamente uma linha emitida na tabela, sem passar por `NotaCreditoDebitoService::criarRascunho()` e `emitir()`.
+
+Existem testes separados que exercitam a emissão real de ND pelo serviço, incluindo a regra sem IVA e a construção do payload AGT. Contudo, não foi encontrada cobertura integrada que combine uma ND realmente emitida e associada à FT com recibos parciais anteriores/posteriores e a conta corrente do projecto.
+
+**Lacuna de teste confirmada:** o teste de integração do Estúdio prova a aritmética do resumo perante uma ND persistida, mas não prova a sequência completa de emissão e reconciliação dessa ND.
+
+## 45.4. Testes necessários antes de fechar a reconciliação
+
+1. Criar e emitir ND pela API real do serviço, associada a uma FT do projecto; verificar o resumo central e a conta corrente.
+2. Combinar FT parcialmente recebida, ND emitida e recibo posterior limitado ao saldo actualizado.
+3. Combinar FT totalmente recebida, ND posterior e novo recibo, confirmando que só o montante adicional é cobrado.
+4. Manter teste explícito de que o sinal do Estúdio continua bloqueado enquanto o fluxo FA e a regularização não estiverem homologados.
+5. Quando o fluxo FA→FT for autorizado, testar FA recebida, FT integral, abatimento, recibos directos na FT e NC sobre FA/FT, sem duplicar vendas ou recebimentos.
+
+## 45.5. Estado
+
+**Confirmado:** o sinal do Estúdio permanece bloqueado; a FT final é emitida pelo restante contratual; os resumos por factura recorrem ao gateway central; o teste de ND do Estúdio usa persistência directa em vez da emissão real.
+
+**Por concluir:** teste integrado da emissão real de ND no Estúdio e, futuramente, homologação e testes do ciclo FA→FT integral.
+
+Nenhuma lógica fiscal foi alterada. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
