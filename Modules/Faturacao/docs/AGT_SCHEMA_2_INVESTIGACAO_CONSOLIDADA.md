@@ -772,3 +772,69 @@ Fonte oficial:
 5. Não remover bloqueios, alterar assinaturas ou activar serviços fiscais sem teste HML documentado e sem preservar as evidências históricas.
 
 **Estado desta terceira ronda:** consulta das páginas oficiais Schema 2 confirmada através do Portal do Parceiro AGT; leitura estática do código GitHub; sem chamadas reais a HML, sem alterações de lógica fiscal e sem alterações à `main`.
+
+
+---
+
+# 38. Quarta ronda — revisão crítica da inconsistência em Validar Documento e confronto com o código
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** reabertura da conclusão sobre `validarDocumento`, conferência do contrato de registo RC e leitura directa dos serviços AGT na branch de consolidação.
+
+## 38.1. Correcção obrigatória à conclusão da secção 34/37 — Validar Documento
+
+A leitura da página oficial Schema 2 mostra uma inconsistência interna que não permite escolher um único contrato sem confirmação adicional:
+
+- O exemplo de pedido de `validarDocumento` apresenta `deductibleVATPercentage` e `nonDeductibleAmount`.
+- O exemplo de payload para assinatura também usa `deductibleVATPercentage` e `nonDeductibleAmount`.
+- A tabela de parâmetros de entrada descreve `deductAllVAT` (AD/ND/LD) e `deductibleVATLines`, com `lineNo`, `deductLineVAT` e `applyProRata`.
+- A tabela de erros inclui E47, que menciona expressamente a combinação de `deductibleVATPercentage` com `nonDeductibleAmount`.
+
+Estas peças não são coerentes entre si. A existência de campos na tabela de parâmetros não prova, por si só, que os exemplos e a regra E47 tenham sido retirados/actualizados; inversamente, os exemplos não provam que a tabela mais recente seja obsoleta.
+
+**Substituição da conclusão anterior:** não declarar `deductibleVATPercentage`/`nonDeductibleAmount` como campos legados, nem declarar `deductAllVAT`/`deductibleVATLines` como contrato definitivamente confirmado. Registar ambos os conjuntos como **contrato documental contraditório — bloqueado para implementação**. A pergunta à AGT deve pedir confirmação expressa de:
+1. campos aceites no JSON de entrada actual Schema 2;
+2. campos que entram exactamente no payload JWS assinado;
+3. precedência e compatibilidade entre os dois conjuntos;
+4. se a tabela `deductAllVAT`/`deductibleVATLines` substitui os campos dos exemplos ou se ambos coexistem;
+5. regra E47 e exemplos válidos de confirmação integral, parcial e rejeição.
+
+Até resposta escrita ou evidência controlada de HML, não construir DTO, assinatura ou endpoint de produção para este serviço.
+
+Fonte oficial (página consultada em 14/12/2026):
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_validar_fatura.html
+
+## 38.2. RC no Schema 2 — confirmação estrutural reforçada
+
+A página oficial Schema 2 de `registarFactura` lista RC como “Recibo de Caixa” e afirma que tem tratamento similar a factura/recibo, sendo utilizado apenas por contribuintes enquadrados no Regime de Caixa do IVA. Na regra de `lines`, as únicas excepções enumeradas são AR e RG; na regra de `paymentReceipt`, os únicos tipos obrigatórios são AR e RG. RC não está em nenhuma das duas excepções.
+
+**Conclusão estrutural:** para Schema 2, RC pertence ao grupo com `lines`; não deve herdar a estrutura `paymentReceipt` do RC descrito na página legada Schema 1. A semântica fiscal exacta das linhas e dos totais de RC continua a exigir confirmação operacional/HML.
+
+Fonte oficial:
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+
+## 38.3. Confronto directo com o código actual
+
+Na branch `fase1/agt-f16-h16-consolidacao`, foram lidos directamente:
+
+- `Modules/Faturacao/app/Services/AgtClient.php`
+- `Modules/Faturacao/app/Services/AgtSubmissaoService.php`
+- `Modules/Faturacao/app/Services/AgtDocumentoBuilder.php`
+- `Modules/Faturacao/config/config.php`
+- testes `AgtSubmissaoTest` e `BloqueioComunicacaoAgtTest`.
+
+Constatações:
+1. `AgtClient` expõe actualmente `solicitarSerie`, `listarSeries` e o método genérico de envio. A configuração de caminhos contém `solicitarSerie`, `listarSeries`, `registarFactura` e `obterEstado`; não há caminho nem método dedicado para `consultarFactura` ou `validarDocumento`.
+2. `AgtSubmissaoService` implementa envio `registarFactura` e consulta diferida `obterEstado`. A consulta de estado de lote não equivale à consulta individual `consultarFactura`.
+3. `AgtDocumentoBuilder` trata actualmente qualquer instância `Recibo` pelo ramo `paymentReceipt`, mas só permite o tipo fiscal RG; RC é interrompido com erro de configuração antes de qualquer pedido. Os restantes documentos seguem o ramo `lines`.
+4. O comentário no builder ainda descreve RC como bloqueado por “divergência de schema”. Essa descrição está desactualizada: a página Schema 2 consultada indica `lines` para RC. O bloqueio continua prudente, mas a razão correcta é ausência de mapeamento fiscal/linhas RC e falta de validação HML, não ambiguidade estrutural entre RC e `paymentReceipt).
+5. Os testes de submissão exercitam FT e RG; não demonstram payload RC Schema 2 nem os serviços `consultarFactura`/`validarDocumento`.
+
+## 38.4. Plano de correcção seguro — ainda sem alterar lógica
+
+- RC: separar o tipo fiscal antes do ramo genérico `Recibo`; só RG deve seguir o serializador `paymentReceipt`. RC deve permanecer bloqueado até existir builder de `lines` específico, cálculo fiscal validado para Regime de Caixa, testes de assinatura/payload e evidência HML.
+- `consultarFactura`: tratar como operação separada de `obterEstado`; especificar request/JWS, resposta multi-documento após anulação, `validationStatus`, `customerAcceptance`, `referenceList`, `paymentList`, persistência e reconciliação idempotente antes de codificar.
+- `validarDocumento`: não implementar até a AGT resolver por escrito a contradição dos campos. Guardar a página e exemplos usados como evidência datada.
+- Não alterar assinaturas existentes, não substituir os bloqueios actuais e não fazer chamadas a HML/produção com credenciais ou dados reais nesta fase de auditoria.
+
+**Estado da quarta ronda:** leitura estática do código e conferência documental; nenhuma alteração à lógica fiscal, nenhum pedido remoto à AGT, nenhuma alteração à `main`.
