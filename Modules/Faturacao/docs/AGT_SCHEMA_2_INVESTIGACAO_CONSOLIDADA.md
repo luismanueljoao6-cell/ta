@@ -991,3 +991,69 @@ Não foi encontrada, nesta ronda, prova de teste que cubra em conjunto:
 6. Não desbloquear SAF-T Payments enquanto a exportação completa de recibos e estados não estiver implementada.
 
 **Estado da sexta ronda:** auditoria estática concluída nesta área; nenhuma alteração de lógica fiscal, nenhuma submissão HML/produção, nenhuma alteração à `main`.
+
+
+# 41. Sétima ronda — reconstrução fiscal das linhas de NC a partir da origem
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** reconstrução das linhas NC, ligação `fatura_linha_id`, snapshots da factura original, catálogo de isenções e dados usados pelo SAF-T.
+
+## 41.1. O que é efectivamente herdado da factura original
+
+A leitura conjunta de `NotaCreditoDebitoService::reconstruirLinhasCreditoDaOrigem` e `SnapshotFiscalDocumento::capturar` confirma que cada linha de NC é ligada a uma linha original por `fatura_linha_id`. O serviço rejeita IDs nulos, repetidos ou que não pertençam à factura indicada. A reconstrução copia da linha original:
+- produto e descrição;
+- taxa de IVA e tipo de operação;
+- data do facto tributário;
+- motivo de isenção;
+- preço original, salvo ajuste por valor.
+
+Para ajuste por quantidade, a quantidade indicada é combinada com o preço unitário original. Para ajuste por valor, a linha usa quantidade 1 e o valor indicado como preço. A linha de NC conserva a referência à linha original, permitindo ao snapshot localizar a linha correspondente.
+
+**Conclusão:** não há evidência de que a taxa de IVA seja recalculada a partir da tabela de taxas actual no caminho normal de criação da NC. O valor é copiado da linha original persistida. Isto é diferente da classificação/descrição do motivo de isenção, que tem a falha descrita abaixo.
+
+## 41.2. Dados do produto: origem histórica com bloqueio quando incompletos
+
+Na captura da NC, o produto é obtido do snapshot original através do ID da linha original. O código não procura o cadastro actual do produto para preencher o snapshot da NC. Se o snapshot do produto original estiver ausente, é criado um fallback sem código/unidade histórica suficiente; o identificador SAF-T fica nulo e o exportador bloqueia quando exige ProductCode, descrição ou unidade.
+
+Este comportamento é preferível a substituir silenciosamente os dados históricos pelo cadastro actual. A lacuna é a ausência de uma via explícita de reconciliação para snapshots antigos sem dados completos; não se deve preencher automaticamente com o produto actual.
+
+## 41.3. Motivo de isenção: defeito confirmado no mapeamento histórico
+
+Embora a reconstrução da linha copie `motivo_isencao` da factura original, a captura do snapshot da NC volta a resolver o código usando `config('faturacao.motivos_isencao')` no momento da emissão da nota. A linha de origem do snapshot já contém `motivo_isencao.codigo`, `tipo`, `mencao` e `descricao`, mas a captura não reutiliza esse bloco histórico.
+
+Consequência: se o catálogo mudar entre a emissão da factura e a emissão da NC, o snapshot da NC pode guardar metadados vazios ou diferentes dos que foram congelados na factura original. O exportador SAF-T também classifica o imposto a partir da configuração fiscal guardada no snapshot da própria NC, pelo que a simples cópia do código não garante a preservação da classificação histórica.
+
+**Correcção proposta:** para NC, localizar a linha original por `fatura_linha_id` e copiar integralmente o bloco histórico `motivo_isencao` do snapshot da factura. A configuração fiscal usada para serializar a classificação histórica deve ser reconciliada com o snapshot original. Se os dados necessários não existirem em documentos legados, bloquear a exportação e exigir reconciliação documentada. Não consultar o catálogo actual como substituto silencioso.
+
+## 41.4. Produto e imposto não devem ser tratados da mesma forma
+
+O produto é recuperado do snapshot histórico original; taxa e valores são copiados/recalculados a partir da linha persistida original conforme o tipo de ajuste; mas o motivo de isenção e os seus metadados são reconsultados no catálogo corrente. Portanto, a afirmação genérica de que “a NC herda toda a classificação fiscal histórica” seria incorrecta.
+
+Manter separados nos testes:
+1. identidade e descrição histórica do produto;
+2. taxa, base, IVA e total da linha de NC;
+3. código, tipo, menção e descrição do motivo de isenção;
+4. configuração fiscal histórica necessária para converter a classificação para SAF-T.
+
+## 41.5. Referência original no SAF-T continua dependente da tabela viva
+
+O snapshot da NC inclui o snapshot completo da factura original em `documento_origem`. Apesar disso, o exportador SAF-T volta a consultar a tabela `faturas` para obter o número da factura e compor `References/Reference`. A referência não está, portanto, a ser lida exclusivamente do snapshot, contrariando o objectivo de serialização histórica autónoma indicado no comentário do próprio exportador.
+
+**Correcção proposta:** obter tipo, número e data da origem a partir de `documento_origem` e validar a integridade desses campos. Para snapshots legados incompletos, produzir erro explícito e fluxo de reconciliação; não usar um número actual sem o registar como reconciliação.
+
+## 41.6. Casos de regressão obrigatórios
+
+1. Emitir factura com linha isenta, alterar o catálogo (incluindo menção/descrição) e emitir NC parcial: o snapshot NC deve preservar exactamente o bloco de isenção original.
+2. Alterar ou eliminar o produto do catálogo depois da factura: a NC e o SAF-T devem usar a identidade histórica do produto congelada na factura.
+3. Criar NC por quantidade e por valor: conferir taxa, base, IVA, total, descrição e data do facto tributário contra a linha original e o ajuste.
+4. Emitir duas NC parciais sucessivas para a mesma linha original: verificar limites acumulados e ausência de duplicação de crédito.
+5. Alterar o cadastro relacional da factura original em ambiente de teste controlado: o SAF-T da NC deve continuar a usar a referência congelada; se o snapshot não tiver referência válida, deve bloquear.
+6. Exportar NC com snapshot original legado incompleto: deve bloquear com diagnóstico específico, sem recorrer silenciosamente a catálogos actuais.
+
+## 41.7. Estado e impacto
+
+**Defeitos/riscos confirmados nesta ronda:** metadados de isenção da NC dependem do catálogo actual; a referência SAF-T da factura original é novamente obtida da tabela relacional em vez de ser lida do snapshot.
+
+**Comportamentos confirmados como protectores:** validação de pertença e unicidade de `fatura_linha_id`; herança da taxa e da data do facto tributário da linha original; falha fechada quando os dados históricos do produto não permitem construir os campos SAF-T obrigatórios.
+
+Nenhuma lógica fiscal foi alterada nesta ronda. Nenhuma submissão HML/produção foi efectuada. `main` permanece intocada.
