@@ -2482,3 +2482,76 @@ Não se deve interpretar a aprovação de testes SQLite como evidência de equiv
 **Não demonstrado:** execução efectiva de force delete em qualquer base, perda real de documentos, configuração de FKs SQLite no CI, nem falha actual de testes. Não foi executada query nem migration nesta auditoria.
 
 **Acção nesta ronda:** apenas leitura das migrations e registo documental. Nenhum código, schema, dado ou ambiente foi alterado; nenhum PR foi criado; `main` permanece intocada.
+
+
+# 64. Recuperação de migrations parcialmente aplicadas no Armazém
+
+**Âmbito:** migrations `2026_11_17_000003`, `2026_11_18_000001` e `2026_11_19_000001`; configuração de testes em `phpunit.xml`.
+
+## 64.1. Migrations 17 e 18 não são idempotentes perante aplicação parcial
+
+A migration `2026_11_17_000003_proteger_tenant_transferencias` executa, em sequência:
+- validação dos dados existentes;
+- criação incondicional do unique `armazens(empresa_id,id)`;
+- criação condicional do unique `produtos(empresa_id,id)` por `garantirIndiceUnico()`;
+- criação de uniques e FKs compostas em transferências, linhas, receções e linhas de receção.
+
+A migration `2026_11_18_000001_proteger_tenant_stock_inventarios` também cria, sem verificar existência, índices únicos e FKs compostas em inventários, linhas, saldos, movimentos, mínimos e contagens.
+
+Não existe nestas migrations uma rotina global de detecção/reconciliação de estado parcial. Se uma execução falhar depois de algumas alterações terem sido aplicadas, uma nova execução pode encontrar índices/constraints já existentes e falhar ao tentar criá-los novamente.
+
+A excepção parcial da migration 17 é o índice de produtos: verifica se existe índice único com as colunas esperadas, independentemente do nome. Essa salvaguarda não cobre as restantes operações.
+
+## 64.2. Porque o risco é maior em MySQL
+
+O MySQL efectua commits implícitos em operações DDL relevantes. Não se pode assumir que toda a sequência de `Schema::table()` de uma migration é revertida como uma única transacção se um passo posterior falhar.
+
+Consequentemente, pode existir um estado intermédio: algumas constraints já existem, mas a migration ainda não consta da tabela `migrations`. O próximo `migrate` volta a executar o método `up()`.
+
+**Não foi reproduzida uma falha real.** O risco decorre da sequência estática de operações não guardadas e do comportamento DDL do MySQL; a probabilidade e o ponto exacto dependem do erro e do estado do schema.
+
+## 64.3. Migration 19: progresso parcialmente persistido e recuperação
+
+A migration `2026_11_19_000001_proteger_relacao_transferencia_rececao_linhas`:
+1. valida relações existentes;
+2. adiciona `transferencia_id` nullable;
+3. preenche a coluna por subquery correlacionada à recepção;
+4. aborta se restarem NULL;
+5. torna a coluna NOT NULL;
+6. cria uniques compostos nas tabelas de linhas e recepções;
+7. substitui duas FKs por FKs compostas com `transferencia_id`.
+
+A migration trata explicitamente o SQLite ao remover FKs por lista de colunas, enquanto no MySQL usa os nomes declarados. É uma adaptação positiva, mas a sequência não verifica previamente se a coluna, os índices, os índices auxiliares e as FKs já foram parcialmente criados.
+
+Se a execução falhar depois de adicionar/preencher a coluna ou criar apenas alguns índices, a repetição pode falhar em `addColumn`, `unique` ou `index`. Se o backfill tiver sido concluído, os dados preenchidos permanecem e devem ser validados antes de qualquer continuação manual.
+
+O `down()` também pressupõe que todas as FKs e índices da versão final existem. Não é um mecanismo seguro de recuperação para qualquer estado intermédio.
+
+## 64.4. Cobertura dos testes e diferença de motores
+
+O `phpunit.xml` define por omissão `DB_CONNECTION=sqlite` e `:memory:`. Assim, uma execução comum da suite testa primeiro o schema SQLite. O repositório tem um trabalho separado de CI para MySQL, mas não foram encontrados, nas pesquisas efectuadas nesta ronda, testes de migração dedicados que provoquem falhas entre os passos 17, 18 e 19 e depois repitam a migration.
+
+A migration 19 inclui ramos específicos para SQLite, mas isso não prova, por si só, que a reconstrução interna de tabelas, preservação de índices e FKs, `change()` para NOT NULL e rollback funcionem em todas as versões reais do Laravel/SQLite usadas no CI.
+
+**Não afirmar falha de compatibilidade SQLite:** sem execução controlada, permanece uma questão de cobertura e prova, não um defeito reproduzido.
+
+## 64.5. Plano de correcção seguro
+
+1. Criar testes de migração dedicados para SQLite e MySQL que construam o schema anterior, introduzam dados coerentes e executem cada migration.
+2. Simular falha controlada após cada fase DDL e verificar exactamente quais os objectos que permanecem em cada motor.
+3. Definir recuperação explícita: ou migration verdadeiramente reentrante com verificação rigorosa de colunas/índices/FKs e validação da definição existente, ou procedimento operacional versionado para reconciliar o estado antes de repetir. Não basta verificar apenas o nome do índice.
+4. Para constraints existentes, comparar colunas, ordem, tabela referenciada, colunas referenciadas e acções ON DELETE/UPDATE; não aceitar um índice/constraint com o mesmo nome mas definição diferente.
+5. Na migration 19, validar também que todos os `transferencia_id` preenchidos correspondem à recepção e à linha da mesma transferência antes de criar as FKs.
+6. Testar `migrate`, falha parcial, nova execução, `migrate:status`, rollback em schema completo e rollback em estado parcial. O rollback parcial deve ser explicitamente suportado ou explicitamente proibido com instruções de recuperação.
+7. Executar a matriz em MySQL igual ao de produção e na versão SQLite do CI; guardar logs e schema antes/depois como evidência.
+8. Não editar estas migrations já aplicadas em ambientes partilhados. Qualquer correcção deve ser uma migration nova, compatível com os schemas existentes.
+
+## 64.6. Estado
+
+**Confirmado por leitura estática:** migrations 17 e 18 criam várias constraints sem guardas de existência; migration 19 adiciona coluna, faz backfill, altera nulabilidade e substitui FKs em várias etapas, também sem recuperação geral de estado parcial; `phpunit.xml` usa SQLite em memória por omissão.
+
+**Risco confirmado:** no MySQL, uma falha após DDL parcialmente persistido pode deixar o schema num estado em que a repetição da migration não é segura. A mesma necessidade de testar estado parcial aplica-se ao SQLite, embora o comportamento transaccional seja diferente.
+
+**Não demonstrado:** migration interrompida em ambiente real, falha concreta de repetição, perda/corrupção de dados, erro reproduzido em SQLite, nem incompatibilidade com a versão exacta de produção.
+
+**Acção nesta ronda:** auditoria estática e documentação. Nenhuma migration foi executada, nenhum teste foi executado, nenhuma base de dados foi consultada ou alterada, nenhum código/migration foi modificado, nenhum PR foi criado e `main` permanece intocada.
