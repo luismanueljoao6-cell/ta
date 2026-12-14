@@ -1659,3 +1659,64 @@ Essa protecção é local ao projecto. Não impede que o mesmo recibo esteja em 
 **Decisão:** a secção 50 fica corrigida por esta secção. Não criar índices únicos nem alterar a quitação até definir a regra de exclusividade e auditar os dados existentes.
 
 Nenhuma lógica foi alterada nesta ronda. Nenhuma base de dados de produção foi consultada. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 52. Integridade após alterações — triggers de empresa já cobrem updates; cliente continua sem vínculo persistente
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** migration `2026_12_13_000003_proteger_empresa_em_vinculos_fiscais_projeto.php`, rotas e requests do Estúdio, imutabilidade de documentos fiscais.
+
+## 52.1. Resultado da verificação pedida
+
+A hipótese de que a empresa poderia ser alterada livremente depois da associação estava desactualizada. Existe uma terceira migration, `2026_12_13_000003_proteger_empresa_em_vinculos_fiscais_projeto.php`, que cria três triggers adicionais:
+- `projeto_musical_empresa_vinculos_fiscais_update`: impede mudar a empresa do projecto se isso o deixar incompatível com facturas ou recibos associados;
+- `fatura_empresa_vinculo_projeto_update`: impede mudar a empresa da factura ligada a projecto de outra empresa;
+- `recibo_empresa_vinculo_projeto_update`: impede mudar a empresa do recibo ligado a projecto de outra empresa.
+
+Os testes `test_base_de_dados_impede_mudar_empresa_do_projeto_com_fatura_ou_recibo_vinculado`, `test_base_de_dados_impede_mudar_empresa_da_fatura_ligada_a_projeto_de_outra_empresa` e `test_base_de_dados_impede_mudar_empresa_do_recibo_ligado_a_projeto` exercitam estes três cenários. O teste de recuperação MySQL confirma a recriação dos três triggers depois de uma instalação parcial.
+
+**Conclusão:** a integridade de `empresa_id` é protegida tanto ao criar/alterar pivots como ao alterar a empresa dos registos ligados. Não há fundamento para propor uma quarta camada duplicada para este mesmo caso.
+
+## 52.2. A alteração de cliente tem protecção diferente
+
+A emissão fiscal protege os documentos emitidos:
+- `Fatura` usa `Imutavel` e trigger de imutabilidade quando está emitida;
+- `Recibo` também usa `Imutavel` e trigger de imutabilidade quando está emitido.
+
+Assim, não se deve conseguir mudar o `cliente_id` de uma factura ou recibo fiscal já emitido através de UPDATE normal da base de dados.
+
+Para o projecto, o cenário é diferente:
+- `ProjetoMusical::cliente()` é uma relação normal;
+- `cliente_id` está em `fillable`;
+- não foi encontrada constraint/trigger que impeça alterar `projetos_musicais.cliente_id` quando já existem documentos ligados;
+- a rota actual só permite criar projecto; não foi encontrada rota HTTP de edição geral do projecto nem request de actualização de `cliente_id`;
+- `GuardarProjetoMusicalRequest` valida na criação que o cliente pertence à empresa activa e não está apagado.
+
+Portanto, a divergência de cliente não está exposta por uma rota de edição normal identificada nesta auditoria, mas continua possível por escrita directa, código interno futuro ou operação administrativa que actualize o modelo/base de dados.
+
+## 52.3. Validação na sessão e lacuna no recibo
+
+`GuardarSessaoEstudioRequest` já valida que `projeto_musical_id` pertence à mesma empresa e ao mesmo `cliente_id` enviado para a sessão. Isto protege o caminho normal de criação de sessões.
+
+Porém, `FaturacaoEstudioService::registrarRecibo()` verifica que a factura pertence à empresa do projecto e está associada ao projecto, mas não compara `fatura.cliente_id` com `projeto.cliente_id`. Se uma associação incoerente for criada por outro caminho, o serviço não a detecta antes de pedir a emissão do recibo.
+
+Os métodos de criação fiscal normal usam `projeto.cliente` para a factura final e `sessao.cliente` para a factura horária; a validação da sessão reduz o risco no fluxo HTTP, mas não substitui a validação final na fronteira de faturação.
+
+## 52.4. Correcção proposta, sem duplicar protecções existentes
+
+1. Não alterar os triggers de empresa existentes, excepto se um teste revelar uma falha concreta.
+2. Na fronteira do serviço de faturação, exigir que projecto, factura e recibo tenham o mesmo `empresa_id` e o mesmo `cliente_id`, antes de calcular ou registar movimentos.
+3. Se no futuro for criada edição de cliente do projecto, bloquear a mudança quando existirem facturas, recibos, sessões ou entregáveis associados, ou implementar uma operação explícita de transferência com histórico e reconciliação. Não permitir simples UPDATE de `cliente_id`.
+4. Considerar trigger de base de dados para impedir mudança de `projetos_musicais.cliente_id` enquanto existirem documentos fiscais ligados, depois de definir se a regra admite alguma excepção.
+5. Adicionar testes de tentativa de mudança de cliente do projecto com documentos ligados; associação de factura de outro cliente da mesma empresa; sessão com cliente divergente criada fora do FormRequest; e tentativa de registar recibo para factura de cliente diferente.
+6. Manter os testes de integridade MySQL e SQLite alinhados; a migration MySQL de triggers tem de ser testada também quanto a actualização de cliente, não apenas de empresa.
+
+## 52.5. Estado
+
+**Confirmado:** a terceira migration já protege alterações de empresa nos três lados; os testes correspondentes existem. Facturas e recibos emitidos são imutáveis. A criação HTTP do projecto e da sessão valida cliente/empresa e coerência sessão-projecto.
+
+**Lacuna confirmada:** não existe protecção persistente equivalente para alterar `cliente_id` do projecto com documentos associados, e `registrarRecibo()` não repete a validação de cliente na fronteira do serviço.
+
+**Risco operacional limitado:** não foi encontrada rota HTTP de edição geral do projecto; a alteração do cliente parece depender de escrita directa/código interno futuro, não do fluxo de edição normal actualmente exposto.
+
+Nenhuma lógica foi alterada nesta ronda. Nenhuma base de dados de produção foi consultada. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
