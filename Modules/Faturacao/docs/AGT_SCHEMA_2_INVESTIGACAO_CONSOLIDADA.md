@@ -2434,3 +2434,51 @@ A integridade entre `empresa_id` e a empresa real do documento depende de valida
 **Não demonstrado:** existência de registos inconsistentes em dados reais, exploração por utilizador, aceitação de relações cruzadas pelo fluxo HTTP actual, falha de migrations em produção ou violação fiscal causada por estes casos.
 
 **Acção nesta ronda:** leitura das migrations e constraints no branch de consolidação. Nenhuma query foi executada contra uma base de dados, nenhuma migration foi aplicada ou alterada, nenhum dado foi modificado, nenhum PR foi criado e `main` permanece intocada.
+
+
+# 63. Paridade MySQL/SQLite nas protecções fiscais e de retenção
+
+**Âmbito:** migrations `2026_10_09_000010_endurecer_imutabilidade_linhas_series_e_fks.php`, `2026_11_10_000025_integridade_abatimentos_e_fks_fiscais.php` e `2026_12_07_000004_proteger_recibos_anulados.php`.
+
+## 63.1. Diferença confirmada: eliminação de empresa e documentos fiscais
+
+A migration `000010` cria triggers de imutabilidade das linhas e das séries em MySQL e SQLite. Porém, a conversão das FKs de `empresa_id` de CASCADE para RESTRICT é executada apenas quando o driver é MySQL (`if ($driver === 'mysql')`). No SQLite, as FKs originalmente criadas com `cascadeOnDelete()` permanecem em CASCADE.
+
+A migration `000025` também aplica em MySQL a alteração de `agt_submissoes.empresa_id` para RESTRICT, mas não executa essa alteração em SQLite. Os triggers de abatimentos são criados em ambos os drivers; a mudança da FK de submissões não é.
+
+**Efeito prático:** numa base SQLite com FKs activas, apagar fisicamente uma empresa pode eliminar em cascata facturas, séries, notas e recibos que no MySQL seriam protegidos por RESTRICT. O mesmo desvio existe para submissões AGT. Isto é uma diferença real de schema entre os dois motores, não apenas uma diferença de execução de testes.
+
+A política documentada na migration — empresa com documentos fiscais não pode ser eliminada definitivamente — está, portanto, mais fortemente garantida pelo schema MySQL do que pelo schema SQLite.
+
+## 63.2. Outras protecções e paridade
+
+- Linhas de facturas e notas: triggers de impedir inserção/alteração/eliminação depois de emissão são criados para MySQL e SQLite na migration `000010`.
+- Séries: triggers de impedir retrocesso do contador e apagar série usada também existem nos dois drivers.
+- Abatimentos: a migration `000024` inicial cria triggers de imutabilidade apenas em MySQL; a migration `000025` acrescenta triggers SQLite para UPDATE/DELETE e trigger de mesma empresa para INSERT. A protecção de imutabilidade passa assim a existir em ambos após a segunda migration.
+- Recibos: a migration `000007_proteger_recibos_anulados` cria triggers equivalentes para impedir criação já anulada, alteração de documento emitido/anulado e eliminação de documento emitido/anulado em MySQL e SQLite.
+- A conversão para RESTRICT de `agt_submissoes` não tem essa paridade, ao contrário dos triggers acima.
+
+## 63.3. Consequência para a confiança dos testes
+
+Uma suite SQLite pode confirmar a imutabilidade das linhas, séries, abatimentos e recibos, mas não prova a regra de retenção por FK RESTRICT que existe em MySQL. Um teste de eliminação de empresa executado apenas em SQLite pode passar por cascata e apagar documentos fiscais, enquanto o mesmo comando falharia no MySQL.
+
+Não se deve interpretar a aprovação de testes SQLite como evidência de equivalência completa do schema fiscal. Os testes reais de integridade referencial e retenção devem correr também em MySQL.
+
+## 63.4. Correcção recomendada
+
+1. Decidir explicitamente se SQLite deve reproduzir a política RESTRICT. Para testes de domínio e integridade, a recomendação é manter a mesma semântica.
+2. Criar migration correctiva compatível com os motores suportados para substituir as FKs relevantes de empresa por RESTRICT também em SQLite, sem apagar documentos ou dados.
+3. Para SQLite, validar a estratégia de reconstrução das tabelas/FKs com a versão real do Laravel e SQLite utilizada no CI; não presumir que `dropForeign`/alteração in-place funciona sem rebuild.
+4. Acrescentar testes de integração que tentem eliminar empresa com facturas, séries, notas, recibos e submissões AGT existentes, e confirmem falha nos dois motores.
+5. Manter os testes MySQL como referência para constraints compostas e comportamento de produção; não substituir por SQLite.
+6. Rever a reversibilidade: a migration `000010` declara intencionalmente que as FKs RESTRICT não são revertidas no `down()`; `000025` também não reverte a FK de submissões. Uma migration correctiva deve documentar se a protecção é deliberadamente monotónica e evitar rollback que reabra CASCADE.
+
+## 63.5. Estado e limites
+
+**Confirmado por leitura estática:** as conversões para RESTRICT de documentos fiscais e submissões AGT estão condicionadas a MySQL; triggers de imutabilidade enumerados têm implementação MySQL/SQLite; abatimentos ganharam triggers SQLite numa migration posterior.
+
+**Risco confirmado:** diferença de retenção por eliminação de empresa entre SQLite e MySQL, com potencial de apagar em cascata dados fiscais em SQLite se houver force delete.
+
+**Não demonstrado:** execução efectiva de force delete em qualquer base, perda real de documentos, configuração de FKs SQLite no CI, nem falha actual de testes. Não foi executada query nem migration nesta auditoria.
+
+**Acção nesta ronda:** apenas leitura das migrations e registo documental. Nenhum código, schema, dado ou ambiente foi alterado; nenhum PR foi criado; `main` permanece intocada.
