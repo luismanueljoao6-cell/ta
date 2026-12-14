@@ -2110,3 +2110,78 @@ O teste actual cobre geração bem-sucedida e falha por binário FFmpeg inexiste
 **Não demonstrado:** não foram encontrados masters ou previews corrompidos, órfãos reais, duplicados causados por retry, nem falhas reais de worker. Não foi feita consulta à base de dados de produção nem executado FFmpeg de produção.
 
 **Acção nesta ronda:** análise e documentação apenas. Nenhuma lógica, migration, ficheiro de áudio, configuração ou dado foi alterado. Nenhum job foi despachado e nenhum endpoint HML/produção foi chamado. `main` permanece intocada.
+
+
+# 59. Fiabilidade operacional das filas — configuração coerente, recuperação parcial e lacunas de observabilidade
+
+**Data:** 15 de Dezembro de 2026  
+**Âmbito:** `config/queue.php`, `.env.example`, `CoreServiceProvider`, comandos de recuperação da Outbox, documentação operacional e testes do scheduler.
+
+## 59.1. Ligação, persistência e tempos
+
+A configuração de filas usa `QUEUE_CONNECTION=database` como valor de exemplo e o driver `database` tem:
+- tabela `jobs` por omissão;
+- `retry_after` configurável por `DB_QUEUE_RETRY_AFTER`, com default de 960 segundos;
+- `after_commit=true` por omissão.
+
+O `.env.example` fixa `DB_QUEUE_RETRY_AFTER=960`. O guia de produção exige que este valor seja superior ao maior timeout de job conhecido (900 segundos) e recomenda workers persistentes com `--timeout=900`. A documentação operacional do CORE-07 também exige Supervisor/systemd, cache partilhada para locks e classificação prévia da fila.
+
+O job de preview do Estúdio declara timeout de 300 segundos e duas tentativas. O README contém um comando genérico `queue:work --tries=3 --max-time=3600`, sem explicitar `--timeout=900`; o guia de produção é mais específico e exige o timeout do worker. Esta diferença documental pode levar a uma instalação a copiar o comando simplificado do README sem aplicar os parâmetros de produção.
+
+**Importante:** os 960/900 segundos são valores configurados/documentados, não medições de workers em execução. A configuração real de produção não foi consultada.
+
+## 59.2. Reinício e recuperação de jobs
+
+O driver database mantém os jobs pendentes na tabela, pelo que o reinício do processo worker não equivale, por si só, a apagar a fila. A documentação manda manter workers persistentes e executar `queue:restart` após deployment.
+
+O mecanismo automático `notifications:recover` corre a cada minuto. Recupera notificações pendentes/retry paradas e identifica leases de processamento abandonados. Quando o worker foi interrompido durante uma tentativa cujo resultado externo é desconhecido, a rotina marca `unknown_result` e não reenvia automaticamente, para evitar duplicar uma mensagem possivelmente já entregue.
+
+Este mecanismo é específico da Outbox de notificações. Não é um recuperador genérico de todos os jobs Laravel, nem reencaminha automaticamente jobs falhados de preview, faturação ou outras filas.
+
+## 59.3. Jobs falhados, intervenção e retenção
+
+A configuração usa `database-uuids` para persistir falhas em `failed_jobs`. O README indica `queue:failed` para consulta e revisão manual; o Laravel disponibiliza intervenção manual para reprocessamento. Não foi encontrado mecanismo geral que volte a executar automaticamente todos os registos de `failed_jobs`.
+
+O Core agenda `queue:prune-failed --hours=720` diariamente às 03:40 (fuso da aplicação), com locks `withoutOverlapping` e `onOneServer`. O valor é configurável por `CORE_JOBS_FALHADOS_RETENCAO_HORAS`; zero desactiva a limpeza. O teste `ManutencaoEComandosDestrutivosTest::test_agenda_a_limpeza_diaria_de_jobs_falhados` confirma a expressão e o limite de 720 horas no scheduler.
+
+A limpeza remove o histórico de jobs falhados com idade superior ao limite; não é uma recuperação. Se não houver triagem antes da retenção, perde-se o registo operacional necessário para análise/retry manual. A configuração de 30 dias deve ser validada face aos tempos reais de detecção, resposta e obrigações de auditoria; não deve ser reduzida sem política aprovada.
+
+## 59.4. Observabilidade: o que existe e o que não está provado
+
+Existe monitorização por logs para estados específicos da Outbox: abandonadas, dead letters e resultados desconhecidos. O comando emite mensagens de aviso com contagens e orienta para comandos de revisão.
+
+O guia de produção exige monitorizar pendentes, falhados, duração, tentativas, Outbox e erros, mas isso é um requisito operacional, não prova de que exista actualmente dashboard, alerta externo, escalonamento ou responsável de turno.
+
+No listener `JobFailed` analisado no `CoreServiceProvider`, o Core limpa o contexto de tenant e o team resolver do Spatie entre jobs. Não foi encontrado aí um alerta geral com identificação segura do tipo de job, duração, tentativas e fila. A ausência de um listener central não prova que o fornecedor de infraestrutura não tenha monitorização externa; essa infraestrutura não foi consultada.
+
+## 59.5. Testes e lacunas
+
+O teste de manutenção verifica o agendamento da limpeza de falhados. Os documentos descrevem os valores de produção e o fluxo de recuperação da Outbox. Não foi encontrada evidência, nesta leitura, de testes de integração que demonstrem:
+1. um worker a ser terminado durante um job e o comportamento real após o período `retry_after`;
+2. job database pendente a sobreviver a reinício do processo e a ser executado por worker substituto;
+3. job genérico em falha a ficar disponível para triagem e retry manual sem duplicar efeitos;
+4. retenção de `failed_jobs` a preservar registos dentro do prazo e eliminar apenas os expirados;
+5. alerta operacional quando a fila acumula pendentes, aumenta a idade do job mais antigo ou cresce a taxa de falhas;
+6. coerência entre o comando de worker do README e os parâmetros obrigatórios do guia de produção;
+7. validação de que todas as instâncias usam a mesma ligação database/cache e a mesma configuração de fila.
+
+## 59.6. Correcção recomendada
+
+1. Unificar o comando de worker documentado: o README deve remeter para os parâmetros do guia de produção, sem sugerir um comando incompleto como configuração de produção.
+2. Manter `retry_after` acima do maior timeout efectivo e garantir que o timeout do worker/job é inferior; validar também o comportamento de jobs com timeouts próprios.
+3. Definir triagem periódica de `failed_jobs` antes da retenção: classificar, corrigir causa, decidir retry ou encerramento e registar responsável/resultado. Não reprocessar em massa.
+4. Manter a recuperação da Outbox separada da recuperação genérica de jobs; nunca reenviar automaticamente estados `unknown_result` sem reconciliação do efeito externo.
+5. Criar alertas externos com métricas agregadas e sem payloads privados: idade do job mais antigo, pendentes por fila, falhas por classe, retries, jobs em execução e falhas do scheduler.
+6. Testar reinício de worker, timeout, retry, falha permanente, retry manual e retenção em ambiente isolado com efeitos externos simulados.
+7. Antes de activar workers em qualquer ambiente com dados reais, classificar jobs pendentes por tipo, empresa, idempotência e efeito externo; não iniciar processamento às cegas.
+8. Confirmar no ambiente-alvo Supervisor/systemd, cron, cache partilhada, permissões, logs, alertas e versões de configuração; documentação no repositório não substitui esta verificação.
+
+## 59.7. Estado
+
+**Confirmado no repositório:** driver database; `retry_after=960` por omissão e no exemplo; `after_commit=true`; documentação de worker `--timeout=900`; job de preview timeout 300; armazenamento de falhados em `database-uuids`; scheduler diário de retenção de 720 horas; recuperação automática específica da Outbox; limpeza do contexto de tenant nos eventos de ciclo de job.
+
+**Lacuna documental confirmada:** o comando genérico do README não explicita `--timeout=900`, ao contrário do guia de produção. A retenção de falhados é limpeza e não retry. A recuperação da Outbox não cobre genericamente os restantes jobs.
+
+**Não demonstrado:** estado real dos workers, cron, Supervisor/systemd, fila de produção, falhas reais, dashboard/alertas externos, política de triagem e execução efectiva do scheduler no ambiente-alvo. A informação histórica de seis jobs pendentes e zero falhados referia-se apenas ao Codespace observado anteriormente e não foi revalidada nesta ronda.
+
+**Acção nesta ronda:** leitura do repositório e documentação. Nenhum worker, scheduler ou job foi executado. Nenhum job pendente foi processado, nenhum registo foi apagado, nenhuma base de dados ou endpoint de produção/HML foi consultado. Nenhuma lógica ou configuração foi alterada. `main` permanece intocada.
