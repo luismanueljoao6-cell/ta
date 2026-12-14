@@ -1,8 +1,14 @@
 # Faturação & Gestão Financeira
 
-Terceira entrega: clientes, produtos/serviços, faturas com numeração
-sequencial sem lacunas e cadeia de assinatura RSA, notas de crédito/débito,
-recibos, e um exportador SAF-T (AO). Depende do módulo Core.
+Módulo central de faturação e gestão financeira: clientes, produtos/serviços,
+documentos fiscais, séries e numeração, assinatura JWS/RS256, comunicação
+com a AGT, recibos, compras, fornecedores, stock e exportação SAF-T (AO).
+Depende do módulo Core.
+
+> **Estado:** existem fluxos implementados e testados, mas a conformidade
+> integral, a homologação operacional e a certificação/autorização aplicável
+> não estão demonstradas por este README. Os bloqueios de integração descritos
+> abaixo são deliberados e não devem ser removidos sem evidência oficial.
 
 ## ⚠️ Antes de tudo: o que "estar em conformidade com a AGT" exige
 
@@ -39,31 +45,25 @@ emitir uma fatura real através dele, confirma com a AGT (ou um contabilista
 certificado em Angola) o caminho de certificação, porque isso é um
 processo administrativo, não uma linha de código.
 
-## Sobre o mecanismo de hash — o que encontrei
+## Assinatura e cadeia fiscal
 
-A AGT descreve o mecanismo num ofício (Ofício Circulado 50001/2013, do
-Gabinete do Subdiretor-Geral da Inspeção Tributária), remetendo para as
-regras da **Portaria n.º 363/2010** — a mesma referência legal usada em
-Portugal para o SAF-T-PT, o que sugere fortemente que o mecanismo da AGT
-foi desenhado sobre esse modelo. As regras que encontrei, e que implementei
-tal como descritas:
+O fluxo actual de Facturação Electrónica usa **JWS compacto com RS256**,
+conforme a secção de assinatura e o contrato de integração adoptado pelo
+projecto. O JWS completo é persistido no documento e é o valor reutilizado
+na submissão à AGT; não deve ser confundido com o campo `Hash` do ficheiro
+SAF-T AO 1.01, que pertence a outro formato de assinatura.
 
-- Cada documento é assinado com **RSA** no comportamento técnico actual; o titular normativo da chave continua pendente de confirmação (H10).
-- A assinatura fica guardada em claro na base de dados (não encriptada),
-  ligada ao documento.
-- Regista-se também a **versão da chave** usada (inteiro sequencial) — a
-  troca de chaves só pode ser feita pelo produtor do software, e implica
-  comunicar a nova chave pública à AGT.
-- **A assinatura de cada documento depende do hash do documento anterior
-  da MESMA série/tipo.** No primeiro documento de cada série, esse campo
-  fica vazio.
+A cadeia interna `hash_anterior` permite relacionar documentos e detectar
+lacunas, mas não substitui os campos de assinatura exigidos por cada formato.
+As chaves privadas por empresa são carregadas de
+`storage/app/faturacao/chaves/{NIF}.pem`; a chave genérica só é permitida
+em `local/testing` com a comunicação AGT desligada. Consultar
+`docs/CHAVES.md` e executar `php artisan faturacao:verificar-chaves`
+no ambiente apropriado.
 
-Isto está implementado no `AssinaturaFiscalService` e testado no
-`CadeiaFiscalTest`. O que **não** confirmei com a mesma certeza é o
-formato exato da string assinada campo a campo — reconstruí-a a partir do
-que é conhecido publicamente sobre a família SAF-T lusófona
-(`Fatura::construirStringParaAssinar()` tem o detalhe e o aviso). Confirma
-isto contra a documentação técnica atual da AGT antes de produção.
+A titularidade, disponibilização e rotação das chaves, bem como os cenários
+de assinatura, continuam sujeitos à confirmação operacional no ambiente HML
+da AGT. Não inferir homologação apenas a partir dos testes automatizados.
 
 ## Estrutura entregue
 
@@ -139,9 +139,10 @@ grace period, consegues consultar faturas antigas mas não criar novas
 
 - **Certificação AGT do software** — é um processo administrativo, não
   técnico; ver aviso no topo.
-- **Recibos e notas de crédito/débito não têm UI própria** — os models e
-  services existem e estão testados (`NotaCreditoDebitoService`), falta o
-  controller/views equivalentes aos de Fatura.
+- **Homologação e conformidade integral** — a existência de interface,
+  serviços e testes não prova aceitação pela AGT. Permanecem bloqueios
+  documentados para cenários RG/RC, abatimentos e regras fiscais ainda
+  não confirmadas.
 - **Conformidade integral do SAF-T** — o XSD 1.01_01 de referência já está incluído
   e fixado por SHA-256; o `SafTExportService` ainda gera uma estrutura provisória e não
   passa todos os elementos/limites do esquema. O job mantém os ficheiros não conformes
@@ -241,9 +242,11 @@ especificação oficial da AGT (quiosque AGT > Facturação Electrónica):
   é aceite em desenvolvimento/testes (`APP_ENV` local/testing e AGT desligada). Ver
   `docs/CHAVES.md` e `php artisan faturacao:verificar-chaves`.
 
-Ainda **não** feito (fases seguintes): pedido de séries à AGT, envio
-`registarFactura`, QR Code, tipos de operação, códigos de isenção e SAF-T(AO).
-Este módulo continua a não substituir a certificação do software pela AGT.
+Os fluxos de séries autorizadas, submissão e consulta de estados e QR Code
+estão descritos nas secções seguintes. A sua existência técnica não significa
+que todos os tipos de documento, taxas, isenções ou cenários estejam aceites
+pela AGT. O módulo continua a não substituir a certificação/autorização formal
+aplicável ao software.
 
 
 ## Séries da AGT (Fase 2a)
@@ -343,8 +346,10 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
   a presença do XSD não corrige os campos/estruturas ainda em falta nem substitui certificação.
 
 **Em aberto (não resolvido):**
-- SAF-T (AO) completo: `TaxTable`, `DocumentTotals`, recibos e o limite do campo
-  `Hash` dependem do XSD oficial.
+- SAF-T (AO) completo: apesar de já existirem `TaxTable`, `DocumentTotals`
+  e imposto/isenção por linha, a serialização continua provisória. Recibos,
+  namespace, assinatura SAF-T compatível e restantes requisitos do esquema
+  continuam por concluir/confirmar.
 - Isenções de IVA (códigos M) e demais códigos de taxa AGT.
 - Fluxo de correção de documentos rejeitados; rotas/interface de notas e recibos;
   edição/eliminação de rascunhos.
@@ -364,7 +369,10 @@ produtos filtrados por empresa no `AgtDocumentoBuilder`.
 
 ## Fase 2 da auditoria (complemento)
 
-Acrescenta ao que está acima o que ainda faltava. Cada ponto tem teste automático.
+Esta secção regista entregas incrementais da auditoria. Onde houver diferença
+entre esta lista histórica e as secções posteriores, prevalece o estado mais
+recente explicitamente documentado. Um teste automático cobre apenas o cenário
+que executa; não equivale a homologação.
 
 - **Isenções (IVA 0%)**: cada linha a 0% exige `motivo_isencao` (tabela `faturacao.motivos_isencao`);
   segue para a AGT como IVA/`ISE` ou NS conforme o tipo do motivo, sempre com `taxExemptionCode`.
@@ -382,8 +390,10 @@ Acrescenta ao que está acima o que ainda faltava. Cada ponto tem teste automát
   Só faturas; NC/ND/recibos rejeitados exigem tratamento manual.
 - **Auditoria da cadeia**: `faturacao:verificar-cadeia` usa a chave pública de cada empresa, confere o
   número do documento e o intervalo autorizado pela AGT, e com `--agt` a correspondência com a AGT.
-- **SAF-T**: a estrutura ganhou `TaxTable`, `DocumentTotals` e o imposto/isenção por linha, mas
-  **continua provisória** (sem namespace, sem recibos, `Hash` > 172 caracteres).
+- **SAF-T**: a estrutura inclui `TaxTable`, `DocumentTotals` e imposto/isenção
+  por linha, mas continua provisória. A incompatibilidade do campo `Hash`,
+  a ausência de serialização completa de recibos e a validação do namespace
+  e do esquema aplicável impedem a publicação como SAF-T AO 1.01.
 - **Documentação**: `docs/CHAVES.md`, `docs/HOMOLOGACAO_AGT.md` (checklist e evidências) e
   `docs/MATRIZ_REQUISITOS_FISCAIS.md` (rascunho a validar contra a lei).
 
