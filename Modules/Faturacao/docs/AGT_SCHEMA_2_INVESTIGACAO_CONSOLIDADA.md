@@ -2185,3 +2185,76 @@ O teste de manutenção verifica o agendamento da limpeza de falhados. Os docume
 **Não demonstrado:** estado real dos workers, cron, Supervisor/systemd, fila de produção, falhas reais, dashboard/alertas externos, política de triagem e execução efectiva do scheduler no ambiente-alvo. A informação histórica de seis jobs pendentes e zero falhados referia-se apenas ao Codespace observado anteriormente e não foi revalidada nesta ronda.
 
 **Acção nesta ronda:** leitura do repositório e documentação. Nenhum worker, scheduler ou job foi executado. Nenhum job pendente foi processado, nenhum registo foi apagado, nenhuma base de dados ou endpoint de produção/HML foi consultado. Nenhuma lógica ou configuração foi alterada. `main` permanece intocada.
+
+
+# 60. Idempotência e efeitos duplicados — pagamentos, recibos, AGT e notificações
+
+**Data:** 15 de Dezembro de 2026  
+**Âmbito:** webhook ProxyPay, `PagamentoService`, `ReciboService`, submissões AGT/SAF-T, Outbox do Core e notificações directas do Estúdio.
+
+## 60.1. ProxyPay: inbox durável e deduplicação pelo corpo bruto
+
+O controller valida a autenticidade antes de receber o pedido (middleware HMAC) e guarda o corpo autenticado em `webhook_eventos` antes de responder 2xx. A coluna `chave_evento` é única e calculada como SHA-256 de `gateway + newline + corpo bruto`. Se o corpo já existir, incrementa `recebimentos`; eventos em estados finais são respondidos como duplicados sem novo processamento. Se não conseguir guardar, responde 503 para o gateway repetir.
+
+O job transporta apenas o ID do evento, não serializa o corpo, referência ou valor na fila. Tem cinco tentativas e backoff [10, 30, 60, 300, 900]. Falhas internas são convertidas numa excepção genérica e o estado fica `falhado`; falhas de interpretação ou de regra de negócio passam para revisão manual. O comando `subscricoes:reconciliar` reencaminha eventos recebidos/falhados com idade mínima e limite de tentativas.
+
+**Limite da chave:** a deduplicação é por bytes exactos do corpo. O mesmo evento lógico enviado com espaços, ordem de propriedades JSON ou representação textual diferente produz outro hash e outro registo. A protecção final do pagamento reduz o risco de efeito financeiro duplicado, mas não evita a multiplicação de eventos e jobs para variantes do mesmo evento lógico. Recomenda-se confirmar se o contrato ProxyPay disponibiliza um identificador de evento estável; se não, definir uma chave semântica segura com gateway, referência, valor e identificador de transacção do fornecedor, sem colapsar pagamentos legítimos distintos.
+
+## 60.2. Pagamento: efeito financeiro protegido por lock transaccional
+
+`PagamentoService::confirmar()` reabre o pagamento com `lockForUpdate()` dentro de transacção. Se outro worker já o confirmou, a segunda execução devolve o registo sem estender novamente a subscrição. O serviço também bloqueia a subscrição e a empresa ao calcular a extensão, protegendo pagamentos diferentes que chegam em simultâneo e poderiam sobrescrever dias pagos.
+
+A confirmação valida gateway, estado, expiração e valor recebido. Um webhook atrasado não reactiva automaticamente uma referência expirada/falhada; exige reconciliação manual. Os testes de `WebhookInboxTest` cobrem webhook repetido sem duplicar o evento nem prolongar a subscrição, bem como reconciliação de evento guardado.
+
+**Conclusão:** a protecção do efeito financeiro é mais forte do que a deduplicação do evento bruto. A concorrência de dois corpos diferentes para a mesma referência deve continuar coberta por teste explícito com execução concorrente real em MySQL, além do teste sequencial existente.
+
+## 60.3. Recibos: idempotência disponível, mas depende do chamador
+
+`ReciboService::emitir()` e `emitirRegularizacao()` aceitam `chaveIdempotencia` opcional. Quando fornecida, o serviço:
+- calcula hash dos dados semânticos do pedido (tipo, empresa, cliente, valor, meio, factura e mecanismo SAF-T);
+- pesquisa a chave antes da emissão e volta a pesquisá-la depois de bloquear a factura;
+- compara o hash e só devolve um recibo existente se estiver emitido e corresponder exactamente ao mesmo pedido;
+- trata conflito de unicidade da chave e recupera o recibo existente;
+- mantém emissão, numeração, hash e assinatura dentro da mesma transacção.
+
+Isto protege repetições com a mesma chave e pedido. A chave ser opcional significa que uma repetição sem chave pode iniciar outra emissão. A validação do saldo da factura limita o total recebido, mas não substitui idempotência: numa factura parcialmente paga ainda pode existir saldo para um segundo recibo duplicado. É necessário confirmar que cada fluxo de pagamento/retry que possa repetir a operação gera e persiste uma chave estável antes da primeira chamada. A auditoria desta ronda não provou que todos os chamadores façam isso.
+
+## 60.4. Submissões AGT e SAF-T
+
+`EnviarSubmissoesAgtJob` implementa `ShouldBeUnique`, com chave por empresa, duração de 120 segundos, timeout de 90 e uma tentativa. O serviço usa lock partilhado por empresa e envia apenas submissões pendentes. Para submissões com UUID, agrupa os documentos do mesmo lote; em falhas de transporte mantém UUID e timestamp para repetir o mesmo pedido. Um reenvio manual exige ausência de `request_id` e, para payload divergente, confirmação explícita de que o documento não consta no portal AGT. Com requestID existente, a regra é consultar o pedido original, nunca criar outra submissão para o mesmo documento.
+
+O job SAF-T é único por empresa e período, timeout 600 e `uniqueFor=900`. A versão publicada anterior é movida para histórico antes da publicação da nova versão validada; resultados sem validação ou rejeitados ficam em diagnóstico, não substituem o ficheiro publicado.
+
+**Limite:** `ShouldBeUnique` e locks dependem de cache partilhada e da configuração operacional correcta. O código usa essa protecção, mas não prova a configuração real de todas as instâncias em produção. A auditoria não chamou a AGT nem gerou/exportou SAF-T.
+
+## 60.5. Outbox do Core: idempotência e tratamento conservador de incerteza
+
+`NotificationDispatcher` identifica uma notificação por empresa, canal e `idempotency_key`. A mesma chave com destinatário, payload ou fornecedor diferente é rejeitada. Só a criação inicial agenda o job; a recuperação periódica trata linhas pendentes cujo dispatch se perdeu.
+
+`NotificationProcessor` reclama a linha com lock transaccional e token de lease. Uma mensagem aceite pelo fornecedor nunca volta a ser enviada. Timeout ou resultado indeterminado vai para `unknown_result`, sem retry automático; lease abandonado também não é reenviado sem reconciliação. Erros classificados como recuperáveis seguem política de retry/backoff. O desenho privilegia evitar duplicados quando não é possível saber se o fornecedor aceitou a mensagem.
+
+No Estúdio, os lembretes de sessão usam a Outbox com chave determinística por sessão, janela, destinatário e conteúdo. Porém, vários outros avisos continuam a chamar directamente `EnviarMensagemClienteJob` (actualização de projecto/faixa, link do portal, nova demo, conclusão, decisões e reclamações). Esse job tem três tentativas e backoff [60, 300], mas não tem chave de idempotência persistida nem identificador de operação no fornecedor. Se um fornecedor aceitar a mensagem e a ligação falhar antes de a aplicação receber confirmação, um retry pode duplicar o envio. No e-mail, qualquer excepção de `Mail::raw()` é tratada como falha e pode provocar retry; não há tratamento específico de resultado indeterminado do transporte SMTP.
+
+**Conclusão:** a Outbox reduz substancialmente o risco para fluxos que a usam, mas não cobre ainda todos os avisos do Estúdio. O caminho directo continua sujeito a entrega duplicada em resultados ambíguos.
+
+## 60.6. Lacunas e testes necessários
+
+1. Teste concorrente MySQL: dois webhooks distintos (mesma referência/valor) processados em paralelo confirmam o pagamento uma única vez e não somam dias duas vezes.
+2. Teste de eventos semanticamente iguais com corpos JSON diferentes: medir duplicação de inbox e garantir um único efeito financeiro.
+3. Confirmar no contrato ProxyPay a existência e estabilidade de um ID próprio de evento/transacção antes de alterar a chave.
+4. Inventariar todos os chamadores de `ReciboService` e provar que cada retry de uma operação de pagamento reutiliza a mesma chave idempotente; identificar fluxos legítimos sem chave.
+5. Testar concorrência e conflito da chave de recibo em MySQL, incluindo mesma chave com pedido diferente e factura parcialmente paga.
+6. Verificar a constraint única efectiva da Outbox em todas as migrations suportadas e testar duas inserções simultâneas com a mesma chave.
+7. Migrar gradualmente os avisos directos do Estúdio para a Outbox, com chaves determinísticas baseadas no evento de negócio; não derivar chave só do texto se eventos repetidos forem legítimos.
+8. Para e-mail/SMTP e canais externos, documentar se o fornecedor suporta idempotency key ou consulta por message ID. Sem isso, timeout depois da aceitação deve ser tratado como resultado desconhecido, não como falha segura para retry.
+9. Manter a política de não reenviar automaticamente `unknown_result` sem reconciliação; não trocar prevenção de duplicados por retries agressivos.
+
+## 60.7. Estado
+
+**Confirmado no código/testes:** inbox ProxyPay com hash do corpo bruto e unicidade; job de webhook apenas com ID; lock transaccional do pagamento e protecção contra extensão duplicada; idempotência opcional e hash do pedido em recibos; jobs únicos e lock por empresa para submissão AGT; job SAF-T único por empresa/período; Outbox idempotente com lease e estado desconhecido; lembretes de sessão do Estúdio usam Outbox; outros avisos do Estúdio usam job directo com retries.
+
+**Riscos de desenho confirmados:** deduplicação ProxyPay por corpo bruto não por ID semântico do evento; recibos podem ser repetidos se o chamador não fornecer chave; notificações directas do Estúdio podem repetir depois de aceitação externa ambígua; protecções de unicidade distribuída dependem de cache partilhada.
+
+**Não demonstrado:** ocorrência real de cobrança duplicada, recibo duplicado, submissão duplicada na AGT ou mensagem duplicada; suporte de idempotency key por ProxyPay/SMTP/fornecedores de mensagens; execução concorrente real em MySQL nesta ronda; cobertura de todos os chamadores de ReciboService.
+
+**Acção nesta ronda:** leitura do código e testes existentes. Nenhum webhook foi enviado, pagamento confirmado, recibo emitido, job executado, mensagem enviada, pedido AGT submetido ou SAF-T gerado. Nenhuma migration/lógica foi alterada. `main` permanece intocada.
