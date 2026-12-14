@@ -1,314 +1,226 @@
-# Plataforma de Gestão Empresaria
-l e Faturação (Angola)
+# Saas1 — Plataforma SaaS de Gestão Empresarial (Angola)
 
-Aplicação SaaS multi-tenant de gestão empresarial e faturação, construída
-em Laravel 13 com arquitetura modular (`nwidart/laravel-modules`). Este
-README cobre o projeto como um todo; cada módulo tem o seu próprio README
-com os detalhes de arquitetura e as decisões tomadas.
+Plataforma modular e multiempresa para gestão operacional, faturação, subscrições e serviços verticais, orientada ao mercado angolano. A aplicação é desenvolvida em **Laravel 13 / PHP 8.4+**, com isolamento por empresa (*tenant*) e módulos independentes ligados por contratos e serviços partilhados.
 
-## Estado atual
+> **Estado do produto:** o repositório contém módulos com diferentes níveis de implementação e validação. A presença de código ou testes não significa, por si só, que uma integração externa esteja homologada ou que o produto esteja autorizado para produção. Este README resume a plataforma; cada módulo e os documentos de auditoria são a fonte de detalhe.
 
-| Módulo | Estado | README |
+## Índice
+
+- [Módulos](#módulos)
+- [Arquitetura e regras transversais](#arquitetura-e-regras-transversais)
+- [Faturação e integração AGT](#faturação-e-integração-agt)
+- [Tecnologias](#tecnologias)
+- [Instalação para desenvolvimento](#instalação-para-desenvolvimento)
+- [Executar a aplicação](#executar-a-aplicação)
+- [Testes e integração contínua](#testes-e-integração-contínua)
+- [Operação e preparação para produção](#operação-e-preparação-para-produção)
+- [Documentação](#documentação)
+
+## Módulos
+
+| Módulo | Responsabilidade | Estado e documentação |
 |---|---|---|
-| **Core** (empresas, autenticação, permissões, navegação) | Completo e testado | `Modules/Core/README.md` |
-| **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Completo e testado | `Modules/Subscricoes/README.md` |
-| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo implementado; exportador SAF-T ainda provisório; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
-| **Atelier de Costura** | Em desenvolvimento (código e testes presentes; por rever) | — |
-| **Estúdio de Música** | Em desenvolvimento (código e testes presentes; por rever) | — |
+| **Core** | Empresas, multi-tenancy, autenticação, equipa, permissões, segurança, notificações e contratos comuns. | Base transversal implementada; inclui verificação de e-mail, convites, 2FA TOTP, tokens API e controlos de sessão. [README](Modules/Core/README.md) |
+| **Subscrições** | Planos, serviços contratados, pagamentos, renovações e integração ProxyPay. | Fluxos e reconciliação implementados; credenciais, adesão comercial e validação com o gateway real dependem do ambiente. [README](Modules/Subscricoes/README.md) |
+| **Faturação** | Clientes, artigos, documentos fiscais, recibos, numeração, assinaturas, pagamentos e exportação SAF-T. | Motor fiscal em evolução e sob auditoria; não declarar certificação ou homologação AGT. [README](Modules/Faturacao/README.md) |
+| **Atelier** | Medidas, pedidos, provas, produção, equipa, CRM, campanhas, portal do cliente e portfólio. | Funcionalidades e testes presentes; canais WhatsApp/SMS e fluxos de adiantamento com AGT têm limitações documentadas. [README](Modules/Atelier/README.md) |
+| **Estúdio de Música** | Artistas, projetos, faixas, salas, sessões, portal, áudio, faturação e marketing. | Funcionalidades e testes presentes; integrações externas e alguns fluxos fiscais dependem de validação real. [README](Modules/EstudioMusica/README.md) |
+| **Armazém** | Gestão operacional de armazéns, localizações e existências por empresa. | Módulo presente; consultar o [plano de stock multi-armazém](Modules/Armazem/docs/PLANO-STOCK-MULTIARMAZEM.md). |
 
-Os módulos Core, Subscrições e Faturação têm histórico de validações automatizadas e uso em Codespace. Isso não comprova a conformidade integral do SAF-T nem substitui a execução dos testes/CI da branch actual e a homologação externa.
+O Core é a fundação comum. Os módulos de negócio não devem criar emissores fiscais, mecanismos de autenticação ou regras de isolamento paralelos.
 
-## Preparação para produção
+## Arquitetura e regras transversais
 
-Antes de qualquer implantação real, seguir o [guia de preparação e validação para produção](docs/deploy-producao.md) e o [guia operacional do CORE-07](docs/operacao-core-07.md). Os testes automatizados não substituem backups restauráveis, homologação, validação dos serviços externos nem aceitação no ambiente de destino.
+### Multi-tenancy
 
-## ⚠️ Conformidade AGT — ler antes de qualquer uso real
+- Os dados de negócio são isolados por empresa (\`empresa_id\`).
+- O contexto da empresa é estabelecido pela camada Core.
+- Os modelos abrangidos usam \`BelongsToTenant\` e \`TenantScope\`, com comportamento *fail-closed*: sem contexto válido, o acesso não deve revelar dados de outra empresa.
+- A autorização deve ser verificada no servidor, não apenas escondendo elementos da interface.
+- Em código novo, preferir os contratos públicos do Core em vez de depender de classes internas de outros módulos.
 
-O módulo de Faturação implementa a numeração sequencial, a cadeia de
-assinatura RSA e a imutabilidade de documentos exigidas pela AGT, mas isto
-**não substitui a certificação do software junto da AGT**, obrigatória
-para faturação eletrónica real em Angola desde janeiro de 2026 (grandes
-contribuintes) e a alargar a todas as empresas em 2027. Detalhes completos
-em `Modules/Faturacao/README.md`.
+Referências: \`Modules/Core/app/Scopes/\`, \`Modules/Core/app/Traits/\` e \`Modules/Core/README.md\`.
 
-## Stack
+### Serviços contratados e permissões
 
-- **Backend**: Laravel 13, PHP 8.4+ (o `composer.lock` fixa Symfony 8, que usa sintaxe 8.4)
-- **Base de dados**: MySQL (SQLite em memória nos testes automatizados)
-- **Frontend**: Tailwind CSS 4, Alpine.js (via CDN), Vite
-- **Módulos**: `nwidart/laravel-modules`
-- **Permissões e auditoria**: `spatie/laravel-permission` (com "teams" por
-  empresa), `spatie/laravel-activitylog`
-- **Filas**: driver `database` (Redis/Horizon ainda não configurados — ver
-  "Próximos passos")
+- Os serviços disponíveis são registados no enum \`Modules\\Core\\Support\\Servico\`.
+- A adesão por empresa é guardada em \`empresa_servicos\`.
+- O middleware \`servico:<nome>\` protege as rotas dos serviços contratados.
+- O menu e o painel apresentam apenas os serviços a que a empresa tem acesso.
+- O Spatie Permission utiliza *teams* com \`empresa_id\`; papéis e permissões devem respeitar o contexto da empresa.
+- O provisionamento por empresa é centralizado no Core e deve ser idempotente.
 
-## Arquitetura em duas frases
+Desativar um serviço não significa apagar os dados desse módulo.
 
-Cada empresa (tenant) é isolada por `empresa_id` em cada tabela de
-negócio, aplicado automaticamente por um Global Scope com política
-*fail-closed* (bloqueia por omissão, nunca expõe dados de outra empresa
-por engano) — ver `Modules/Core/app/Scopes/TenantScope.php` e
-`Modules/Core/app/Traits/BelongsToTenant.php`. A navegação entre módulos
-é resolvida por um registo central (`Modules\Core\Services\MenuRegistry`)
-ao qual cada módulo acrescenta os seus próprios itens no `boot()` do seu
-`ServiceProvider` — o Core nunca precisa de saber que os outros módulos
-existem.
+### Documentos e regras fiscais centralizados
 
-## Serviços e fluxo de adesão
+A emissão de faturas, notas de crédito/débito e recibos pertence ao módulo Faturação. Atelier e Estúdio de Música devem consumir o contrato público \`FaturacaoGateway\` e os serviços centrais, sem duplicar numeração, cálculo fiscal, assinatura ou emissão.
 
-Fluxo do utilizador: **página de apresentação (`/`) → registo (`/registo`) ou login (`/login`) → painel**.
+## Faturação e integração AGT
 
-- No registo a empresa escolhe um ou vários **serviços**: `faturacao`, `atelier`, `estudio`
-  (enum `Modules\Core\Support\Servico`). Atelier e Estúdio incluem sempre a Faturação, porque
-  emitem recibos e faturas internamente.
-- A adesão fica na tabela `empresa_servicos` (uma linha por empresa e serviço). O resto do código usa
-  `Empresa::temServico()`, `Empresa::servicosAderidos()` e `Empresa::aderirServicos()`.
-- O acesso é bloqueado pelo middleware `servico:<nome>` (`ExigirServico`), aplicado ao grupo de rotas
-  autenticadas de cada módulo de negócio. Um serviço não aderido redireciona para o painel (pedidos
-  JSON: 403). Super-admins não são afetados e um nome de serviço desconhecido nunca dá acesso.
-- O menu (`MenuRegistry`) esconde sozinho os itens cujas rotas exigem um serviço não aderido, e o painel
-  só mostra os cartões dos serviços aderidos.
-- Os administradores gerem os serviços em `/servicos` (item "Serviços" do menu). Remover um serviço
-  **desativa-o, nunca apaga dados**: voltar a aderir restaura o acesso. A Faturação nunca se remove,
-  porque todos os outros serviços dependem dela (`Empresa::definirServicos()`).
-- As landing pages públicas (`/loja/{slug}`, `/estudio/{empresa}`) passam pelo middleware
-  `servico.empresa:<nome>`, que lê a empresa da própria URL e responde 404 se ela não aderiu ao serviço.
-  Os portais de cliente (link assinado / token) ainda não são afetados.
-- Empresas criadas antes desta funcionalidade receberam todos os serviços na migration.
-- Todos os serviços partilham o mesmo período experimental e a mesma subscrição.
+A integração fiscal é uma área em auditoria contínua. É importante separar quatro estados diferentes:
 
-**Novo módulo vertical:** um caso novo no enum `Servico` e `servico:<nome>` nas rotas autenticadas do
-módulo. Nada mais no Core muda.
+1. **Implementação:** existe código para uma funcionalidade.
+2. **Teste automatizado:** o comportamento foi exercitado nos cenários cobertos.
+3. **Validação/homologação técnica:** o comportamento foi confirmado no ambiente e com os contratos oficiais aplicáveis.
+4. **Certificação/autorização:** o software e a operação cumprem os requisitos formais aplicáveis da AGT.
 
-### Preços e pacotes
+Um estado não implica automaticamente o seguinte.
 
-A subscrição é por **pacote** (tabela `planos`): Faturação, Faturação + Atelier, Faturação + Estúdio e
-Completo. Cada pacote lista os serviços que inclui (`planos.servicos`) e, ao confirmar o pagamento, os
-serviços da empresa passam a ser os do pacote — os que ficam de fora são desativados, nunca apagados.
+### Decisões e limites actuais
 
-Os preços iniciais (`PlanosSeeder`, Kz/mês, IVA incluído) vêm de uma pesquisa de mercado de outubro de 2026
-e são **hipóteses de lançamento**. Para alterar um preço:
+- A integração dos serviços fiscais da AGT segue o **Schema 2** como contrato de integração adoptado pelo projecto.
+- O XSD SAF-T (AO) é um artefacto distinto do contrato da API. A versão de referência incluída no módulo deve ser identificada e validada pelo respectivo hash; não confundir a versão do XSD com a versão do serviço.
+- O exportador SAF-T ainda não deve ser apresentado como integralmente conforme ou pronto para submissão real sem validação completa contra o XSD e os requisitos oficiais.
+- A tabela de motivos de isenção/não sujeição, os arredondamentos e os cenários de rectificação devem permanecer condicionados à confirmação documental e aos ensaios de homologação.
+- A alocação fiscal por linha dos recibos RG e a regularização de adiantamentos/abatimentos têm bloqueios de homologação. As flags correspondentes permanecem desactivadas por omissão no \`.env.example\`.
+- O módulo não deve ser descrito como certificado pela AGT. A implementação técnica de numeração, hash, assinatura e imutabilidade não substitui os procedimentos formais exigidos.
 
-```bash
-php artisan planos:preco faturacao 6500
-```
+Documentação de referência:
+- [README do módulo Faturação](Modules/Faturacao/README.md)
+- [Homologação AGT](docs/homologacao-agt.md)
+- [Documentação de faturação](docs/faturacao/)
+- [XSD e evidência técnica](Modules/Faturacao/resources/xsd/)
 
-O novo preço aplica-se às próximas cobranças; pagamentos já gerados mantêm o valor, e repetir o seeder
-nunca repõe preços alterados. Os planos de exemplo antigos são desativados, não apagados.
+**Não activar faturação real nem flags de homologação apenas porque os testes automatizados passam.** Confirmar previamente os requisitos oficiais, credenciais, chaves, ambiente AGT, cenários fiscais e autorização aplicável.
 
-Testes: `php artisan test --filter=ServicosAderidosTest`.
+## Tecnologias
 
-## Instalação num GitHub Codespace (validada — foi assim que este projeto arrancou)
-
-Isto reflete os passos reais, incluindo os problemas que apanhámos a
-integrar tudo pela primeira vez — não é só a teoria de cada README de
-módulo.
-
-1. **Criar o Codespace** a partir do repositório.
-
-2. **Instalar o Laravel 13 de raiz**, numa pasta temporária e depois mover
-   para a raiz do repositório (o Composer recusa instalar em pastas não
-   vazias, mesmo só com `.git` lá dentro):
-```bash
-   composer create-project laravel/laravel tmp-laravel "13.*"
-   shopt -s dotglob && mv tmp-laravel/* . && rmdir tmp-laravel
-```
-
-3. **Instalar as dependências dos módulos**:
-```bash
-   composer require nwidart/laravel-modules spatie/laravel-permission spatie/laravel-activitylog laravel/sanctum
-```
-
-4. **Copiar `Modules/Core`, `Modules/Subscricoes` e `Modules/Faturacao`** para a pasta `Modules/` do projeto.
-
-5. **Registar os módulos no autoload da raiz** — o `composer.json` de cada
-   módulo não chega sozinho; o `composer.json` da RAIZ do projeto precisa
-   de apontar para lá também (`app/` e `database/seeders/` de cada um):
-```json
-   "autoload": {
-       "psr-4": {
-           "App\\": "app/",
-           "Database\\Factories\\": "database/factories/",
-           "Database\\Seeders\\": "database/seeders/",
-           "Modules\\Core\\": "Modules/Core/app/",
-           "Modules\\Subscricoes\\": "Modules/Subscricoes/app/",
-           "Modules\\Faturacao\\": "Modules/Faturacao/app/",
-           "Modules\\Core\\Database\\Seeders\\": "Modules/Core/database/seeders/",
-           "Modules\\Subscricoes\\Database\\Seeders\\": "Modules/Subscricoes/database/seeders/",
-           "Modules\\Faturacao\\Database\\Seeders\\": "Modules/Faturacao/database/seeders/"
-       }
-   },
-```
-```bash
-   composer dump-autoload
-   php artisan module:enable Core Faturacao Subscricoes
-```
-
-6. **Apontar a autenticação para o `User` do Core** — em `config/auth.php`,
-   `providers.users.model` para `\Modules\Core\Models\User::class`, e
-   apagar `app/Models/User.php` (o Core substitui-o por completo).
-
-7. **Publicar e configurar o spatie/laravel-permission e o
-   spatie/laravel-activitylog**:
-```bash
-   php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
-   php artisan vendor:publish --provider="Spatie\Activitylog\ActivitylogServiceProvider"
-```
-   Em `config/permission.php`: `'teams' => true` e
-   `'team_foreign_key' => 'empresa_id'`.
-
-8. **Variáveis de ambiente** — ver a secção seguinte.
-
-9. **Gerar a chave RSA da Faturação**:
-```bash
-   mkdir -p storage/app/faturacao
-   openssl genrsa -out storage/app/faturacao/chave-privada.pem 2048
-   openssl rsa -in storage/app/faturacao/chave-privada.pem -pubout -out storage/app/faturacao/chave-publica.pem
-   echo "storage/app/faturacao/" >> .gitignore
-```
-
-10. **Migrar e semear**:
-```bash
-    php artisan migrate
-    php artisan db:seed --class="Modules\Core\Database\Seeders\CoreDatabaseSeeder"
-    php artisan db:seed --class="Modules\Subscricoes\Database\Seeders\PlanosSeeder"
-```
-
-11. **Ligar o CSS do Core ao Vite** — em `vite.config.js`, acrescentar
-    `'Modules/Core/resources/css/app.css'` à lista `input` do plugin
-    `laravel(...)`. Depois:
-```bash
-    npm install
-    npm run build
-```
-
-12. **Registar as tabelas e o worker de filas** (o Laravel 13 já costuma
-    trazer as migrations de `jobs`/`failed_jobs`; confirma antes de
-    recriar):
-```bash
-    ls database/migrations/ | grep -i -E "jobs|failed"
-    php artisan migrate   # só se o passo acima não mostrar nada
-```
-    `QUEUE_CONNECTION=database` no `.env`.
-
-13. **Acrescentar a testsuite dos módulos ao `phpunit.xml`** (por omissão
-    só conhece `tests/Unit` e `tests/Feature`):
-```xml
-    <testsuite name="Modules">
-        <directory>Modules/*/tests/Feature</directory>
-        <directory>Modules/*/tests/Unit</directory>
-    </testsuite>
-```
-
-### Particularidades do GitHub Codespaces (não são do Laravel em si)
-
-Estas três só aparecem porque o Codespaces corre atrás de um proxy — não
-acontecem num servidor normal:
-
-- **`ASSET_URL`**: sem isto no `.env`, os `<link>`/`<script>` gerados pelo
-  Vite apontam para `localhost`, que não existe fora do próprio
-  Codespace. Define `ASSET_URL` para o domínio público
-  (`https://<nome-do-codespace>-8000.app.github.dev`, visível em
-  `echo "https://${CODESPACE_NAME}-8000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"`).
-- **`trustProxies`**: sem confiar no proxy, os `redirect()->route(...)` também
-  saltam para `localhost`. O `bootstrap/app.php` já trata disto: no Codespaces
-  (`CODESPACES=true`) confia em tudo automaticamente; em qualquer outro ambiente
-  tens de definir `TRUSTED_PROXIES` (IPs do teu proxy/load balancer, separados
-  por vírgula) — nunca `*` em produção.
-
-## Variáveis de ambiente
-
-Além das do Laravel, o `.env.example` traz as da plataforma:
-
-| Variável | Para quê |
+| Camada | Tecnologia |
 |---|---|
-| `APP_TIMEZONE` | Fuso horário (`Africa/Luanda`) |
-| `QUEUE_CONNECTION`, `DB_QUEUE_RETRY_AFTER` | Fila em base de dados; o `retry_after` (960 s por omissão) tem de ser **maior** que o maior timeout de um job: `DispararCampanhaJob`, lembretes, campanhas e aniversários do Atelier (900 s), e `GerarSafTJob` (600 s) |
-| `FATURACAO_CHAVE_PRIVADA_PATH`, `FATURACAO_CHAVE_VERSAO` | Chave RSA privada que assina as faturas (fora do repositório) e a sua versão |
-| `FATURACAO_TAXA_IVA_GERAL`, `FATURACAO_TAXAS_IVA_PERMITIDAS` | Taxas de IVA aceites na emissão |
-| `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER` | Número `SoftwareValidationNumber` atribuído pela AGT; em produção, SAF-T e API ficam bloqueados enquanto for `0` |
-| `TRUSTED_PROXIES` | IPs do proxy/load balancer; vazio = não confiar em ninguém |
-| `SUBSCRICOES_GATEWAY`, `PROXYPAY_BASE_URL`, `PROXYPAY_API_KEY`, `PROXYPAY_ENTITY_ID`, `PROXYPAY_WEBHOOK_TOKEN` | Gateway de pagamentos ProxyPay |
+| Backend | PHP 8.4+, Laravel 13 |
+| Arquitectura modular | nwidart/laravel-modules |
+| Base de dados | MySQL; SQLite em memória para parte dos testes |
+| Frontend | Blade, Tailwind CSS 4, Alpine.js e Vite |
+| Autenticação/API | Laravel Sanctum |
+| Papéis e permissões | spatie/laravel-permission, com *teams* por empresa |
+| Auditoria | spatie/laravel-activitylog |
+| Filas e cache predefinidos | Drivers database |
+| Pagamentos de subscrição | ProxyPay |
 
-## Correr a aplicação
+Redis pode ser utilizado como infraestrutura partilhada quando configurado e validado, mas não é o backend predefinido do projecto. Horizon não deve ser considerado instalado ou operacional sem configuração específica.
 
-```bash
-php artisan serve --host=0.0.0.0    # terminal 1
-php artisan queue:work --verbose    # terminal 2 — processa Jobs em fila
-```
+## Instalação para desenvolvimento
 
-(`npm run dev` não é necessário para correr a aplicação — só para
-desenvolvimento ativo de CSS/JS, e nem sempre funciona bem através do
-proxy do Codespaces; `npm run build` gera os ficheiros finais que o
-`php artisan serve` já serve sozinho.)
+### Requisitos
 
-## Testes
+- PHP **8.4 ou superior** e extensões exigidas pelo Laravel/dependências.
+- Composer.
+- Node.js 22 e npm.
+- MySQL 8.4 para reproduzir o ambiente de integração contínua; SQLite é utilizado em testes.
+- Git.
 
-```bash
-php artisan test --filter=IsolamentoTenantTest    # Core
-php artisan test --filter=FluxoPagamentoTest       # Subscrições
-php artisan test --filter=CadeiaFiscalTest         # Faturação
-php artisan test --filter=ServicosAderidosTest     # Serviços aderidos (Core)
-```
+### Preparar o ambiente
 
-## Próximos passos
+Na raiz do repositório:
 
-- **Atelier de Costura** e **Estúdio de Música** — módulos de negócio
-  verticais; cada um só precisa de `BelongsToTenant` nos seus models e,
-  onde vender bens/serviços gerar necessidade de fatura, podem chamar
-  `Modules\Faturacao\Services\FaturaService` diretamente.
-- **Redis + Laravel Horizon** — a fila `database` funciona, mas o pedido
-  original previa Redis/Horizon para monitorização e desempenho a sério.
-- **2FA** — as colunas já existem em `users` (formato Fortify); falta o
-  fluxo de ecrãs (QR code, códigos de recuperação).
-- **Verificação de e-mail** — o model `User` implementa `MustVerifyEmail`,
-  mas o fluxo de confirmação (página, reenvio, middleware `verified`)
-  ainda não foi construído.
-- **CSS por módulo** — Subscrições e Faturação reaproveitam o CSS do Core
-  por agora; separá-los cumpriria a intenção original à letra.
-- **Concluir o exportador SAF-T (AO)** para cumprir o XSD 1.01_01 versionado em `Modules/Faturacao/resources/xsd/`; o XML actual permanece provisório e não é publicado sem validação.
+\`\`\`bash
+composer install
+cp .env.example .env
+php artisan key:generate
+\`\`\`
 
-## Processos em segundo plano (obrigatórios em produção)
+Configura o \`.env\` para o ambiente local. O ficheiro de exemplo usa SQLite, fila e cache em base de dados, correio em modo \`log\` e integração AGT desactivada. Para usar MySQL, configura \`DB_CONNECTION\`, host, base de dados, utilizador e palavra-passe antes de executar as migrations.
 
-> **Ativação segura do CORE-07:** antes de iniciar workers ou scheduler num ambiente com dados reais, segue o [guia operacional do CORE-07](docs/operacao-core-07.md). Classifica primeiro os jobs e notificações pendentes e confirma backups, cache partilhada e storage privado persistente.
+Instala e compila os recursos frontend:
 
-Sem estes dois processos a faturação da plataforma **não funciona**:
+\`\`\`bash
+npm ci
+npm run build
+\`\`\`
 
-| Processo | Para quê | Comando |
-|---|---|---|
-| **Worker de filas** | Confirmar pagamentos (webhook), exportar SAF-T, enviar e-mails em fila | `php artisan queue:work --tries=3 --max-time=3600` |
-| **Agendador** | Tarefas de subscrições, lembretes e campanhas do Atelier, aniversários e sincronização fiscal AGT | cron: `* * * * * cd /caminho && php artisan schedule:run >> /dev/null 2>&1` |
+Executa as migrations:
 
-Em desenvolvimento: `php artisan queue:work` e `php artisan schedule:work` em terminais separados.
-Em produção, mantém o worker vivo com Supervisor ou systemd e reinicia-o em cada deploy (`php artisan queue:restart`).
+\`\`\`bash
+php artisan migrate
+\`\`\`
 
-Em instalações com mais de uma instância/worker, configura `CACHE_STORE=database` ou `redis` sobre um serviço partilhado por todos os workers: os locks de jobs e de reconciliação não podem depender de cache local (`file`) ou em memória (`array`).
+Para inicializar dados de desenvolvimento, consulta os seeders e os READMEs dos módulos. Não executar seeders de demonstração indiscriminadamente numa base de dados com dados reais.
 
-A expiração do acesso é avaliada em tempo real (`Empresa::subscricaoAtiva()`), por isso um
-atraso do agendador não dá acesso gratuito; o job apenas atualiza estados e gera renovações.
+> O \`.env.example\` é uma configuração de desenvolvimento, não um ficheiro pronto para produção. Não copiar os seus valores directamente para um servidor real.
 
-### Webhook ProxyPay
+## Executar a aplicação
 
-URL a configurar no painel: `https://SEU-DOMINIO/api/webhooks/proxypay?token=<PROXYPAY_WEBHOOK_TOKEN>`.
-Os pagamentos com valor inferior ao devido são rejeitados e ficam em `failed_jobs` para revisão manual
-(`php artisan queue:failed`).
+Para desenvolvimento, podes usar os scripts Composer definidos no \`composer.json\`:
 
-<!-- integridade-fiscal -->
-## Integridade fiscal da emissão
+\`\`\`bash
+composer run dev
+\`\`\`
 
-- **Requisitos:** PHP 8.4 ou superior (o `composer.lock` fixa Symfony 8).
-- **Caminho único de emissão:** Faturas (`FaturaService`), Notas de Crédito/Débito (`NotaCreditoDebitoService`) e Recibos (`ReciboService`) numeram sem lacunas, encadeiam o hash e assinam dentro de uma transação. Atelier e EstudioMusica usam o `ReciboService`; não há emissores duplicados.
-- **Hash do documento anterior:** lido por `NumeracaoService::hashDoDocumentoAnterior()` com *locking read*. Em MySQL (REPEATABLE READ) um `SELECT` normal usaria o snapshot da transação e podia ignorar uma emissão concorrente, gravando `hash_anterior` vazio. Se o documento anterior não existir, a emissão aborta.
-- **Subscrição:** emitir faturas e recibos exige subscrição ativa (`GuardaEmissao`, aplicada nos serviços). As notas de crédito/débito não são bloqueadas, para permitir corrigir faturas em período de tolerância.
-- **Recibos:** o total recebido contra uma fatura nunca excede o valor da fatura.
-- **Auditoria:** `php artisan faturacao:verificar-cadeia [--empresa=ID] [--chave-publica=caminho]` valida numeração, ligação de hashes e assinatura RSA. Termina com erro se encontrar problemas. Documentos assinados com uma versão antiga da chave precisam da chave pública dessa versão.
-- **CI:** o workflow corre os testes em SQLite e em MySQL 8.4 (triggers e locks só se exercitam em MySQL).
+Este script inicia os processos de desenvolvimento definidos pelo projecto (servidor Laravel, worker de fila e Vite). Em alternativa, inicia cada processo separadamente:
 
-<!-- servicos-papeis -->
-## Serviços, papéis e provisionamento
+\`\`\`bash
+php artisan serve
+php artisan queue:work
+npm run dev
+\`\`\`
 
-- **Provisionamento por empresa:** cada módulo regista no `TenantProvisionerRegistry` o que precisa de existir por empresa (papéis, permissões). A chave é o valor do serviço (`estudio`). O registry só corre para serviços ativos e os provisionadores são idempotentes.
-- **Quando corre:** no registo da empresa, ao ativar serviços em `/servicos` (tudo-ou-nada, na mesma transação) e sob demanda com `php artisan core:provisionar-servicos [--empresa=ID]` (repara empresas existentes).
-- **Papéis do Estúdio:** `Recepcao` e `Engenheiro` são criados por empresa (com `empresa_id`, por causa do *teams* do Spatie). O Administrador atribui-os em *Equipa do Estúdio* (`/estudiomusica/equipa`). O `EstudioMusicaPermissoesSeeder` é só um atalho para o mesmo código.
-- **Ordem dos middlewares:** `IdentificarTenant` corre antes do route model binding (`prependToPriorityList` em `bootstrap/app.php`), por isso models com `BelongsToTenant` podem usar binding implícito. Há um teste de regressão em `Modules/Core/tests`.
-- **Rotas:** sem closures, para `php artisan route:cache` funcionar em produção.
+O scheduler deve ser executado conforme as tarefas necessárias no ambiente. Antes de activar workers ou scheduler num ambiente com dados persistentes, seguir o procedimento operacional do CORE-07; não processar filas antigas sem classificar os jobs pendentes.
+
+## Testes e integração contínua
+
+Executar a suite:
+
+\`\`\`bash
+php artisan test
+\`\`\`
+
+A configuração PHPUnit inclui as suites \`Unit\`, \`Feature\` e \`Modules\`. Para filtrar testes por módulo ou cenário:
+
+\`\`\`bash
+php artisan test --testsuite=Modules
+php artisan test --filter=NomeDoTeste
+\`\`\`
+
+O CI do GitHub Actions inclui, entre outras verificações:
+
+- Instalação das dependências PHP e Node.
+- Build dos recursos frontend.
+- Validação do Composer.
+- Evidência técnica do XSD/hash SAF-T.
+- Pint nos ficheiros PHP alterados.
+- Testes automatizados com SQLite.
+- Testes em MySQL 8.4, incluindo cenários que dependem de locks, triggers e concorrência.
+
+**Consultar sempre o resultado da execução CI do commit/branch em análise.** Um teste executado noutra branch ou num commit anterior não valida automaticamente o código actual.
+
+## Operação e preparação para produção
+
+A preparação para produção exige uma validação própria do ambiente de destino. Não basta executar \`php artisan serve\` ou obter CI verde.
+
+Antes de produção, rever pelo menos:
+
+- PHP e extensões compatíveis; \`APP_ENV=production\`, \`APP_DEBUG=false\` e HTTPS.
+- \`APP_KEY\` persistente, credenciais protegidas e política de rotação de chaves.
+- MySQL, backups consistentes e ensaio de restauração.
+- Sessões seguras e cache/locks partilhados entre instâncias.
+- Workers persistentes, scheduler, política de tentativas e monitorização.
+- Storage privado persistente e acessível por todas as instâncias necessárias.
+- Configuração real de e-mail, ProxyPay e outros fornecedores.
+- Homologação e autorização fiscal independentes para a AGT.
+- Revisão dos jobs, notificações e mensagens pendentes antes de activar processos automáticos.
+
+Guias obrigatórios:
+- [Preparação e validação para produção](docs/deploy-producao.md)
+- [CORE-07 — operação e activação controlada](docs/operacao-core-07.md)
+- [Gestão de chaves](docs/CHAVES.md)
+
+## Documentação
+
+| Documento | Conteúdo |
+|---|---|
+| [Core](Modules/Core/README.md) | Multi-tenancy, autenticação, segurança, permissões e contratos |
+| [Subscrições](Modules/Subscricoes/README.md) | Planos, pagamentos, ProxyPay e reconciliação |
+| [Faturação](Modules/Faturacao/README.md) | Documentos fiscais, assinatura, SAF-T e limites conhecidos |
+| [Atelier](Modules/Atelier/README.md) | Produção, clientes, portal, CRM e notificações |
+| [Estúdio de Música](Modules/EstudioMusica/README.md) | Projetos, salas, áudio, portal e faturação |
+| [Plano multi-armazém](Modules/Armazem/docs/PLANO-STOCK-MULTIARMAZEM.md) | Planeamento funcional do Armazém |
+| [Auditoria AGT](docs/homologacao-agt.md) | Questões fiscais, evidências e homologação |
+| [Auditorias de arquitectura e segurança](docs/) | Decisões, riscos e resultados de auditoria |
+| [Preparação para produção](docs/deploy-producao.md) | Checklist de implantação e aceitação |
+| [Operação CORE-07](docs/operacao-core-07.md) | Filas, Outbox, notificações e storage privado |
+| [API](docs/api.md) | Referência da API |
+
+## Princípio de manutenção deste README
+
+Este documento deve descrever o estado verificável do repositório, não um plano antigo nem uma intenção futura. Sempre que uma funcionalidade mudar de estado, actualizar a documentação do módulo correspondente e rever esta visão geral. Não declarar uma funcionalidade concluída, testada, homologada ou pronta para produção sem evidência correspondente.
