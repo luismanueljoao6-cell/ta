@@ -130,5 +130,13 @@ Executar apenas depois de resposta escrita da AGT que defina os payloads e os ma
 | 28 | RC com referências a documentos origem e recebimentos parciais, se aplicável | regras de imputação e totais confirmados pela AGT | |
 | 29 | SAF-T de documento electrónico assinado | `Hash` e `HashControl` aceites, XSD válido e aceitação HML | |
 
+
+| 30 | NC parcial com várias linhas, incluindo linhas com taxas diferentes | cada linha contém `referenceInfo` da factura original, usa apenas `debitAmount`, e os totais/impostos são aceites pela AGT | |
+| 31 | NC total de anulação da factura | referência, motivo, quantidades/valores e totais são aceites; confirmar que não há excesso de valor já regularizado | |
+| 32 | NC com motivo de referência superior a 60 caracteres | o software bloqueia sem truncar nem submeter payload alterado | |
+| 33 | ND associada e não associada a factura | confirmar `creditAmount`, referência opcional e regra de imposto para cada cenário | |
+| 34 | NC cuja factura original tem motivo de isenção histórico alterado/desactivado na configuração actual | a NC conserva exactamente o fundamento fiscal congelado na factura original | |
+| 35 | Assinatura Schema 2 com chave RSA de cada tamanho suportado | confirmar formato exacto de `jwsDocumentSignature` e regra de comprimento, comparando pedido, assinatura e resposta | |
+
 Não preencher a coluna de evidência com respostas simuladas. Guardar a resposta real da AGT, requestID/documentNo e o resultado HML sem incluir chaves, credenciais ou dados pessoais.
 
