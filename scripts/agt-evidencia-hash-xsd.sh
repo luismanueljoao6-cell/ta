@@ -16,23 +16,21 @@ trap 'rm -rf "$tmp"' EXIT
 export XSD_EVIDENCIA="$xsd"
 
 # Lê os tipos directamente do XSD, sem assumir que a definição ocupa uma linha.
-# As expressões XPath usam aspas duplas para não terminar a string PHP delimitada
-# por aspas simples no argumento de php -r.
 limites="$(php -r '
 $doc = new DOMDocument();
-if (!$doc->load(getenv("XSD_EVIDENCIA"))) { fwrite(STDERR, "XSD XML inválido.\\n"); exit(2); }
+if (!$doc->load(getenv("XSD_EVIDENCIA"))) { fwrite(STDERR, "XSD XML inválido.\n"); exit(2); }
 $xp = new DOMXPath($doc);
 $xp->registerNamespace("xs", "http://www.w3.org/2001/XMLSchema");
 foreach (["Hash" => "SAFAOtextTypeMandatoryMax172Car", "HashControl" => "SAFAOtextTypeMandatoryMax70Car"] as $campo => $tipo) {
-    $n = $xp->query(sprintf("//xs:element[@name=\\"%s\\"]", $campo))->item(0);
-    if (!$n || $n->getAttribute("type") !== $tipo) { fwrite(STDERR, "Tipo inesperado para $campo.\\n"); exit(3); }
-    $t = $xp->query(sprintf("//xs:simpleType[@name=\\"%s\\"]//xs:maxLength", $tipo))->item(0);
-    if (!$t) { fwrite(STDERR, "maxLength ausente para $tipo.\\n"); exit(4); }
+    $n = $xp->query(sprintf("//xs:element[@name=\"%s\"]", $campo))->item(0);
+    if (!$n || $n->getAttribute("type") !== $tipo) { fwrite(STDERR, "Tipo inesperado para $campo.\n"); exit(3); }
+    $t = $xp->query(sprintf("//xs:simpleType[@name=\"%s\"]//xs:maxLength", $tipo))->item(0);
+    if (!$t) { fwrite(STDERR, "maxLength ausente para $tipo.\n"); exit(4); }
     echo $campo, "=", $t->getAttribute("value"), PHP_EOL;
 }
 ')"
-lim_hash="$(printf '%s\\n' "$limites" | sed -n 's/^Hash=//p')"
-lim_controle="$(printf '%s\\n' "$limites" | sed -n 's/^HashControl=//p')"
+lim_hash="$(printf '%s\n' "$limites" | sed -n 's/^Hash=//p')"
+lim_controle="$(printf '%s\n' "$limites" | sed -n 's/^HashControl=//p')"
 [ -n "$lim_hash" ] && [ -n "$lim_controle" ] || { echo "ERRO: não foi possível obter os limites do XSD." >&2; exit 1; }
 
 if command -v sha256sum >/dev/null 2>&1; then
@@ -46,14 +44,14 @@ payload='{"documentNo":"FT FT2026/1","taxRegistrationNumber":"5000000000","docum
 cabecalho='{"alg":"RS256","typ":"JWT"}'
 entrada="$(printf '%s' "$cabecalho" | b64url).$(printf '%s' "$payload" | b64url)"
 
-printf '%s\\n' "== Comprimento Hash SAF-T AO vs assinatura da API AGT =="
-printf 'XSD: %s\\nSHA-256: %s\\n' "$xsd" "$sha_xsd"
-if [ "$sha_xsd" = "$sha_adotado" ]; then
+printf '%s\n' "== Comprimento Hash SAF-T AO vs assinatura da API AGT =="
+printf 'XSD: %s\nSHA-256: %s\n' "$xsd" "$sha_xsd"
+if [ "$sha_xsd" = "$sha_adoptado" ]; then
   echo "Identidade: XSD adoptado pelo projecto"
 else
   echo "ATENÇÃO: SHA diferente do XSD adoptado; não concluir sem rever a referência."
 fi
-printf 'Hash maxLength: %s | HashControl maxLength: %s\\n' "$lim_hash" "$lim_controle"
+printf 'Hash maxLength: %s | HashControl maxLength: %s\n' "$lim_hash" "$lim_controle"
 echo "Payload sintético: não contém dados de cliente real."
 echo "RSA / RS256 — assinatura Base64URL e JWS compacto:"
 for bits in 2048 3072 4096; do
@@ -65,7 +63,7 @@ for bits in 2048 3072 4096; do
   estado_jws="cabe"
   [ "${#assinatura}" -le "$lim_hash" ] || estado_assinatura="EXCEDE"
   [ "${#jws}" -le "$lim_hash" ] || estado_jws="EXCEDE"
-  printf 'RSA-%s: assinatura=%s (%s); JWS compacto=%s (%s); limite Hash=%s\\n' \\
+  printf 'RSA-%s: assinatura=%s (%s); JWS compacto=%s (%s); limite Hash=%s\n' \
     "$bits" "${#assinatura}" "$estado_assinatura" "${#jws}" "$estado_jws" "$lim_hash"
 done
 
