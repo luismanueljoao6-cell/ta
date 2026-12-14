@@ -2258,3 +2258,93 @@ No Estúdio, os lembretes de sessão usam a Outbox com chave determinística por
 **Não demonstrado:** ocorrência real de cobrança duplicada, recibo duplicado, submissão duplicada na AGT ou mensagem duplicada; suporte de idempotency key por ProxyPay/SMTP/fornecedores de mensagens; execução concorrente real em MySQL nesta ronda; cobertura de todos os chamadores de ReciboService.
 
 **Acção nesta ronda:** leitura do código e testes existentes. Nenhum webhook foi enviado, pagamento confirmado, recibo emitido, job executado, mensagem enviada, pedido AGT submetido ou SAF-T gerado. Nenhuma migration/lógica foi alterada. `main` permanece intocada.
+
+
+# 61. Concorrência transaccional — locks, ordem de acesso e testes MySQL
+
+**Data:** 15 de Dezembro de 2026  
+**Âmbito:** emissão fiscal, recibos, movimentos de stock, pagamentos, agendamento de sessões e concorrência real em processos separados.
+
+## 61.1. Emissão de facturas: serialização e testes de concorrência real existentes
+
+`FaturaService::emitir()` abre uma transacção com até cinco tentativas, relê a factura por empresa com `lockForUpdate()`, devolve a mesma factura se já estiver emitida e só depois valida, recalcula, reserva numeração, lê o hash anterior e assina. A emissão e os movimentos de stock da FT decorrem na mesma transacção. Cada saída de stock recebe chave determinística `fatura:{id}:linha:{id}`.
+
+`NumeracaoService::proximoNumero()` bloqueia a série antes de incrementar `ultimo_numero`. A criação concorrente da primeira série usa a constraint única e, em caso de conflito, relê a série com lock. A leitura do hash anterior usa locking read, evitando snapshot desactualizado em MySQL REPEATABLE READ.
+
+Existe `EmissaoConcorrenciaRealTest`, opt-in por `SAAS1_CONCORRENCIA_REAL=1`, exclusivo de MySQL com nome de base contendo `test`, e com processos PHP independentes:
+- oito facturas diferentes emitidas em paralelo têm de produzir numeração 1..8 sem lacunas e cadeia de hash contínua;
+- seis processos a emitir a mesma factura têm de obter o mesmo documento e consumir apenas um número.
+
+**Conclusão:** a numeração e a emissão têm testes de concorrência real, não apenas testes sequenciais. Estes testes não foram executados nesta ronda; a existência do teste não equivale a CI verde.
+
+## 61.2. Recibos: unicidade concorrente demonstrada por testes dedicados
+
+`ReciboService` usa transacção com até cinco tentativas. Com factura de origem, bloqueia a factura, volta a consultar a chave idempotente sob lock e valida o saldo. Sem factura, a constraint única por empresa/chave é a barreira final. Em conflito de unicidade, recupera o recibo e compara o hash semântico do pedido; chave reutilizada com dados diferentes não deve ser aceite.
+
+Existe `ReciboIdempotenciaConcorrenciaRealTest`, com processos independentes MySQL, que cobre:
+- dois processos com a mesma chave, sem factura, obtêm o mesmo recibo e deixam uma única linha;
+- dois processos com a mesma chave e factura obtêm o mesmo recibo e deixam uma única linha.
+
+**Limite:** os testes cobrem a mesma chave e o mesmo pedido. Não demonstram que chamadores sem chave sejam seguros contra repetição, nem cobrem todos os conflitos de chaves diferentes para a mesma factura.
+
+## 61.3. Stock: bloqueio forte por empresa, armazém e saldo
+
+`ArmazemStockService` executa entrada, saída e ajuste dentro de transacções com até três tentativas. `prepararOperacao()` bloqueia primeiro a empresa, depois o armazém e por fim a linha de saldo. A empresa é deliberadamente o lock abrangente que serializa as operações da primeira versão e evita corridas na criação do saldo e na verificação da chave idempotente. A linha de saldo também é lida com `lockForUpdate()`. A escrita do movimento, actualização do saldo físico e actualização da projecção legada decorrem na mesma transacção.
+
+Quando a chave idempotente é fornecida, o serviço valida armazém, produto, tipo, motivo e quantidade/saldo esperado antes de devolver o movimento anterior. A chave nula deixa a operação sem deduplicação de negócio, embora o lock evite perda de actualizações concorrentes.
+
+`FaturaService` passa uma chave por factura/linha ao registar saída. O `StockService` legado encaminha para o serviço de armazém e mantém a projecção agregada compatível.
+
+**Limite operacional:** o lock por empresa é simples e seguro, mas reduz paralelismo entre produtos e armazéns da mesma empresa. Não encontrei, nesta ronda, um teste dedicado de concorrência real para stock. Recomenda-se teste MySQL com duas saídas concorrentes para o mesmo saldo, duas chaves iguais, e operações em produtos/armazéns diferentes; qualquer optimização futura para locks por produto exige preservar uma ordem global de locks e provar a criação concorrente do saldo.
+
+## 61.4. Pagamentos: ordem de locks e protecção contra perda de dias
+
+`PagamentoService::confirmar()` bloqueia pagamento, subscrição e empresa dentro da mesma transacção. O lock na empresa serializa pagamentos diferentes que poderiam ler a mesma data de expiração e sobrescrever a extensão. O serviço verifica novamente o estado depois do lock e não aplica novamente um pagamento já confirmado. A notificação é enviada depois do commit, de modo que uma falha de e-mail não desfaz a confirmação financeira.
+
+**Limite:** o código mostra a ordem de locks pagamento → subscrição → empresa. A auditoria não identificou nesta ronda um teste de concorrência real com dois pagamentos diferentes da mesma empresa confirmados em processos MySQL separados. Esse cenário deve ser coberto para provar que ambos os períodos pagos são somados, sem perda de dias. Deve também ser testada a corrida entre cancelamento da renovação e confirmação do webhook, cuja regra está implementada sob lock.
+
+## 61.5. Sessões de Estúdio: controladores bloqueiam, serviço isolado não garante
+
+`AgendamentoService::criarSessao()` bloqueia a sala dentro da transacção antes de verificar sobreposição e criar a sessão. `reagendar()` bloqueia sessão e sala antes de verificar conflito. Nos controladores HTTP, check-in, check-out e cancelamento são envolvidos em transacção e a sessão é relida com `lockForUpdate()`; a cobrança após check-out também relê/bloqueia a sessão e é descrita como idempotente.
+
+Os métodos `registrarCheckIn()`, `registrarCheckOut()` e `cancelar()` no serviço, porém, actualizam o model recebido e não fazem eles próprios a releitura bloqueante. A protecção actual depende, portanto, do chamador respeitar o protocolo transaccional do controller. Uma chamada directa a estes métodos por job, comando, listener ou outro serviço não herda automaticamente essa protecção.
+
+Isto confirma e aprofunda a lacuna de fronteira de serviço já registada na secção 53: não é prova de corrida explorável no fluxo HTTP actual, mas é um risco de manutenção/integração futura. A solução deve centralizar o lock e a releitura no próprio serviço, sem duplicar transacções nos controladores. Antes de alterar, inventariar todos os chamadores e os testes existentes.
+
+## 61.6. Deadlocks, retries e ordem global
+
+Foram encontrados retries transaccionais em FaturaService (5), ReciboService (5), ArmazemStockService (3) e operações de abatimento (5). Retries ajudam em deadlocks/erros transitórios que o driver identifica, mas não substituem ordem consistente de locks. Os fluxos têm ordens locais diferentes por natureza; antes de unificar ou alterar a ordem, é necessário mapear as relações que podem ser bloqueadas simultaneamente.
+
+Pontos para uma matriz de locks e testes:
+1. Fatura → série → hash anterior → empresa/stock → saldo/armazém.
+2. Recibo → factura → série → hash anterior.
+3. Abatimento FA/FT: confirmar a ordem exacta dos dois locks de factura por ID ascendente em todos os caminhos, e verificar se as chamadas a ReciboService introduzem locks adicionais na mesma ordem.
+4. Pagamento → subscrição → empresa.
+5. Stock: empresa → armazém → saldo.
+6. Sessão → sala → factura/recibo, conforme o fluxo de cobrança.
+
+A regra do serviço de abatimento de bloquear FA e FT por ordem de ID é uma defesa explícita contra deadlocks; não se deve reordenar sem preservar essa propriedade.
+
+## 61.7. Lacunas de cobertura identificadas
+
+1. Executar, em MySQL descartável, os testes já existentes `EmissaoConcorrenciaRealTest`, `ReciboIdempotenciaConcorrenciaRealTest` e `AgtTimeoutConcorrenciaRealTest`, com opt-in explícito; recolher os resultados reais de CI.
+2. Criar teste concorrente de dois pagamentos distintos da mesma empresa, verificando soma integral dos períodos.
+3. Criar teste concorrente de movimentos de stock no mesmo saldo, incluindo insuficiência de stock, chave idempotente repetida e falha/rollback.
+4. Criar teste de concorrência de duas sessões na mesma sala e de reagendamento contra nova reserva.
+5. Cobrir check-in/check-out/cancelamento através do serviço em processos concorrentes, não apenas via controller.
+6. Inventariar os chamadores não HTTP de `AgendamentoService` e reforçar a fronteira de serviço.
+7. Testar abatimentos FA→FT concorrentes e ordens cruzadas de duas operações sobre as mesmas facturas.
+8. Verificar constraints únicas efectivas das tabelas de saldo/movimento e séries nas migrations suportadas.
+9. Recolher deadlock/lock-wait metrics em ambiente de teste controlado; não extrapolar para produção sem telemetria.
+
+## 61.8. Estado
+
+**Confirmado no código:** bloqueios e transacções na emissão de FT, numeração, recibos, pagamentos, stock, criação/reagendamento de sessões; controladores HTTP de sessão envolvem check-in/check-out/cancelamento em transacções com lock; operações fiscais e de stock têm retries configurados.
+
+**Confirmado como cobertura existente:** testes MySQL com processos PHP independentes para oito emissões simultâneas, seis emissões da mesma factura e duas emissões de recibo com a mesma chave (com e sem factura); teste real de corrida timeout/resposta final AGT. São opt-in e exclusivos de MySQL de testes.
+
+**Lacunas confirmadas:** métodos de transição de estado do AgendamentoService dependem de o chamador fazer lock; não foi encontrado teste de concorrência real dedicado a stock, pagamentos concorrentes diferentes ou transições de sessão; ainda não se executaram os testes opt-in nesta ronda.
+
+**Não demonstrado:** deadlock real em produção, perda real de stock/dias pagos, dupla cobrança ou numeração duplicada; falha dos testes existentes; saturação causada pelo lock abrangente da empresa.
+
+**Acção nesta ronda:** leitura de código, controladores, worker e testes existentes. Nenhum teste foi executado, nenhuma operação de base de dados foi feita, nenhuma lógica/migration foi alterada, nenhum PR foi criado e `main` permanece intocada.
