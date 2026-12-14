@@ -1978,3 +1978,60 @@ A ausência destes testes não prova, por si só, uma exploração possível no 
 **Não demonstrado:** não foi identificada uma rota HTTP que permita escolher o caminho físico; não há prova de caminhos maliciosos ou associações incoerentes em dados existentes; não foi observada exposição pública de ficheiros.
 
 **Acção nesta ronda:** documentação e análise apenas. Nenhuma lógica, migration, ficheiro de áudio, configuração ou dado foi alterado. Nenhuma base de dados de produção nem endpoint HML/produção foi consultado. `main` permanece intocada.
+
+
+# 57. Ciclo de vida dos masters — cascatas SQL não removem ficheiros e backup ainda é requisito operacional
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `VersaoAudioController`, `VersaoAudio`, migrations de projectos/faixas/versões, rotas Estúdio e checklist de produção.
+
+## 57.1. Não existe actualmente uma operação HTTP de apagar versão ou projecto
+
+A leitura completa de `Modules/EstudioMusica/routes/web.php` não encontrou rotas DELETE para projectos, faixas ou versões de áudio. A gestão exposta permite criar projectos/faixas e alterar estados, mas não apagar masters pela interface normal identificada nesta auditoria.
+
+`ProjetoMusical` usa `SoftDeletes`. Assim, apagar logicamente um projecto não activa as FKs `ON DELETE CASCADE`; as faixas e versões permanecem na base de dados e os ficheiros continuam no disco. Isto preserva o histórico, mas também significa que a política de retenção/arquivamento tem de ser definida explicitamente.
+
+## 57.2. Apagamento físico em cascata deixa ficheiros órfãos
+
+As migrations estabelecem:
+- `faixas_musicais.projeto_musical_id` com `cascadeOnDelete()`;
+- `versoes_audio.faixa_musical_id` com `cascadeOnDelete()`;
+- `versoes_audio.empresa_id` com `cascadeOnDelete()`;
+- `marcadores_audio.versao_audio_id` com `cascadeOnDelete()`.
+
+O upload guarda o master no disco `local` e a pré-visualização é gerada em `estudiomusica/previews/{empresa_id}/{versao_id}.mp3`. Não foi encontrado observer, evento de modelo, serviço de eliminação ou rotina de limpeza que remova os dois ficheiros quando uma versão/faixa é eliminada fisicamente.
+
+**Consequência confirmada pelo desenho:** uma eliminação SQL em cascata remove as linhas relacionadas, mas não apaga automaticamente os ficheiros do filesystem. O resultado provável é armazenamento órfão (master e preview), não remoção segura do conteúdo. Não foi demonstrado que tenha ocorrido uma eliminação física real.
+
+## 57.3. Jobs e concorrência
+
+O job `GerarPreviewAudioJob` recebe versão e empresa e volta a consultar por ambos. Se a versão já tiver sido apagada, não encontra registo e termina sem gerar preview. Porém, não existe no código analisado um mecanismo de limpeza que trate ficheiros já criados antes da eliminação.
+
+O serviço de preview usa lock por versão e ficheiro temporário aleatório, removendo temporários em caso de falha. A auditoria ainda não demonstrou coordenação entre um eventual processo administrativo de eliminação e um job de preview já em execução; qualquer futura eliminação deve adquirir o mesmo lock ou implementar um protocolo equivalente antes de remover ficheiros.
+
+## 57.4. Backups e recuperação
+
+`docs/deploy-producao.md` exige que `storage/app/private` seja persistente, privado e incluído nos backups, e exige teste de restauração completa, incluindo acesso aos ficheiros. É uma checklist de preparação, não evidência de que exista actualmente um backup agendado, cifrado e restaurável.
+
+A documentação operacional também indica que mudar `FILESYSTEM_DISK` para S3 não migra automaticamente ficheiros que continuam fixos no disco `local`. Logo, a alteração isolada de configuração não é um plano de migração nem garante continuidade dos masters.
+
+Não foi consultada infraestrutura de produção, política real de backup, object storage ou cópia de segurança. Não se pode afirmar que os masters estejam actualmente protegidos por backups restauráveis.
+
+## 57.5. Correcção recomendada
+
+1. Manter a ausência de eliminação HTTP até existir política explícita de retenção, autorização e recuperação.
+2. Implementar futuramente uma operação de eliminação/arquivamento através de serviço transaccional e auditável: marcar intenção, adquirir lock da versão, confirmar que não há job activo, remover master e preview, e só depois concluir a remoção lógica/física conforme política aprovada.
+3. Preferir soft delete/arquivamento com período de retenção para masters; não usar cascata física como mecanismo de gestão de ficheiros.
+4. Criar rotina de reconciliação em modo apenas leitura que compare caminhos referenciados na base de dados com ficheiros existentes, identificando órfãos e ficheiros em falta. A rotina não deve apagar nada automaticamente.
+5. Antes de qualquer limpeza, gerar inventário, backup restaurável e relatório de impacto; exigir confirmação operacional explícita para eliminação definitiva.
+6. Definir backup consistente de base de dados + `storage/app/private`, cifragem, retenção, cópia fora do ambiente e testes periódicos de restauro.
+7. Testar falhas entre remoção do ficheiro e commit da base de dados, entre criação de versão e dispatch do job, e concorrência entre preview e eliminação.
+8. Definir procedimento de migração para storage remoto com cópia, verificação de checksum, período de dupla leitura e rollback; não alterar apenas `FILESYSTEM_DISK`.
+
+## 57.6. Estado
+
+**Confirmado:** não foram encontradas rotas HTTP de eliminação de projectos/faixas/versões; projecto usa SoftDeletes; FKs físicas de faixas/versões usam cascata; os ficheiros são externos à base de dados; não foi encontrado mecanismo de limpeza associado à cascata; a checklist de produção exige backups privados e teste de restauro.
+
+**Não demonstrado:** não há prova de que alguém tenha apagado fisicamente estes registos, de que existam ficheiros órfãos, ou de que os backups reais estejam ausentes. Não houve acesso a produção nem aos backups.
+
+**Acção nesta ronda:** documentação e auditoria apenas. Nenhum ficheiro, registo, migration, backup ou configuração foi alterado. Nenhum comando destrutivo foi executado. `main` permanece intocada.
