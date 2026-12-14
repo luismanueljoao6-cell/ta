@@ -33,28 +33,28 @@ O Core é a fundação comum. Os módulos de negócio não devem criar emissores
 
 ### Multi-tenancy
 
-- Os dados de negócio são isolados por empresa (\`empresa_id\`).
+- Os dados de negócio são isolados por empresa (`empresa_id`).
 - O contexto da empresa é estabelecido pela camada Core.
-- Os modelos abrangidos usam \`BelongsToTenant\` e \`TenantScope\`, com comportamento *fail-closed*: sem contexto válido, o acesso não deve revelar dados de outra empresa.
+- Os modelos abrangidos usam `BelongsToTenant` e `TenantScope`, com comportamento *fail-closed*: sem contexto válido, o acesso não deve revelar dados de outra empresa.
 - A autorização deve ser verificada no servidor, não apenas escondendo elementos da interface.
 - Em código novo, preferir os contratos públicos do Core em vez de depender de classes internas de outros módulos.
 
-Referências: \`Modules/Core/app/Scopes/\`, \`Modules/Core/app/Traits/\` e \`Modules/Core/README.md\`.
+Referências: `Modules/Core/app/Scopes/`, `Modules/Core/app/Traits/` e `Modules/Core/README.md`.
 
 ### Serviços contratados e permissões
 
-- Os serviços disponíveis são registados no enum \`Modules\\Core\\Support\\Servico\`.
-- A adesão por empresa é guardada em \`empresa_servicos\`.
-- O middleware \`servico:<nome>\` protege as rotas dos serviços contratados.
+- Os serviços disponíveis são registados no enum `Modules\Core\Support\Servico`.
+- A adesão por empresa é guardada em `empresa_servicos`.
+- O middleware `servico:<nome>` protege as rotas dos serviços contratados.
 - O menu e o painel apresentam apenas os serviços a que a empresa tem acesso.
-- O Spatie Permission utiliza *teams* com \`empresa_id\`; papéis e permissões devem respeitar o contexto da empresa.
+- O Spatie Permission utiliza *teams* com `empresa_id`; papéis e permissões devem respeitar o contexto da empresa.
 - O provisionamento por empresa é centralizado no Core e deve ser idempotente.
 
 Desativar um serviço não significa apagar os dados desse módulo.
 
 ### Documentos e regras fiscais centralizados
 
-A emissão de faturas, notas de crédito/débito e recibos pertence ao módulo Faturação. Atelier e Estúdio de Música devem consumir o contrato público \`FaturacaoGateway\` e os serviços centrais, sem duplicar numeração, cálculo fiscal, assinatura ou emissão.
+A emissão de faturas, notas de crédito/débito e recibos pertence ao módulo Faturação. Atelier e Estúdio de Música devem consumir o contrato público `FaturacaoGateway` e os serviços centrais, sem duplicar numeração, cálculo fiscal, assinatura ou emissão.
 
 ## Faturação e integração AGT
 
@@ -73,7 +73,7 @@ Um estado não implica automaticamente o seguinte.
 - O XSD SAF-T (AO) é um artefacto distinto do contrato da API. A versão de referência incluída no módulo deve ser identificada e validada pelo respectivo hash; não confundir a versão do XSD com a versão do serviço.
 - O exportador SAF-T ainda não deve ser apresentado como integralmente conforme ou pronto para submissão real sem validação completa contra o XSD e os requisitos oficiais.
 - A tabela de motivos de isenção/não sujeição, os arredondamentos e os cenários de rectificação devem permanecer condicionados à confirmação documental e aos ensaios de homologação.
-- A alocação fiscal por linha dos recibos RG e a regularização de adiantamentos/abatimentos têm bloqueios de homologação. As flags correspondentes permanecem desactivadas por omissão no \`.env.example\`.
+- A alocação fiscal por linha dos recibos RG e a regularização de adiantamentos/abatimentos têm bloqueios de homologação. As flags correspondentes permanecem desactivadas por omissão no `.env.example`.
 - O módulo não deve ser descrito como certificado pela AGT. A implementação técnica de numeração, hash, assinatura e imutabilidade não substitui os procedimentos formais exigidos.
 
 Documentação de referência:
@@ -114,46 +114,46 @@ Redis pode ser utilizado como infraestrutura partilhada quando configurado e val
 
 Na raiz do repositório:
 
-\`\`\`bash
+```bash
 composer install
 cp .env.example .env
 php artisan key:generate
-\`\`\`
+```
 
-Configura o \`.env\` para o ambiente local. O ficheiro de exemplo usa SQLite, fila e cache em base de dados, correio em modo \`log\` e integração AGT desactivada. Para usar MySQL, configura \`DB_CONNECTION\`, host, base de dados, utilizador e palavra-passe antes de executar as migrations.
+Configura o `.env` para o ambiente local. O ficheiro de exemplo usa SQLite, fila e cache em base de dados, correio em modo `log` e integração AGT desactivada. Para usar MySQL, configura `DB_CONNECTION`, host, base de dados, utilizador e palavra-passe antes de executar as migrations.
 
 Instala e compila os recursos frontend:
 
-\`\`\`bash
+```bash
 npm ci
 npm run build
-\`\`\`
+```
 
 Executa as migrations:
 
-\`\`\`bash
+```bash
 php artisan migrate
-\`\`\`
+```
 
 Para inicializar dados de desenvolvimento, consulta os seeders e os READMEs dos módulos. Não executar seeders de demonstração indiscriminadamente numa base de dados com dados reais.
 
-> O \`.env.example\` é uma configuração de desenvolvimento, não um ficheiro pronto para produção. Não copiar os seus valores directamente para um servidor real.
+> O `.env.example` é uma configuração de desenvolvimento, não um ficheiro pronto para produção. Não copiar os seus valores directamente para um servidor real.
 
 ## Executar a aplicação
 
-Para desenvolvimento, podes usar os scripts Composer definidos no \`composer.json\`:
+Para desenvolvimento, podes usar os scripts Composer definidos no `composer.json`:
 
-\`\`\`bash
+```bash
 composer run dev
-\`\`\`
+```
 
 Este script inicia os processos de desenvolvimento definidos pelo projecto (servidor Laravel, worker de fila e Vite). Em alternativa, inicia cada processo separadamente:
 
-\`\`\`bash
+```bash
 php artisan serve
 php artisan queue:work
 npm run dev
-\`\`\`
+```
 
 O scheduler deve ser executado conforme as tarefas necessárias no ambiente. Antes de activar workers ou scheduler num ambiente com dados persistentes, seguir o procedimento operacional do CORE-07; não processar filas antigas sem classificar os jobs pendentes.
 
@@ -161,16 +161,16 @@ O scheduler deve ser executado conforme as tarefas necessárias no ambiente. Ant
 
 Executar a suite:
 
-\`\`\`bash
+```bash
 php artisan test
-\`\`\`
+```
 
-A configuração PHPUnit inclui as suites \`Unit\`, \`Feature\` e \`Modules\`. Para filtrar testes por módulo ou cenário:
+A configuração PHPUnit inclui as suites `Unit`, `Feature` e `Modules`. Para filtrar testes por módulo ou cenário:
 
-\`\`\`bash
+```bash
 php artisan test --testsuite=Modules
 php artisan test --filter=NomeDoTeste
-\`\`\`
+```
 
 O CI do GitHub Actions inclui, entre outras verificações:
 
@@ -186,12 +186,12 @@ O CI do GitHub Actions inclui, entre outras verificações:
 
 ## Operação e preparação para produção
 
-A preparação para produção exige uma validação própria do ambiente de destino. Não basta executar \`php artisan serve\` ou obter CI verde.
+A preparação para produção exige uma validação própria do ambiente de destino. Não basta executar `php artisan serve` ou obter CI verde.
 
 Antes de produção, rever pelo menos:
 
-- PHP e extensões compatíveis; \`APP_ENV=production\`, \`APP_DEBUG=false\` e HTTPS.
-- \`APP_KEY\` persistente, credenciais protegidas e política de rotação de chaves.
+- PHP e extensões compatíveis; `APP_ENV=production`, `APP_DEBUG=false` e HTTPS.
+- `APP_KEY` persistente, credenciais protegidas e política de rotação de chaves.
 - MySQL, backups consistentes e ensaio de restauração.
 - Sessões seguras e cache/locks partilhados entre instâncias.
 - Workers persistentes, scheduler, política de tentativas e monitorização.
