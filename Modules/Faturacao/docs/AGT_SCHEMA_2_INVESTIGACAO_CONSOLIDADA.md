@@ -1592,3 +1592,70 @@ A verificação do serviço reduz o risco no caminho normal, mas não substitui 
 **Prioridade:** alta para integridade financeira e libertação de masters, mas a migração deve aguardar auditoria dos dados existentes e definição formal da excepção de recibos legados sem factura.
 
 Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 51. Correcção da secção 50 — isolamento por empresa já existe; falta exclusividade e coerência por cliente
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** migrations de protecção dos pivots, `FaturacaoEstudioService`, testes de integridade e regras de associação.
+
+## 51.1. Correcção explícita da conclusão anterior
+
+A secção 50 afirmou que as migrations não impunham coerência entre empresa, factura e projecto/recibo. Essa afirmação ficou demasiado abrangente e deve ser corrigida:
+
+- `2026_11_17_000001_proteger_vinculo_fatura_projeto_tenant` cria triggers INSERT e UPDATE para garantir que projecto e factura pertencem à mesma empresa.
+- `2026_12_13_000002_proteger_vinculo_recibo_projeto_tenant` faz o mesmo para projecto e recibo.
+- As migrations verificam dados incompatíveis antes de criar os triggers; os testes cobrem inserção/actualização cruzada entre empresas e alteração posterior da empresa dos registos ligados.
+
+Logo, **a associação entre empresas diferentes já é bloqueada na base de dados**. A secção 50 continua válida apenas quanto à ausência de exclusividade global do documento e à possibilidade de associação repetida entre projectos da mesma empresa.
+
+## 51.2. O que os triggers não garantem
+
+Os triggers comparam apenas `empresa_id`. Não comparam `cliente_id` do projecto com `cliente_id` da factura ou do recibo.
+
+Também não há índice único global sobre `fatura_id` ou `recibo_id`: as constraints originais continuam a ser únicas apenas por par projecto-documento. Portanto, a mesma factura ou recibo pode ser associado a projectos distintos da mesma empresa.
+
+A auditoria do serviço encontrou uma segunda lacuna:
+- `registrarRecibo()` confirma que a factura pertence à empresa do projecto e que já está ligada ao projecto;
+- não confirma que `fatura.cliente_id === projeto.cliente_id`;
+- depois de emitir, liga o recibo ao projecto com `syncWithoutDetaching()`.
+
+Assim, se uma factura de outro cliente da mesma empresa for previamente ligada ao projecto por outro caminho, a verificação actual do serviço não rejeita essa divergência. Os triggers também não a rejeitam porque a empresa coincide.
+
+## 51.3. Caminhos de escrita encontrados
+
+Na pesquisa do código da branch:
+- `gerarFaturaSaldoFinal()` associa a factura criada ao projecto;
+- `cobrarSessao()` associa a factura da sessão ao projecto, quando a sessão tem projecto;
+- `registrarRecibo()` valida a pertença da factura e associa o recibo;
+- os testes criam associações directamente com `attach()`, incluindo cenários de sinal e dados históricos;
+- não foi encontrado outro serviço de produção a escrever directamente nestes pivots na pesquisa efectuada.
+
+A associação de factura a dois projectos continua tecnicamente possível se ambos forem da mesma empresa. Nesse cenário, `registrarRecibo()` pode ser chamado para ambos se a factura estiver ligada aos dois, e o recibo fiscal dessa factura pode acabar associado aos dois projectos.
+
+## 51.4. Recibos ligados directamente e dupla contagem
+
+A lógica actual evita contar duas vezes o mesmo recibo dentro de um projecto quando ele aparece tanto no resumo fiscal da factura como na pivot directa desse mesmo projecto. Isso é coberto por `test_recibo_ligado_pelas_duas_vias_nao_conta_a_dobrar`.
+
+Essa protecção é local ao projecto. Não impede que o mesmo recibo esteja em dois projectos distintos. Também não impede que recibos de outro cliente da mesma empresa sejam ligados a um projecto, desde que a integridade de empresa seja respeitada.
+
+## 51.5. Correcção proposta
+
+1. Manter os triggers actuais de isolamento por empresa; não os duplicar nem substituí-los.
+2. Acrescentar validação de cliente em todos os caminhos de associação: projecto, factura e recibo devem pertencer ao mesmo cliente, salvo excepção histórica documentada e explícita.
+3. Decidir a regra de exclusividade: uma factura/recibo pode pertencer a apenas um projecto? Se sim, adicionar índice único global após auditoria dos dados e resolução controlada de duplicados.
+4. Se houver recibos legados sem factura, exigir associação exclusiva a um projecto e registar a origem da atribuição.
+5. Fazer a agregação bloquear a quitação quando detectar cliente divergente, documento repetido noutro projecto ou recibo ligado a factura que pertence a outro projecto.
+6. Testar associação cruzada dentro da mesma empresa, tanto por escrita directa como através dos serviços, incluindo concorrência MySQL.
+
+## 51.6. Estado
+
+**Protecção existente e confirmada:** projecto/factura e projecto/recibo de empresas diferentes são rejeitados por triggers e testes.
+
+**Lacunas confirmadas:** falta comparar cliente; falta exclusividade global dos documentos; o serviço de recibo valida empresa e associação da factura, mas não valida o cliente do projecto.
+
+**Não demonstrado:** existência de dados históricos com factura/recibo associado a múltiplos projectos ou clientes diferentes. Não foi feita consulta a base de dados de produção.
+
+**Decisão:** a secção 50 fica corrigida por esta secção. Não criar índices únicos nem alterar a quitação até definir a regra de exclusividade e auditar os dados existentes.
+
+Nenhuma lógica foi alterada nesta ronda. Nenhuma base de dados de produção foi consultada. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
