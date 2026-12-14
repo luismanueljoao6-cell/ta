@@ -1467,3 +1467,65 @@ A fórmula final depende da política de negócio/contabilística aprovada. Não
 **Lacuna funcional:** não foi localizado fluxo de reembolso ou transporte do excedente ligado a esta emissão. A correcção do agregado do Estúdio deve aguardar definição dessa semântica para não confundir caixa, crédito fiscal e aplicação do adiantamento.
 
 Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 49. Conta corrente do cliente — a NC é registada como crédito, mas não prova reembolso nem liquidação do crédito
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `ContaCorrenteClienteService::consultarMovimentos()`, `ReciboService::resumoDaFatura()` e testes de conta corrente/NC após pagamento.
+
+## 49.1. Movimentos que a conta corrente efectivamente agrega
+
+O extrato central da Faturação constrói os movimentos do cliente a partir de quatro fontes:
+- facturas emitidas FT e FA como débito;
+- notas de crédito emitidas como crédito e notas de débito como débito;
+- recibos emitidos como crédito;
+- abatimentos FA→FT como crédito de regularização, explicitamente sem os classificar como novo recebimento de dinheiro.
+
+O saldo final é calculado em cêntimos como saldo de abertura + débitos − créditos. A consulta é limitada à empresa e ao cliente, e o extrato ordena os movimentos por data, tipo de ordem e identificador.
+
+## 49.2. NC depois de recebimento integral: crédito visível, reembolso não demonstrado
+
+Os testes `RecibosInterfaceTest::test_nota_de_credito_parcial_apos_pagamento_integral_preserva_recibos_e_reconcilia_saldo` e `test_anulacao_total_apos_pagamento_integral_nao_altera_o_recibo` demonstram que:
+- a NC reduz o saldo documental da factura;
+- o recibo original permanece emitido e imutável;
+- o resumo da factura pode ficar com saldo negativo (por exemplo, -570,00 Kz após NC parcial sobre factura integralmente recebida; -1.140,00 Kz após anulação total).
+
+A conta corrente regista a NC como crédito do cliente. Isto preserva a existência do valor credor no extrato, em vez de apagar ou reduzir retroactivamente o recibo. Porém, o movimento de NC não é um comprovativo de saída de dinheiro: neste percurso não existe registo separado de reembolso, data efectiva, meio de pagamento, referência bancária ou reconciliação com o crédito original.
+
+**Conclusão:** o sistema consegue representar contabilisticamente um saldo credor do cliente no extrato, mas não demonstra que esse saldo tenha sido devolvido, utilizado noutra factura ou formalmente transportado por uma operação autónoma.
+
+## 49.3. Abatimento: não duplica o recibo, mas é um movimento distinto
+
+O teste `test_conta_corrente_nao_duplica_recebimento_ao_abater_adiantamento` cria uma FA, recebe 500,00 Kz e abate 200,00 Kz a uma FT. O extrato apresenta 2.280,00 Kz de débitos, 700,00 Kz de créditos e 1.580,00 Kz de saldo. Os 700,00 Kz correspondem ao recibo de 500,00 Kz e ao abatimento de 200,00 Kz.
+
+Isto confirma a intenção do modelo: o abatimento é um crédito de regularização na conta corrente, não um segundo recebimento. Contudo, a conta corrente é um agregado cronológico por cliente; não associa explicitamente o crédito da NC a um reembolso, a uma factura de destino ou a uma parcela específica do adiantamento.
+
+## 49.4. Implicação para o Estúdio e para a correcção
+
+A conta corrente existente não deve ser confundida com uma carteira de crédito do cliente nem usada isoladamente para decidir se um projecto está pago:
+- um saldo negativo pode representar valor a favor do cliente, mas não prova reembolso;
+- um abatimento é transferência interna para uma FT, não entrada de caixa;
+- uma NC sobre FA pode reduzir a disponibilidade de abatimento, mas a conta corrente não classifica a parcela da NC que corrige valor recebido ou ainda não recebido;
+- somar recibos brutos no Estúdio continua insuficiente para calcular a quitação do projecto.
+
+Antes de corrigir `financeiramenteQuitado()`, a Faturação precisa de expor ao gateway uma consulta central, tipada e reconciliada que distinga dívida documental, recebimentos efectivos, créditos por NC, abatimentos aplicados e reembolsos comprovados. A conta corrente pode servir como trilho de auditoria, mas não substitui essa semântica por documento/projecto.
+
+## 49.5. Testes em falta
+
+1. Emitir NC sobre FA totalmente recebida e verificar no extrato o crédito do cliente, sem criar falsamente um movimento de reembolso.
+2. Emitir NC sobre FA parcialmente recebida em valor superior ao recebido; confirmar que o saldo credor permanece identificável e que não é automaticamente abatido à FT.
+3. Registar um reembolso real apenas quando existir fluxo de domínio aprovado; verificar que o movimento reduz o crédito disponível sem alterar o recibo ou a NC emitidos.
+4. Aplicar crédito a uma FT e garantir referência explícita entre origem, destino e montante, sem duplicar recebimento.
+5. Cobrir dois projectos do mesmo cliente: o crédito de um projecto não deve libertar entregáveis de outro sem uma regra explícita de compensação.
+6. Confirmar que a decisão de libertação do master consulta o saldo reconciliado do próprio projecto, não o saldo global da conta corrente do cliente.
+
+## 49.6. Estado
+
+**Confirmado:** a conta corrente regista NC como crédito e abatimentos como regularização, mantendo recibos originais; os testes demonstram saldos negativos após NC posterior ao pagamento integral.
+
+**Não demonstrado:** reembolso, compensação entre projectos ou transporte formal do crédito para outra factura. Não foi localizado neste fluxo um movimento autónomo que comprove essas operações.
+
+**Decisão de auditoria:** não inventar reembolso automático, não alterar recibos emitidos e não usar saldo global do cliente como quitação de projecto. A métrica de quitação do Estúdio deve ser reconciliada por projecto e suportada pelos movimentos centrais da Faturação.
+
+Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
