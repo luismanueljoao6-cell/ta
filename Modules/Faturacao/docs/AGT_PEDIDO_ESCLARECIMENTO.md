@@ -17,12 +17,8 @@ No âmbito da integração do software [NOME DO SOFTWARE], versão [VERSÃO], co
 
 ## 2. Recibo RC
 
-6. Para `documentType=RC` no Schema 2.0, qual estrutura deve ser enviada?
-   - `paymentReceipt` sem `lines`, conforme a documentação operacional/Anexo I consultados; ou
-   - `lines` sem `paymentReceipt`, conforme o schema 2.0 observado pelo produtor?
-   
-   Qual artefacto prevalece em caso de divergência?
-7. Qual é a semântica exacta de RC (“recibo emitido” ou “recibo em numerário/cash”)? Em que situações se devem usar RC, RG e AR? RC está legalmente limitado ao regime de IVA de caixa?
+6. A página operacional actual Schema 2.0 enumera apenas AR e RG como excepções à estrutura `lines`, e exige `paymentReceipt` para AR e RG. Confirma-se que RC deve ser enviado com `lines`, sem `paymentReceipt`? Qual a semântica fiscal exacta dessas linhas e como se apuram os totais no Regime de Caixa do IVA?
+7. A descrição oficial de RC (“Recibo de Caixa”, tratamento similar a factura/recibo, apenas para contribuintes no Regime de Caixa do IVA) tem alguma regra adicional para base tributável, IVA, recebimentos e referência aos documentos origem? Em que situações se devem usar RC, RG e AR?
 
 ## 3. Hash e HashControl no SAF-T
 
@@ -30,11 +26,18 @@ No âmbito da integração do software [NOME DO SOFTWARE], versão [VERSÃO], co
 9. O JWS da facturação electrónica deve ser transposto para o SAF-T como JWS compacto, apenas como assinatura Base64URL, ou através de outro mecanismo? Qual é a relação com o formato legado do SAF-T e com o valor de `HashControl`?
 10. Na descrição de `jwsDocumentSignature`, como se deve interpretar a indicação de comprimento fixo de 256 caracteres face à referência a comprimento variável conforme RSA-2048, RSA-3072 ou RSA-4096? A API espera JWS compacto (`header.payload.signature`) ou apenas a assinatura Base64URL?
 
-## 4. Homologação
+## 4. Validação pelo adquirente — validarDocumento
+
+11. A página Schema 2 contém uma divergência interna: os exemplos de pedido e de payload para assinatura usam `deductibleVATPercentage` e `nonDeductibleAmount`; a tabela de parâmetros descreve `deductAllVAT` e `deductibleVATLines`; e o erro E47 continua a mencionar os dois primeiros campos. Qual é o contrato de entrada actualmente aceite em produção?
+12. Os campos `deductibleVATPercentage` e `nonDeductibleAmount` continuam válidos, foram substituídos por `deductAllVAT`/`deductibleVATLines`, ou coexistem sob condições específicas? Quais campos devem integrar exactamente o payload JWS?
+13. Podem fornecer exemplos oficiais completos de confirmação total (AD), não dedução total (ND), dedução por linhas (LD) e rejeição (R), incluindo a assinatura e as respostas esperadas?
+
+## 5. Homologação
 
 Solicitamos, se possível, indicação dos cenários e do ambiente HML adequados para validar:
 - emissão de FA, recebimento e regularização total/parcial por nota de crédito;
-- emissão de RC com cada uma das estruturas acima;
+- emissão de RC com `lines` e sem `paymentReceipt`, incluindo Regime de Caixa;
+- validação pelo adquirente com os dois conjuntos de campos documentados;
 - exportação SAF-T de documentos assinados, incluindo os valores de Hash e HashControl.
 
 Agradecemos que a resposta identifique a versão do schema/XSD e a data de vigência das regras indicadas.
