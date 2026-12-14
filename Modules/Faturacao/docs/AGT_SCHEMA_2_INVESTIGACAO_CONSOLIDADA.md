@@ -2555,3 +2555,51 @@ A migration 19 inclui ramos específicos para SQLite, mas isso não prova, por s
 **Não demonstrado:** migration interrompida em ambiente real, falha concreta de repetição, perda/corrupção de dados, erro reproduzido em SQLite, nem incompatibilidade com a versão exacta de produção.
 
 **Acção nesta ronda:** auditoria estática e documentação. Nenhuma migration foi executada, nenhum teste foi executado, nenhuma base de dados foi consultada ou alterada, nenhum código/migration foi modificado, nenhum PR foi criado e `main` permanece intocada.
+
+
+# 65. O que a CI do Armazém prova — e o que ainda não prova
+
+**Âmbito:** `.github/workflows/ci.yml`, `phpunit.xml` e migrations de integridade do Armazém das secções 63–64.
+
+## 65.1. Cobertura que existe
+
+A CI tem dois percursos distintos:
+- `qualidade`: PHP 8.4 com `pdo_sqlite`, suite de testes com a configuração normal de `phpunit.xml`, que define SQLite em memória;
+- `testes-mysql`: serviço MySQL 8.4, extensão `pdo_mysql`, suite de testes com `DB_CONNECTION=mysql`.
+
+O job MySQL executa também `php artisan migrate:fresh --force` antes do grupo de concorrência real. Portanto, a pipeline cobre instalação limpa do schema completo em ambos os motores e exercita testes funcionais em MySQL, além do percurso SQLite.
+
+## 65.2. Lacuna específica
+
+A instalação limpa não equivale a testar atualização de uma base já existente. Não foi identificada na configuração consultada uma etapa que:
+- construa explicitamente o schema imediatamente anterior às migrations 17, 18 e 19 do Armazém;
+- insira dados representativos e execute essas migrations como upgrade;
+- injecte falha depois de cada operação DDL;
+- repita a migration depois da falha;
+- valide que rollback e nova aplicação recuperam o schema e os dados.
+
+Também não foram encontrados, nas pesquisas efectuadas nesta ronda, testes dedicados a estes três ficheiros de migration. A pesquisa não prova que não exista cobertura indirecta noutro teste, pelo que a conclusão é limitada ao que foi localizado.
+
+## 65.3. Interpretação correcta dos resultados
+
+- **Comprovado pela configuração:** CI usa SQLite e MySQL 8.4; MySQL recebe `migrate:fresh` antes dos testes de concorrência.
+- **Não comprovado:** upgrade de schema legado, recuperação de execução parcial, idempotência após falha, rollback parcial, preservação de índices/FKs em reconstruções SQLite.
+- **Não alegar:** que as migrations falham no CI, que SQLite não suporta as constraints, ou que houve corrupção. Nenhuma dessas ocorrências foi reproduzida nesta auditoria.
+
+## 65.4. Testes a acrescentar antes de fechar a fase
+
+1. Criar fixtures de schema anterior às migrations 17–19, separadas por motor.
+2. Executar upgrade normal com dados coerentes e confirmar constraints e relações.
+3. Executar cenários de dados inconsistentes e confirmar que a validação aborta sem alterar dados.
+4. Injectar falha controlada em pontos DDL intermédios; guardar estado de tabelas, colunas, índices e FKs.
+5. Reexecutar e provar uma recuperação determinística, ou documentar um procedimento manual seguro e testado.
+6. Fazer rollback integral em schema completo e reaplicar; testar explicitamente o comportamento em estado parcial.
+7. Guardar evidências de MySQL 8.4 e da versão SQLite usada no CI.
+
+Os testes devem usar bases descartáveis isoladas. O passo de concorrência já existente usa `migrate:fresh` e deve continuar isolado, sem partilhar base com testes que preservem dados.
+
+## 65.5. Estado desta ronda
+
+**Auditoria de configuração concluída:** a CI actual dá evidência de instalação limpa SQLite/MySQL e execução da suite em MySQL 8.4, mas não demonstra recuperação de migrations interrompidas.
+
+Nenhum workflow foi executado por esta auditoria; nenhum teste, migration ou base de dados foi executado/alterado; nenhum código funcional foi modificado; nenhum PR foi criado; `main` permanece intocada.
