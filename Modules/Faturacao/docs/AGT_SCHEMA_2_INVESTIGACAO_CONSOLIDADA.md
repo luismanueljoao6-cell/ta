@@ -1285,3 +1285,68 @@ Existem testes separados que exercitam a emissão real de ND pelo serviço, incl
 
 Nenhuma lógica fiscal foi alterada. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
 
+# 46. Estúdio — nota de crédito sobre FA pode sobrestimar a quitação do projecto
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `ProjetoMusical::recebidoCentimos()`, `devidoCentimos()`, `financeiramenteQuitado()`, `FaturacaoGateway::resumoDaFatura()` e regularização FA→FT.
+
+## 46.1. Regra central já existente na Faturação
+
+A Faturação calcula a disponibilidade de uma FA a partir dos recebimentos, menos notas de crédito e abatimentos anteriores. O contrato público `FaturacaoGateway` expõe `disponivelAdiantamentoCentimos()` com a descrição explícita «Saldo já recebido da FA, líquido de notas de crédito e abatimentos anteriores».
+
+O serviço de abatimentos também calcula o montante disponível da FA como:
+
+`recebido da FA - abatimentos anteriores - notas de crédito da FA`.
+
+Isto significa que uma NC emitida sobre a FA reduz o montante dessa FA que pode ser aplicado à FT, mesmo que a FA tenha recebido dinheiro anteriormente. O abatimento não é tratado como um segundo recebimento.
+
+## 46.2. Divergência no agregado do Estúdio
+
+No modelo `ProjetoMusical`:
+- `resumoDasFaturas()` recolhe, para cada factura, `recebido`, `creditado`, `debitado` e `abatido` através do gateway central;
+- `devidoCentimos()`, para pacote, mantém o preço contratual e os ajustes de NC/ND das facturas de venda;
+- `recebidoCentimos()` soma actualmente o campo `recebido` de todas as facturas, sem descontar as NC emitidas sobre FA.
+
+A fórmula do projecto pode, assim, contar como pagamento do pacote dinheiro que a própria Faturação já considera consumido por uma NC da FA e que, por isso, não pode ser abatido à FT.
+
+## 46.3. Cenário numérico reproduzível
+
+Considere um pacote de 100.000 Kz sem IVA, com total de 114.000 Kz:
+1. FA de 45.600 Kz, integralmente recebida.
+2. NC de 11.400 Kz emitida sobre a FA.
+3. A disponibilidade da FA passa a 34.200 Kz.
+4. FT integral de 114.000 Kz.
+5. Abatimento de 34.200 Kz da FA à FT.
+6. Recibos directos na FT de 68.400 Kz.
+
+O gateway central apresenta ainda 11.400 Kz em dívida na FT: 114.000 − 34.200 − 68.400 = 11.400 Kz.
+
+Mas o agregado actual do projecto soma os recebimentos brutos da FA e da FT: 45.600 + 68.400 = 114.000 Kz. Como o devido contratual continua em 114.000 Kz, `saldoDevedor()` pode chegar a zero e `financeiramenteQuitado()` a true, apesar de a FT continuar com 11.400 Kz em dívida. Se a regra de libertação de ficheiros depender deste indicador, existe risco de libertação prematura.
+
+O exemplo é uma demonstração aritmética da divergência entre as duas fórmulas, não uma afirmação sobre a forma legal de reembolsar o cliente.
+
+## 46.4. Classificação e cautela
+
+**Defeito de reconciliação interna confirmado por leitura do código:** o total recebido do projecto não reflecte as NC da FA, embora a disponibilidade central do adiantamento as desconte. O indicador agregado pode divergir do saldo da FT.
+
+**Regra de negócio ainda a formalizar:** o tratamento de NC sobre FA deve distinguir a parte recebida, a parte ainda não recebida, a parte já abatida e eventual crédito/reembolso do cliente. Não basta subtrair indiscriminadamente todas as NC de todos os recebimentos sem preservar essa distinção.
+
+Não se deve usar `disponivelAdiantamentoCentimos()` directamente como recebimento do projecto, porque esse método também subtrai abatimentos; o abatimento é aplicação do dinheiro recebido à FT, não uma saída de caixa nem um segundo recebimento. O agregado precisa de uma métrica própria, central e inequívoca para o valor líquido de NC da FA que pode ser reconhecido como pagamento do pacote, com tratamento separado de excedentes e reembolsos.
+
+## 46.5. Testes obrigatórios antes da correcção
+
+1. FA totalmente recebida, NC parcial, abatimento do remanescente, FT integral e recibo directo insuficiente: o projecto não pode aparecer quitado enquanto o gateway mostrar saldo na FT.
+2. Repetir o cenário com recibo directo exactamente igual ao saldo central: projecto e FT devem ficar quitados no mesmo momento.
+3. FA parcialmente recebida, NC sobre a FA e tentativa de abatimento: validar a disponibilidade e o eventual crédito do cliente sem gerar saldo negativo fictício.
+4. NC sobre FA antes e depois de abatimentos parciais: impedir que o mesmo valor seja simultaneamente creditado e aplicado.
+5. Verificar o indicador usado na autorização de downloads e qualquer outro bloqueio de acesso baseado em `financeiramenteQuitado()`.
+6. Executar os cenários em MySQL e cobrir concorrência entre emissão de NC, abatimento e recibo, mantendo os locks da Faturação como autoridade.
+
+## 46.6. Estado
+
+**Achado prioritário para a Fase 1:** divergência entre o saldo documental central e a quitação agregada do Estúdio quando existe NC sobre FA.
+
+**Não corrigido nesta ronda:** não foi alterada a fórmula de produção nem criada uma regra de reembolso. É necessário fechar a semântica do valor líquido do adiantamento e acrescentar testes de regressão integrados antes de alterar o modelo.
+
+Nenhuma chamada HML/produção foi efectuada. Nenhuma alteração foi feita em `main`.
+
