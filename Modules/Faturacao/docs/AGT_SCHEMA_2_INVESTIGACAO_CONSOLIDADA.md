@@ -914,3 +914,80 @@ Fonte oficial:
 6. Manter bloqueada a exportação SAF-T de documentos cujo JWS não caiba no campo `Hash`; não truncar nem substituir por hash inventado.
 
 **Estado da quinta ronda:** leitura estática e comparação documental; nenhuma lógica fiscal alterada, nenhuma chamada HML/produção efectuada.
+
+
+---
+
+# 40. Sexta ronda — reconciliação entre NC/ND, recibos e SAF-T
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** leitura dos serviços de saldo, emissão de NC/ND, alocação fiscal de RG, snapshots e exportador SAF-T.
+
+## 40.1. Regras de saldo implementadas — coerência interna
+
+A leitura de `ReciboService::resumoDaFatura` confirma a fórmula em cêntimos:
+
+`saldo = total_original + notas_de_debito - recibos - notas_de_credito - abatimentos`.
+
+O serviço calcula separadamente valores recebidos, creditados, debitados e abatidos. Para FA, o serviço de notas impede que créditos e abatimentos acumulados ultrapassem o valor do adiantamento. A emissão de NC também é limitada pelo total bruto, base líquida por linha e base líquida por taxa de IVA.
+
+**Conclusão:** a regra interna de saldo está coerente com a intenção de impedir saldo negativo por dupla regularização. Ainda falta uma matriz de testes que atravesse, na mesma factura, ND + vários RG + NC parcial + abatimento, com reconciliação de cada cêntimo e de cada taxa. Não inferir aceitação AGT apenas desta coerência interna.
+
+## 40.2. RG após documentos rectificativos — bloqueio correcto, cobertura limitada
+
+`ReciboService::construirAlocacoesFiscais` interrompe a emissão AGT de RG quando encontra qualquer NC/ND emitida ou abatimento associado. Também bloqueia novos RG se os recibos anteriores não tiverem alocação fiscal completa por linha, se a classificação fiscal histórica divergir, ou se os saldos de base/IVA/bruto forem excedidos.
+
+O bloqueio é prudente. Evita construir `sourceDocuments` com valores que não representem correctamente a cadeia de documentos. Não remover até existir regra AGT e homologação para imputar pagamentos a linhas após NC, ND e abatimentos.
+
+A distribuição proporcional de base e imposto em RG parciais é uma regra interna do produto. A aceitação para facturas com várias taxas, arredondamentos e vários recibos continua dependente de HML. A própria documentação de homologação já mantém estes cenários bloqueados.
+
+## 40.3. NC/ND — sinal no payload e limites
+
+O builder Schema 2 usa `debitAmount` nas linhas de NC e `creditAmount` nas restantes notas/documentos. A regra publicada E16/E17 descreve precisamente a relação entre as somas de débito e crédito para NC e documentos diferentes de NC. A escolha de sinal é, portanto, **documentalmente coerente**.
+
+O builder inclui `referenceInfo` em cada linha quando existe factura de origem. Para NC, a ausência de origem bloqueia a submissão, em linha com E13. Para ND, a referência é incluída quando existe associação, mas não é exigida pelo código quando não há origem.
+
+**Defeito técnico confirmado:** `reason` é criado com `mb_substr(..., 0, 60)`. Isto altera silenciosamente o motivo introduzido. O limite Schema 2 deve ser tratado como validação, não como autorização para truncar. A referência também deve ser validada antes da construção do payload. Correcção prevista: validar comprimento 1–60 para `reference`, máximo 60 para `reason`, e rejeitar a emissão/submissão com mensagem explícita; nunca cortar.
+
+## 40.4. Snapshot da NC — origem guardada, mas ainda existe reconsulta ao vivo
+
+O snapshot fiscal da nota guarda `documento_origem` com o snapshot da factura original. Porém, `SafTExportService` volta a consultar a tabela `faturas` através de `fatura_id` para obter `numero_documento` e construir `References/Reference`.
+
+Isto cria duas fontes para o mesmo dado fiscal: snapshot histórico e registo relacional actual. Não foi demonstrado que a referência seja alterada hoje, porque a factura emitida tem protecções de imutabilidade; contudo, a exportação não está inteiramente autónoma do estado relacional. A correcção preferida é ler a referência congelada em `snapshot_fiscal.documento_origem`, validar a sua presença e só recorrer a uma rotina de reconciliação explícita para snapshots legados — nunca usar silenciosamente um valor actual diferente.
+
+## 40.5. Motivo de isenção histórico — risco confirmado no caminho de captura
+
+Na captura do snapshot da NC, o código procura o motivo de isenção no catálogo actual (`config('faturacao.motivos_isencao')`) usando o código da linha. O snapshot da factura original já contém a descrição, tipo e menção do motivo na secção `documento_origem.linhas[].motivo_isencao`, mas essa informação não é a fonte usada para preencher o motivo da linha da NC.
+
+Se o catálogo for alterado entre a emissão da factura e a emissão da NC, o snapshot da NC pode guardar uma menção/descrição diferente da origem. Isto é um risco de integridade histórica demonstrável pelo caminho do código. A correcção deve herdar, para NC, o bloco de motivo de isenção do snapshot original correspondente à `fatura_linha_id`; se o snapshot legado não tiver esses dados, bloquear e pedir reconciliação explícita, em vez de consultar o catálogo corrente.
+
+## 40.6. SAF-T Payments — bloqueio global deliberado
+
+`SafTExportService::pagamentos` interrompe a exportação do período quando existe pelo menos um recibo emitido/anulado, porque o mapeamento completo de Payments ainda não está fechado. Portanto, a exportação actual não produz um SAF-T parcial que omita silenciosamente os recibos. Este bloqueio deve manter-se até serem implementados e validados `Payments`, `DocumentStatus`, origem, imposto e totais, incluindo anulações.
+
+## 40.7. Cobertura de testes encontrada e lacunas
+
+Existem testes para:
+- limite de crédito por linha/taxa e associação das linhas NC à factura original;
+- crédito parcial de FA, crédito sobre parte não abatida e bloqueio sobre parte já abatida;
+- idempotência/concor­rência na emissão de recibos;
+- bloqueio SAF-T quando há recibos e validação de alocações fiscais por linha;
+- snapshots de adquirente/produto e documentos de origem.
+
+Não foi encontrada, nesta ronda, prova de teste que cubra em conjunto:
+1. NC/ND Schema 2 com validação de comprimentos e sem truncamento de `referenceInfo`;
+2. NC após alteração do catálogo de isenções, preservando exactamente o motivo histórico;
+3. SAF-T NC/ND completo validado pelo XSD, com `References` retiradas apenas do snapshot;
+4. sequência combinada ND + vários RG + NC parcial + abatimento, reconciliando saldo e impostos;
+5. RG parcial de factura com múltiplas taxas e vários recibos, com resultado aprovado pela AGT HML.
+
+## 40.8. Plano de correcção técnica proposto
+
+1. Substituir truncamento de `referenceInfo` por validação de comprimento e bloqueio.
+2. Na captura de NC, herdar a classificação de isenção do snapshot original por `fatura_linha_id`.
+3. No SAF-T, ler a referência de origem do snapshot da NC; criar tratamento explícito e auditável para documentos antigos sem essa informação.
+4. Criar testes de regressão NC/ND Schema 2, XSD e cenários combinados de saldo.
+5. Não abrir RG depois de NC/ND/abatimento enquanto a alocação por linha não estiver homologada.
+6. Não desbloquear SAF-T Payments enquanto a exportação completa de recibos e estados não estiver implementada.
+
+**Estado da sexta ronda:** auditoria estática concluída nesta área; nenhuma alteração de lógica fiscal, nenhuma submissão HML/produção, nenhuma alteração à `main`.
