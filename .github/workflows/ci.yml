@@ -43,6 +43,8 @@ jobs:
       - run: composer validate --no-check-publish
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
+      - name: Evidência dos limites Hash/HashControl e assinaturas SAF-T
+        run: bash scripts/agt-evidencia-hash-xsd.sh
       # Lint incremental: o histórico já contém dívida de formatação em ficheiros
       # não alterados por esta PR. Não bloquear alterações novas por essa dívida.
       - name: Pint nos ficheiros PHP alterados
