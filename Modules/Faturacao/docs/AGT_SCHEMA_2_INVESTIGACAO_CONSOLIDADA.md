@@ -363,3 +363,329 @@ Não guardar neste documento chaves privadas, tokens, credenciais, NIF reais de 
 | SAF-T facturação/contabilidade/inventário | Obrigações distintas; manter fluxos separados |
 
 **Estado final desta investigação:** pesquisa documental consolidada. Não foram executados testes reais no ambiente AGT HML nesta actividade. Não houve alteração de lógica fiscal, remoção de bloqueios, criação de PR ou alteração de `main`.
+
+
+---
+
+# Segunda ronda — investigação normativa, serviços Schema 2 e confronto com o código
+
+**Data:** 14 de Dezembro de 2026  
+**Branch analisada:** `fase1/agt-f16-h16-consolidacao`  
+**Objectivo:** aprofundar pontos omissos e confrontar o contrato oficial com a implementação efectivamente existente.  
+**Limite:** análise estática de ficheiros GitHub e documentação pública; não foram feitas chamadas reais à AGT HML.
+
+## 17. Esclarecimento essencial: Schema 2 não significa endpoint /v2
+
+A documentação oficial Schema 2 apresenta exemplos com `schemaVersion: "2.0"`, mas os endereços dos serviços continuam a terminar em caminhos como `/sigt/fe/v1/registarFactura`, `/v1/obterEstado` e `/v1/listarSeries`.
+
+No código, a configuração base também termina em `/sigt/fe/v1`, enquanto os payloads usam `schemaVersion = 2.0`.
+
+**Conclusão:** são duas coisas diferentes:
+- `schemaVersion = 2.0`: versão do contrato/estrutura de dados;
+- `/v1/` no URL: segmento do caminho do serviço HTTP publicado.
+
+Não se deve alterar os URLs para `/v2` apenas porque o projecto adoptou Schema 2. O contrato deve ser identificado pelo campo `schemaVersion` e pela página Schema 2 de cada serviço. Fontes: [Portal AGT — Registar Factura Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html), [Consultar Estado Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_obter_estado.html), [Listar Séries Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_listar_series.html).
+
+## 18. Anulação de factura — regra legal e operação AGT são diferentes de nota de crédito
+
+### 18.1 Regra legal
+
+O artigo 8.º do DP 71/25 estabelece a regra geral:
+- n.º 4: facturas anuladas ou rectificadas por nota de crédito, com motivo;
+- n.º 5: a nota de crédito deve incluir a expressão «anulação» ou «rectificação», identificar o documento e provar que o adquirente tomou conhecimento;
+- n.º 6: o adquirente pode manifestar esse conhecimento por carta, correio electrónico, assinatura/NIF na nota ou carimbo;
+- n.º 7: existe presunção de conhecimento quando o adquirente regulariza o imposto a favor do Estado.
+
+O mesmo artigo prevê duas situações específicas em que a factura pode ser anulada pelas funcionalidades do software validado sem nota de crédito:
+- n.º 8: rectificação dos requisitos de identificação do adquirente previstos no artigo 10.º, n.º 1, alínea a);
+- n.º 9: factura emitida que não tenha sido enviada ao adquirente.
+
+O Anexo I do DP 683/25 descreve `documentStatus = "A"` como anulado e exige `documentCancelReason`:
+- `I`: identificação incorrecta do adquirente;
+- `N`: documento não enviado ao adquirente.
+
+O catálogo oficial Schema 2 também enumera `anularFactura`, serviço destinado a anular uma factura/documento previamente aceite pela AGT.
+
+Fontes: [DP 71/25, artigo 8.º](https://files.lex.ao/presidente-da-republica/2025/decreto-presidencial-n-o-71-25-de-20-de-marco/download/decreto-presidencial-n-o-71-25-de-20-de-marco_presidente-da-republica_lex-ao.pdf), [DP 683/25, Anexo I](https://www.ucm.minfin.gov.ao/cs/groups/public/documents/document/aw40/otuy/~edisp/minfin4952361.pdf), [catálogo de serviços Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/especificados.html).
+
+### 18.2 Confronto com o código
+
+- `AgtDocumentoBuilder` gera `documentStatus = N` para documentos normais e `C` para correcções de rejeitados; não gera `A` nem `documentCancelReason`.
+- `FaturaController::anular` cria e emite uma nota de crédito total.
+- `AgtClient` e `config/config.php` não têm caminho para `anularFactura`.
+- Não foi encontrado um fluxo AGT para a anulação excepcional por motivos I/N.
+
+### 18.3 Conclusão e questões abertas
+
+O fluxo actual de anulação por nota de crédito corresponde à regra geral. Porém, não cobre as duas excepções legais nem o serviço AGT de anulação de documento previamente aceite.
+
+Não transformar toda anulação em `documentStatus=A`; nem transformar toda anulação em NC sem avaliar a situação legal. Antes de implementar, obter o contrato completo Schema 2 de `anularFactura` e confirmar:
+1. se `documentStatus=A` é enviado por `registarFactura`, pelo serviço `anularFactura`, ou se existem ambos os fluxos para momentos diferentes;
+2. quais os estados prévios que permitem anulação;
+3. como se comunica e prova a razão I/N;
+4. como a consulta posterior apresenta o documento original e o registo de anulação;
+5. se a anulação excepcional exige confirmação electrónica do adquirente.
+
+## 19. Conhecimento do adquirente e validação de documentos
+
+### 19.1 Regra legal
+
+O artigo 21.º do DP 71/25 determina que o adquirente manifeste electronicamente que tomou conhecimento da anulação/rectificação quando é emitida nota de crédito electrónica. Esta obrigação não deve ser confundida com a validação fiscal inicial do documento.
+
+### 19.2 Serviço Schema 2
+
+O catálogo oficial inclui `validarDocumento`. A página do serviço descreve:
+- `action = C`: confirmação;
+- `action = R`: rejeição;
+- `deductibleVATPercentage`: percentagem de IVA dedutível;
+- `nonDeductibleAmount`: montante não dedutível;
+- E47: os dois últimos campos não podem ser enviados simultaneamente;
+- estados como anulado, confirmado, inválido, registado, rejeitado e válido.
+
+A página explica que a funcionalidade permite ao adquirente identificar compras que podem ser consideradas para apuramento do IVA dedutível.
+
+Fonte: [AGT — Validar Documento, Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_validar_fatura.html).
+
+### 19.3 Confronto com o código
+
+Não foram encontrados no `AgtClient` nem na configuração do módulo os caminhos/métodos para `validarDocumento`. Também não foi encontrado um fluxo de adquirente para confirmar/rejeitar facturas recebidas ou registar percentagem de IVA dedutível.
+
+**Conclusão:** a integração actual está centrada no emissor. A funcionalidade de adquirente e a manifestação electrónica de conhecimento da nota de crédito são capacidades distintas ainda não demonstradas no código inspeccionado. Confirmar se pertencem ao âmbito funcional da Faturação nesta fase ou a um módulo de compras/contas a pagar.
+
+## 20. RC no Schema 2 — correcção da decisão anterior e discrepância no código
+
+A página Schema 2 de `registarFactura` estabelece que `lines` é obrigatório para documentos normais, com excepção de AR e RG; `paymentReceipt` é exigido para AR e RG. RC não consta das excepções.
+
+**Regra de estrutura Schema 2:** RC usa `lines`, sem `paymentReceipt`.
+
+Confronto com o código:
+- `ReciboService` ainda bloqueia RC com AGT activa e apresenta como fundamento uma divergência entre o Anexo I e o schema vivo.
+- `AgtDocumentoBuilder` trata qualquer `Recibo` apenas como `paymentReceipt` e rejeita tipos diferentes de RG.
+- O método `linhas()` recebe apenas `Fatura|NotaCreditoDebito`, não `Recibo`.
+
+**Conclusão:** a estrutura RC do Schema 2 já está identificada documentalmente; não deve continuar classificada como dúvida entre dois formatos para a integração Schema 2. O bloqueio no código é uma limitação de implementação. A semântica fiscal, elegibilidade do regime de caixa, origem das linhas do recibo e aceitação efectiva em HML continuam por confirmar. Não remover o bloqueio antes de construir o payload de linhas e testar o documento real em homologação.
+
+Fontes: [AGT — Registar Factura Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html), [AGT — Listar Séries Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_listar_series.html).
+
+## 21. Série de numeração — criação, listagem, extensão e estabelecimento
+
+### 21.1 Regras publicadas
+
+O DP 683/25, artigo 4.º, determina que as séries utilizadas na facturação electrónica são geradas pela AGT. O catálogo Schema 2 inclui:
+- `solicitarSerie`;
+- `listarSeries`;
+- `estenderSerie`.
+
+A documentação Schema 2 de listagem de séries expõe, entre outros:
+- `seriesCode`, `seriesYear`, `documentType`;
+- `seriesStatus`: A (aberta), U (em utilização), F (fechada);
+- `establishmentNumber`;
+- `firstDocumentApproved` e `lastDocumentApproved`;
+- `firstDocumentCreated` e `lastDocumentCreated`;
+- `invoicingMethod`: FEPC, FESF ou SF;
+- `seriesContingencyIndicator`: N ou C.
+
+O serviço de criação exige estabelecimento. O catálogo de serviços confirma que a extensão de série é uma operação distinta.
+
+### 21.2 Confronto com o código
+
+- `AgtSerieService` implementa solicitação e listagem.
+- A configuração contém caminhos para `solicitarSerie` e `listarSeries`, mas não para `estenderSerie`.
+- O comentário de classe diz «criação (ou extensão)», mas o método observado chama `solicitarSerie`; não foi encontrado fluxo dedicado para `estenderSerie`.
+- O código usa `SEDE` como estabelecimento padrão configurável. A AGT exige estabelecimento registado; o valor não deve ser assumido como correcto para todas as empresas ou estabelecimentos.
+
+### 21.3 Conclusão
+
+A reconciliação local de séries com a lista oficial é uma boa barreira, mas a extensão ainda não está demonstrada. Deve existir correspondência inequívoca entre empresa, estabelecimento, tipo documental, ano, contingência e série. A série não pode ser partilhada entre estabelecimentos nem entre tipos de documento sem autorização expressa.
+
+## 22. Contingência — obrigação legal maior do que a existência de uma série C
+
+O artigo 18.º do DP 71/25 prevê:
+- emissão offline por software electrónico quando falta comunicação com a plataforma;
+- entrega ao destinatário com a menção «emitido em contingência, pendente de autorização»;
+- submissão posterior dos documentos à AGT para validação;
+- comunicação imediata à AGT de que o contribuinte está a operar em contingência.
+
+A API Schema 2 suporta o indicador `seriesContingencyIndicator = C` na criação de série. Porém, criar uma série de contingência não prova que todo o ciclo legal esteja implementado.
+
+No código inspeccionado, `AgtSerieService` aceita o indicador N/C; não foi demonstrado um fluxo completo que:
+1. detecte a indisponibilidade e active modo offline;
+2. registe início/fim da contingência e motivo;
+3. apresente a menção obrigatória ao adquirente;
+4. informe imediatamente a AGT;
+5. coloque os documentos em fila de submissão posterior;
+6. reconcilie a validação posterior sem duplicar números ou documentos.
+
+**Em aberto:** obter o contrato Schema 2 completo para comunicação de início de contingência e confirmar prazos, forma de aviso e condições de submissão posterior.
+
+Fonte: [DP 71/25, artigo 18.º](https://files.lex.ao/presidente-da-republica/2025/decreto-presidencial-n-o-71-25-de-20-de-marco/download/decreto-presidencial-n-o-71-25-de-20-de-marco_presidente-da-republica_lex-ao.pdf).
+
+## 23. Processamento e estados — penalização P, consulta e polling
+
+### 23.1 Contrato documentado
+
+A página Schema 2 de `obterEstado` define:
+- `resultCode=0`: lote concluído sem documentos inválidos;
+- `1`: lote com documentos válidos e inválidos;
+- `2`: lote sem documentos válidos;
+- `7`: consulta prematura ou repetitiva;
+- `8`: processamento em curso;
+- `9`: processamento cancelado.
+
+A mesma página documenta erros E95 (NIF diferente), E96 (estrutura), E97 (consulta prematura) e E98 (consultas repetidas), incluindo HTTP 429 para excesso de consultas.
+
+A página Schema 2 de `consultarFactura` define `validationStatus=V` para válida e `P` para válida com penalização por envio com mais de 24 horas sem contingência aprovada. Também separa `customerAcceptance`: V, N ou R. `referenceList` e `paymentList` devolvem referências a notas de crédito/débito e recibos válidos.
+
+Fontes: [AGT — Obter Estado](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_obter_estado.html), [AGT — Consultar Factura](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_consultar.html).
+
+### 23.2 Confronto com o código
+
+- `AgtSubmissaoService` já guarda UUID, requestID, payload hash e estados, evita reenvio cego com requestID e usa locks partilhados durante polling.
+- O código trata 7/8 como pendentes, 9 como cancelado, e aplica estados V/I.
+- A configuração define intervalo local de consulta de 60 segundos; a documentação consultada não estabelece esse valor como intervalo universal obrigatório.
+- O código não tem serviço `consultarFactura` e, portanto, não reconcilia pelo endpoint os estados `validationStatus`, `customerAcceptance`, `referenceList` e `paymentList`.
+- O código do estado de lote aceita V/I; não foi demonstrado tratamento específico de P nessa resposta. A documentação apresenta P na consulta individual, pelo que não se deve presumir que P seja equivalente a V sem registar a penalização.
+
+### 23.3 Questões abertas
+
+1. Confirmar intervalo mínimo e política de backoff por HML, respeitando E97/E98.
+2. Confirmar se P pode aparecer em `obterEstado` no Schema 2 ou apenas em `consultarFactura`.
+3. Confirmar o efeito de P no estado interno e na impressão do documento.
+4. Implementar reconciliação periódica por `consultarFactura` e `listarFacturas`, se o contrato e o âmbito o exigirem.
+5. Não considerar `customerAcceptance` como estado de validação fiscal.
+
+## 24. Serviços do catálogo Schema 2 ainda não cobertos pelo cliente actual
+
+O catálogo oficial inclui doze serviços: `registarFactura`, `obterEstado`, `listarFacturas`, `consultarFactura`, `solicitarSerie`, `listarSeries`, `validarDocumento`, `anularFactura`, `estenderSerie`, `comunicarInventario`, `submeterInventario` e `comunicarServicosEstrangeiro`.
+
+No código inspeccionado:
+- `AgtClient` tem configuração de caminhos para `solicitarSerie`, `listarSeries`, `registarFactura` e `obterEstado`;
+- não foram encontrados caminhos/métodos específicos para os outros oito serviços;
+- o método genérico de transporte não basta para considerar os contratos implementados: faltam payloads, assinatura, validação de respostas, persistência, estados e testes próprios.
+
+**Conclusão:** a integração existente cobre apenas parte do catálogo oficial. A ausência de um endpoint no código não significa que o SaaS tenha de implementar todos os serviços nesta fase; significa que a matriz de cobertura deve declarar explicitamente o que está fora do âmbito, o que é obrigatório para o fluxo actual e o que é necessário para módulos como Compras/Inventário.
+
+Fonte: [AGT — Serviços Especificados Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/especificados.html).
+
+## 25. Comunicação bimestral e bloqueio de 60 dias — o código usa um indicador indirecto
+
+O artigo 17.º, n.os 4 e 5, do DP 71/25 exige que o produtor assegure comunicação da actividade e do valor global das vendas a cada dois meses; se houver falha superior a 60 dias, o sistema bloqueia novas facturas.
+
+No código actual, `GuardaEmissao::garantirComunicacaoAgtEmDia()` considera:
+- submissões em estado pendente com `updated_at` anterior ao limite;
+- submissões em erro classificadas como `REDE` com `updated_at` anterior ao limite.
+
+Este mecanismo detecta pedidos individuais antigos ou falhas de transporte, mas não regista uma comunicação bimestral autónoma com período, total de vendas, identificador e aceitação AGT.
+
+**Conclusão:** a implementação actual é uma aproximação operacional, não prova que a obrigação específica do artigo 17.º, n.º 4, foi cumprida. O bloqueio de 60 dias deve ser ligado ao estado de uma comunicação periódica aceite, quando a AGT publicar/confirmar o serviço e o comprovativo. Não desligar o bloqueio nem substituir a comunicação por uma factura individual.
+
+Fonte: [DP 71/25, artigo 17.º](https://files.lex.ao/presidente-da-republica/2025/decreto-presidencial-n-o-71-25-de-20-de-marco/download/decreto-presidencial-n-o-71-25-de-20-de-marco_presidente-da-republica_lex-ao.pdf).
+
+## 26. Assinatura JWS — ampliar a questão dos 256 caracteres
+
+O problema de comprimento não se limita a `jwsDocumentSignature`. O Anexo I do DP 683/25 também declara `jwsSoftwareSignature` com comprimento mínimo e máximo de 256 caracteres. A página Schema 2 de registo repete a restrição fixa para `jwsDocumentSignature`. Já a página de estrutura JWS descreve serialização compacta `header.payload.signature` e o uso de RS256.
+
+No código:
+- `AgtAssinaturaService` cria JWS compacto para `jwsSoftwareSignature`;
+- `AgtDocumentoBuilder` envia o JWS compacto guardado no documento em `jwsDocumentSignature`;
+- as chaves RSA são verificadas com tamanho mínimo configurado (2048 bits).
+
+**Conclusão:** a contradição documental afecta pelo menos as duas assinaturas JWS principais. Não ajustar os tokens para cumprir 256 caracteres por truncagem ou remoção de segmentos. A pergunta formal à AGT deve abranger separadamente:
+1. `jwsSoftwareSignature`;
+2. `jwsDocumentSignature`;
+3. `jwsSignature`;
+4. formato completo esperado, tamanho máximo real, chave e algoritmo.
+
+Fonte: [AGT — Estrutura JWS Schema 2](https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/estrutura.html), [DP 683/25, Anexo I](https://www.ucm.minfin.gov.ao/cs/groups/public/documents/document/aw40/otuy/~edisp/minfin4952361.pdf).
+
+## 27. Exportação em moeda estrangeira — bloqueio explícito no builder
+
+O Portal AGT Schema 2 anuncia factura de exportação e descreve o objecto `currency` com `currencyCode`, `currencyAmount` e `exchangeRate`.
+
+No código inspeccionado, `AgtDocumentoBuilder::construir()` rejeita todos os documentos cuja moeda não seja AOA, com mensagem de que facturas em divisa ainda não são suportadas.
+
+**Conclusão:** o suporte de exportação/moeda estrangeira não está implementado no construtor AGT, apesar da regra estar anunciada no Schema 2. Antes de activar, é necessário conferir a fórmula cambial, o sentido da taxa, a moeda original e a contrapartida, a data/taxa de referência e os testes por tipo de operação. A moeda não pode ser inferida apenas pelo país do cliente.
+
+## 28. SAF-T — confronto adicional com o código
+
+Na branch inspeccionada:
+- `SafTExportService` escreve `$m->hash` no elemento SAF-T `Hash`;
+- escreve `$m->chave_versao` em `HashControl`;
+- `Fatura` e `Recibo` guardam em `hash` o JWS fiscal usado pela integração;
+- o exportador bloqueia FA por ausência de tipo no XSD adoptado;
+- a secção Payments interrompe a exportação quando o período contém recibos;
+- a pré-validação verifica assinatura e cadeia interna JWS, mas isso não converte o JWS no Hash SAF-T do XSD.
+
+**Conclusão:** separar o campo de assinatura JWS do mecanismo SAF-T é uma correcção estrutural necessária. Até existir definição oficial do algoritmo e persistência próprios para SAF-T, manter a exportação bloqueada quando não se consegue produzir um XML semanticamente correcto. A validação XSD é necessária, mas não prova por si só conformidade fiscal de todos os dados.
+
+## 29. Obrigações legais adicionais relevantes para a arquitectura
+
+A leitura integral dos artigos 6.º, 8.º, 10.º, 17.º a 27.º e 37.º do DP 71/25 acrescenta requisitos que devem ser considerados no desenho:
+
+- **Recibos:** o artigo 6.º exige recibo sempre que haja pagamento total ou parcial de bem/serviço facturado, com excepções para documentos que já agregam recibo; recibos devem indicar impostos retidos/repercutidos e impostos cativos, quando aplicável.
+- **Elementos da factura:** o artigo 10.º exige identificação das partes, numeração sequencial/cronológica por tipo e ano, discriminação, preços, impostos ou motivo de não liquidação, data/hora/local da disponibilização/prestação e data de pagamento antecipado quando aplicável, idioma português, data de emissão e identificação do software/hash/certificação.
+- **Contingência:** artigo 18.º, ciclo offline e submissão posterior, além da comunicação imediata.
+- **Integridade e auditoria:** artigos 19.º e 22.º exigem autenticidade, integridade, legibilidade, detecção de alterações não autorizadas, preservação de evidências, cópias de segurança, documentação técnica e possibilidade de reconstituir operações.
+- **Acesso da AGT:** artigo 23.º permite verificação com acesso directo controlado ou entrega de dados em suporte digital normalizado.
+- **Estabelecimentos e séries:** artigo 24.º exige comunicar estabelecimentos, software utilizado em cada um e séries usadas/não usadas; alterações devem ser actualizadas antes da emissão.
+- **Conservação:** artigos 26.º e 27.º exigem arquivo, cópias de segurança, integridade e recuperação legível.
+- **Fases de obrigatoriedade:** artigo 37.º prevê fase inicial para Grandes Contribuintes e fornecedores do Estado e extensão posterior aos demais sujeitos; o Ministério das Finanças anunciou a entrada em vigor para Grandes Contribuintes em 1 de Janeiro de 2026 e extensão aos regimes Geral e Simplificado em 1 de Janeiro de 2027.
+
+Fontes: [DP 71/25 — texto integral](https://files.lex.ao/presidente-da-republica/2025/decreto-presidencial-n-o-71-25-de-20-de-marco/download/decreto-presidencial-n-o-71-25-de-20-de-marco_presidente-da-republica_lex-ao.pdf), [Ministério das Finanças — calendário de facturação electrónica](https://www.minfin.gov.ao/sala-de-imprensa/noticias/noticia/facturacao-electronica-entra-em-vigor-a-partir-de-1-de-janeiro-de-2026).
+
+## 30. Matriz de cobertura do código após a segunda ronda
+
+| Capacidade | Estado observado na branch | Observação |
+|---|---|---|
+| Payload Schema 2 em registarFactura | Implementado | `schemaVersion=2.0`; endpoint de serviço continua em `/v1` |
+| Envio em lote até 30 | Implementado | UUID, hash do payload e requestID persistidos |
+| Polling obterEstado | Implementado | E95/E96/E97/E98 e resultCode tratados; intervalo de 60s é configuração local |
+| Solicitar série | Implementado | Estabelecimento, tipo, ano e contingência |
+| Listar séries | Implementado | Reconcilia apenas séries locais conhecidas |
+| Estender série | Não demonstrado | Catálogo oficial contém serviço próprio |
+| RC com lines | Bloqueado/incompleto | Código continua a bloquear RC e builder não constrói linhas de Recibo |
+| RG paymentReceipt | Parcial e condicionado | Alocação por linha, sem homologação; NC/ND/abatimentos bloqueados |
+| AR | Não demonstrado | Sem fluxo de emissão |
+| FA | Parcial | Tipo no domínio/API; SAF-T não mapeado |
+| Correcção de rejeitado | Parcial | Builder verifica origem como Fatura; confirmar âmbito para outros tipos |
+| Anulação excepcional I/N | Não demonstrado | Builder não envia A/documentCancelReason |
+| Serviço anularFactura | Não implementado no cliente observado | Catálogo oficial contém o serviço |
+| Validação pelo adquirente | Não implementado no cliente observado | Sem validarDocumento |
+| Consulta individual | Não implementado no cliente observado | Sem consultarFactura |
+| Listagem de facturas | Não implementado no cliente observado | Sem listarFacturas |
+| Exportação em divisa | Bloqueada | Builder rejeita moeda diferente de AOA |
+| Série/fluxo contingência completo | Parcial | Criação de série C existe; ciclo legal integral não demonstrado |
+| Comunicação bimestral | Não comprovada | Guarda actual usa idade de submissões pendentes/falhas REDE |
+| SAF-T Hash/HashControl | Incompatibilidade conhecida | JWS exportado como Hash; mapeamento SAF-T por confirmar |
+| SAF-T Payments | Bloqueado | Períodos com recibos não exportam |
+| Inventário anual AGT | Não implementado no cliente observado | Catálogo contém comunicar/submeterInventario |
+| Serviços estrangeiro | Não implementado no cliente observado | Catálogo contém comunicarServicosEstrangeiro |
+
+## 31. Perguntas adicionais para resposta formal da AGT
+
+1. Fornecer contrato Schema 2 completo de `anularFactura` e esclarecer a relação com `documentStatus=A` e `documentCancelReason=I/N`.
+2. Confirmar o fluxo electrónico para o adquirente manifestar conhecimento de uma NC e a relação com `validarDocumento`.
+3. Confirmar se RC em Schema 2 aceita `lines` em todos os cenários do Regime de Caixa e como deve ser construído o documento.
+4. Fornecer contrato e regras de `estenderSerie`, incluindo estabelecimento, intervalo, contingência e limites.
+5. Fornecer procedimento técnico de início de contingência, comunicação imediata e reconciliação dos documentos offline.
+6. Confirmar quando `validationStatus=P` é devolvido, se pode surgir em `obterEstado` e como o produtor deve tratar a penalização.
+7. Definir o intervalo mínimo de polling e a política recomendada após E97/E98.
+8. Confirmar formato e comprimento real de cada uma das três assinaturas JWS.
+9. Fornecer contrato de `consultarFactura` e `listarFacturas` para reconciliação completa.
+10. Fornecer os contratos de inventário e serviços adquiridos no estrangeiro, incluindo validação e comprovativo.
+11. Identificar serviço/payload e comprovativo da comunicação bimestral de actividade e vendas.
+12. Confirmar como a AGT fiscaliza o acesso, exportação de cópias, documentação técnica, cópias de segurança e versões históricas.
+
+## 32. Estado consolidado após esta ronda
+
+- A decisão de projecto continua a ser **Schema 2 exclusivo**.
+- O segmento `/v1` dos URLs não significa que se deva usar Schema 1.
+- A estrutura de RC no Schema 2 está documentalmente definida; a implementação actual é que continua incompleta.
+- A anulação por NC é a regra geral; a anulação directa I/N é uma excepção legal específica e não está implementada no código inspeccionado.
+- A confirmação/rejeição pelo adquirente é um fluxo autónomo, com impacto no conhecimento de notas de crédito e no IVA dedutível.
+- A integração AGT actual cobre apenas parte do catálogo de serviços.
+- O mecanismo de 60 dias no código não comprova a comunicação bimestral prevista na lei.
+- O ciclo de contingência e a exportação em divisa não estão completos.
+- A separação JWS/SAF-T continua necessária; o mapeamento exacto SAF-T permanece por esclarecer.
+
+**Estado desta segunda ronda:** documentação oficial e legislação cruzadas com leitura estática de ficheiros da branch. Não foram executados testes em HML, não foram feitas chamadas à AGT, não foi alterada a lógica fiscal, não foram removidos bloqueios, não foi criada PR e a branch `main` não foi modificada.
