@@ -126,8 +126,8 @@ Executar apenas depois de resposta escrita da AGT que defina os payloads e os ma
 |---|---|---|---|
 | 25 | FA em `registarFactura` | estrutura exacta aceite, estado final e ligação ao recebimento | |
 | 26 | NC sobre FA, total e parcial | referência à FA e limite do valor regularizável | |
-| 27 | RC variante `paymentReceipt` sem `lines` | aceitação/rejeição e código de resposta | |
-| 28 | RC variante `lines` sem `paymentReceipt` | aceitação/rejeição e código de resposta | |
+| 27 | RC Schema 2 com `lines` e sem `paymentReceipt` | estrutura aceite, cálculo de totais no Regime de Caixa e estado final | |
+| 28 | RC com referências a documentos origem e recebimentos parciais, se aplicável | regras de imputação e totais confirmados pela AGT | |
 | 29 | SAF-T de documento electrónico assinado | `Hash` e `HashControl` aceites, XSD válido e aceitação HML | |
 
 Não preencher a coluna de evidência com respostas simuladas. Guardar a resposta real da AGT, requestID/documentNo e o resultado HML sem incluir chaves, credenciais ou dados pessoais.
