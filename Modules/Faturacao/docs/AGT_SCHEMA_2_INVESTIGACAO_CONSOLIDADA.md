@@ -1529,3 +1529,66 @@ Antes de corrigir `financeiramenteQuitado()`, a Faturação precisa de expor ao 
 **Decisão de auditoria:** não inventar reembolso automático, não alterar recibos emitidos e não usar saldo global do cliente como quitação de projecto. A métrica de quitação do Estúdio deve ser reconciliada por projecto e suportada pelos movimentos centrais da Faturação.
 
 Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 50. Estúdio — pivots permitem reutilizar a mesma factura ou recibo em vários projectos
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** migrations `projeto_musical_fatura` e `projeto_musical_recibo`, relações Eloquent de `ProjetoMusical` e agregação `recebidoCentimos()`.
+
+## 50.1. Integridade estrutural observada
+
+As duas tabelas pivot têm unicidade apenas do par:
+- `projeto_musical_fatura`: unique(`projeto_musical_id`, `fatura_id`);
+- `projeto_musical_recibo`: unique(`projeto_musical_id`, `recibo_id`).
+
+Não existe unicidade global de `fatura_id` nem de `recibo_id). Portanto, a base de dados permite associar a mesma factura a dois projectos, ou o mesmo recibo a dois projectos diferentes, desde que cada par seja distinto.
+
+As migrations também não impõem, através de chave composta ou trigger, que o projecto, factura e recibo pertençam à mesma empresa e ao mesmo cliente. As FKs garantem que os registos existem, mas não garantem essa coerência entre entidades.
+
+## 50.2. Como a duplicação pode afectar a quitação
+
+`ProjetoMusical::recebidoCentimos()` soma:
+1. os recibos de todas as facturas presentes na pivot do projecto, via `FaturacaoGateway::resumoDaFatura()`;
+2. os recibos ligados directamente à pivot `projeto_musical_recibo` quando não têm factura ou quando a factura não está na lista de facturas daquele projecto.
+
+Daqui resultam dois riscos estruturais:
+- se a mesma factura for associada a dois projectos, os recibos fiscais dessa factura entram no recebido de ambos;
+- se um recibo de uma factura do projecto A for também associado directamente ao projecto B, como a factura não pertence à lista de B, o recibo pode entrar como legado no agregado de B, embora já esteja contabilizado no projecto A.
+
+Em qualquer dos casos, o mesmo recebimento pode contribuir para a quitação de mais de um projecto. A segunda situação é especialmente relevante porque o filtro de compatibilidade histórica considera recibos ligados a facturas fora da relação actual do projecto como movimentos legados.
+
+## 50.3. Limite da evidência
+
+A auditoria confirmou que a estrutura da base de dados permite estas associações e que a fórmula de agregação as pode contar. Não foi demonstrado que a interface normal crie actualmente associações cruzadas: `FaturacaoEstudioService::registrarRecibo()` verifica que a factura pertence ao projecto antes de emitir e associar o recibo.
+
+A verificação do serviço reduz o risco no caminho normal, mas não substitui integridade persistente. Outras escritas, importações, código futuro, operações administrativas ou dados históricos podem contornar essa pré-condição. O método de agregação deve também rejeitar associações incoerentes em vez de as converter silenciosamente em recebimentos do projecto.
+
+## 50.4. Correcção proposta
+
+1. Definir e documentar a regra de domínio: uma factura fiscal de venda pertence a, no máximo, um projecto musical; um recibo fiscal só pode ser atribuído ao projecto da sua factura, salvo recibo legado sem factura com associação explícita e exclusiva.
+2. Antes de adicionar índices únicos globais, auditar dados existentes e resolver duplicados com procedimento rastreável; não executar migração que falhe ou elimine associações silenciosamente.
+3. Reforçar o serviço central de associação com validação de empresa, cliente, factura e projecto dentro da mesma transacção e com locks adequados.
+4. Adicionar integridade na base de dados (índice único ou mecanismo equivalente para a regra aprovada), incluindo protecção contra associações cruzadas entre empresas/clientes.
+5. Na agregação, validar que cada factura e recibo pertence ao mesmo cliente e empresa do projecto; qualquer divergência deve bloquear a quitação e gerar erro auditável.
+6. Preservar recibos legados sem factura apenas quando a sua associação exclusiva e origem forem comprovadas; não permitir que um recibo com factura seja contado como legado noutro projecto.
+
+## 50.5. Testes necessários
+
+- Associar a mesma factura a dois projectos: segunda associação rejeitada.
+- Associar o mesmo recibo a dois projectos: segunda associação rejeitada, excepto política legada explicitamente aprovada.
+- Tentar associar factura/recibo de outra empresa ou cliente: rejeição no serviço e na persistência.
+- Criar recibo na factura do projecto A e tentar ligá-lo ao projecto B: B não pode somá-lo como recibo legado.
+- Inserir dados incoerentes directamente na base de dados de teste: `financeiramenteQuitado()` deve falhar de forma segura, sem libertar master.
+- Confirmar que um recibo legítimo é contado uma única vez no projecto correcto, inclusive quando está simultaneamente ligado à factura e à pivot de recibos.
+- Testar concorrência de duas associações da mesma factura/recibo a projectos diferentes em MySQL.
+
+## 50.6. Estado
+
+**Confirmado:** as constraints actuais só impedem repetir o mesmo par projecto-documento; não impedem reutilizar a mesma factura ou recibo noutro projecto. A agregação do recebido permite que associações directas fora da lista fiscal sejam tratadas como legado.
+
+**Não demonstrado:** ocorrência de dados cruzados na base de dados real ou criação dessas associações pelo fluxo normal da interface.
+
+**Prioridade:** alta para integridade financeira e libertação de masters, mas a migração deve aguardar auditoria dos dados existentes e definição formal da excepção de recibos legados sem factura.
+
+Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
