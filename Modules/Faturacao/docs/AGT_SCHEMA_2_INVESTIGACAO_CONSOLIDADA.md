@@ -1720,3 +1720,68 @@ Os métodos de criação fiscal normal usam `projeto.cliente` para a factura fin
 **Risco operacional limitado:** não foi encontrada rota HTTP de edição geral do projecto; a alteração do cliente parece depender de escrita directa/código interno futuro, não do fluxo de edição normal actualmente exposto.
 
 Nenhuma lógica foi alterada nesta ronda. Nenhuma base de dados de produção foi consultada. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 53. Sessões e cobrança por hora — invariantes de cliente só no FormRequest
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `GuardarSessaoEstudioRequest`, `AgendamentoService`, `FaturacaoEstudioService`, esquema de `sessoes_estudio` e testes de isolamento.
+
+## 53.1. O caminho HTTP valida correctamente
+
+`GuardarSessaoEstudioRequest` exige:
+- sala pertencente à empresa autenticada;
+- cliente pertencente à mesma empresa;
+- projecto, quando indicado, pertencente à mesma empresa e ao mesmo cliente da sessão;
+- projecto não apagado nem cancelado.
+
+O teste `test_nao_se_cria_projeto_nem_sessao_com_referencias_do_outro_estudio` cobre a recusa de referências de outra empresa. O próprio request também contém a regra de igualdade entre cliente da sessão e cliente do projecto.
+
+## 53.2. A camada de serviço não repete a validação
+
+`AgendamentoService::criarSessao(array $dados)` recebe os dados e:
+- procura e bloqueia a sala;
+- verifica se está activa;
+- valida o intervalo e conflitos de agenda;
+- cria `SessaoEstudio` com os dados recebidos.
+
+Não volta a verificar se `empresa_id`, `cliente_id`, `sala_estudio_id` e `projeto_musical_id` formam uma associação coerente. A validação de cliente/empresa está, portanto, na fronteira HTTP, não na fronteira do serviço.
+
+A migration de `sessoes_estudio` cria FKs simples para sala, cliente e projecto, mas não cria constraints compostas que assegurem que os registos relacionados pertencem à mesma empresa ou que sessão e projecto têm o mesmo cliente. Também não foi encontrada nesta pesquisa uma trigger que imponha essas igualdades.
+
+**Conclusão:** não é uma falha demonstrada no percurso HTTP actual; é uma lacuna de defesa em profundidade para chamadas internas, jobs, comandos, testes ou futuras rotas que invoquem o serviço sem passar pelo FormRequest.
+
+## 53.3. Cobrança por hora pode perpetuar uma associação incoerente
+
+`FaturacaoEstudioService::cobrarSessao()` obtém o projecto a partir da sessão. Em seguida, cria a factura usando `$sessao->cliente` e, se existir projecto, associa a factura a esse projecto.
+
+Não existe nessa fronteira uma verificação explícita de que:
+- sessão e projecto pertencem à mesma empresa;
+- sessão e projecto pertencem ao mesmo cliente;
+- sala e sessão pertencem à mesma empresa.
+
+No fluxo HTTP, o FormRequest reduz o risco inicial. Porém, se os dados forem incoerentes por escrita directa ou por outro chamador interno, o serviço pode emitir uma factura para o cliente da sessão e associá-la ao projecto de outro cliente.
+
+## 53.4. A imutabilidade fiscal não corrige a associação de projecto
+
+A migration `2026_03_01_000009_criar_triggers_imutabilidade.php` bloqueia UPDATE/DELETE de facturas e recibos já emitidos, inclusive operações SQL em massa. Isso protege o documento fiscal emitido, mas não impede que o `cliente_id` do projecto seja alterado ou que uma sessão seja criada com relações incoerentes antes da emissão.
+
+A migration de protecção de empresa dos vínculos fiscais também não compara `cliente_id`; a sua responsabilidade é exclusivamente impedir divergência de `empresa_id`.
+
+## 53.5. Correcção recomendada
+
+1. Centralizar a validação de coerência no serviço de agendamento, sem remover as regras do FormRequest.
+2. Antes de cobrar uma sessão, exigir que sessão, sala e projecto (se existir) pertençam à mesma empresa e que sessão e projecto tenham o mesmo cliente.
+3. Antes de associar recibo a projecto, exigir igualdade de empresa e cliente entre projecto, factura e recibo; rejeitar inconsistências antes de emitir ou associar.
+4. Avaliar constraints compostas e/ou triggers para sessão-sala-cliente-projecto, tendo em conta a portabilidade SQLite/MySQL e a ordem de criação das tabelas. Não criar constraints cegamente sem primeiro verificar todas as referências históricas.
+5. Adicionar testes de serviço que chamem directamente `AgendamentoService::criarSessao()` com cliente de outro projecto da mesma empresa, cliente de outra empresa, sala de outra empresa e projecto de outra empresa.
+6. Adicionar testes de `cobrarSessao()` com sessão/projecto de clientes diferentes e garantir que nenhuma factura é emitida nem pivot criado.
+7. Adicionar teste de `registrarRecibo()` com factura do mesmo tenant mas de cliente diferente do projecto.
+
+## 53.6. Estado
+
+**Confirmado:** o FormRequest protege a criação HTTP; o serviço de agendamento não repete as validações de coerência; o serviço de cobrança usa o cliente da sessão e associa a factura ao projecto sem comparar os clientes; a migration de sessão não impõe integridade composta.
+
+**Não demonstrado:** não foi provado que existam actualmente sessões incoerentes na base de dados, nem que uma rota HTTP permita criá-las. Não foi consultada qualquer base de dados de produção.
+
+**Acção nesta ronda:** documentação e proposta de testes apenas. Nenhuma lógica, migration ou dado foi alterado. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
