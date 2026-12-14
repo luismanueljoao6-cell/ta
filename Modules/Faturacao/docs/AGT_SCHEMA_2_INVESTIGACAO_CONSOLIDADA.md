@@ -1057,3 +1057,18 @@ O snapshot da NC inclui o snapshot completo da factura original em `documento_or
 **Comportamentos confirmados como protectores:** validação de pertença e unicidade de `fatura_linha_id`; herança da taxa e da data do facto tributário da linha original; falha fechada quando os dados históricos do produto não permitem construir os campos SAF-T obrigatórios.
 
 Nenhuma lógica fiscal foi alterada nesta ronda. Nenhuma submissão HML/produção foi efectuada. `main` permanece intocada.
+
+
+## 41.8. Créditos parciais sucessivos — protecções encontradas
+
+A leitura adicional de `garantirLimiteDeCredito`, `garantirLimitePorLinha` e `garantirLimitePorTaxa` confirma que o serviço não se limita a validar cada NC isoladamente:
+- bloqueia a factura original com `lockForUpdate`, serializando emissões concorrentes de NC sobre a mesma factura;
+- soma as NC anteriores emitidas e a nota actual;
+- impede que a base líquida creditada por linha exceda a base da linha original;
+- impede que a quantidade acumulada em ajustes por quantidade exceda a quantidade original;
+- impede que a base líquida creditada por taxa exceda a base facturada nessa taxa;
+- bloqueia novos créditos quando existem notas antigas sem associação segura a `fatura_linha_id`.
+
+Existe uma tolerância de até um cêntimo por linha na comparação global bruta para acomodar arredondamento do IVA por excesso; a base líquida por linha e por taxa continua limitada. Esta tolerância deve continuar coberta por testes para impedir que seja usada como margem comercial de crédito.
+
+**Conclusão:** a protecção contra créditos parciais sucessivos e concorrentes está implementada no serviço. A lacuna é sobretudo de cobertura integrada e regressão, não ausência da regra no código. Os testes devem cobrir NC concorrentes, NC sucessivas por quantidade, ajustes por valor, várias taxas e arredondamento no limite.
