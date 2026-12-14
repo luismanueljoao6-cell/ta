@@ -689,3 +689,86 @@ Fontes: [DP 71/25 — texto integral](https://files.lex.ao/presidente-da-republi
 - A separação JWS/SAF-T continua necessária; o mapeamento exacto SAF-T permanece por esclarecer.
 
 **Estado desta segunda ronda:** documentação oficial e legislação cruzadas com leitura estática de ficheiros da branch. Não foram executados testes em HML, não foram feitas chamadas à AGT, não foi alterada a lógica fiscal, não foram removidos bloqueios, não foi criada PR e a branch `main` não foi modificada.
+
+
+---
+
+# Terceira ronda — confirmação directa das páginas operacionais Schema 2
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** revalidação de RC, validação pelo adquirente, consulta individual e catálogo de serviços, com consulta directa das páginas oficiais do Portal do Parceiro AGT.  
+**Esta secção prevalece sobre qualquer descrição anterior deste documento que use campos ou regras da documentação Schema 1 para descrever Schema 2.**
+
+## 33. RC — a diferença é entre Schema 1 e Schema 2, não uma ambiguidade interna do Schema 2
+
+A página operacional actual **Registar Factura — Schema 2**, no caminho `/doc-agt/doc-agt/2/`, declara:
+- `lines` obrigatório para os tipos normais, excepto AR e RG;
+- `paymentReceipt` obrigatório apenas para AR e RG;
+- RC é identificado como **Recibo de Caixa** e tem tratamento similar a factura/recibo, sendo utilizado apenas por contribuintes enquadrados no Regime de Caixa do IVA.
+
+A página legada **Registar Factura — Schema 1**, no caminho `/doc-agt/faturacao-electronica/1/`, incluía RC entre as excepções a `lines` e entre os tipos que exigiam `paymentReceipt`. Também usava a designação “Recibo Emitido”.
+
+**Conclusão corrigida:** a diferença observada entre RC com `paymentReceipt` e RC com `lines` é uma diferença entre a documentação legada Schema 1 e a página operacional Schema 2. Para a implementação escolhida pelo projecto (Schema 2 exclusivo), a estrutura documental publicada é `lines`, sem `paymentReceipt`. A restrição de RC ao Regime de Caixa do IVA está expressa na própria página Schema 2.
+
+**Ainda por confirmar:** o mapeamento de linhas de RC para os dados de origem, o tratamento exacto dos impostos/totais em todos os casos do Regime de Caixa e a aceitação em HML. A definição estrutural do Schema 2 não é prova de homologação. Manter o bloqueio de emissão/comunicação AGT de RC até o payload estar implementado e validado em HML; não reutilizar o payload de RG.
+
+Fontes oficiais:
+- Schema 2: https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_solicitar_registo.html
+- Schema 1 (apenas para explicar a origem histórica da diferença): https://portaldoparceiro.minfin.gov.ao/doc-agt/faturacao-electronica/1/servicos/registar.html
+
+## 34. Validação pelo adquirente — corrigir o mapa de campos
+
+A página oficial **Validar Documento — Schema 2** não descreve `deductibleVATPercentage` nem `nonDeductibleAmount` como campos de entrada. O contrato operacional publicado descreve:
+- `action`: `C` (confirmação) ou `R` (rejeição);
+- `deductAllVAT`: obrigatório quando `action=C`, com valores `AD`, `ND` ou `LD`;
+- `deductibleVATLines`: obrigatório quando `deductAllVAT=LD`;
+- cada linha inclui `lineNo`, `deductLineVAT` (`S`/`N`) e `applyProRata` opcional;
+- a resposta distingue `actionResultCode` (`C_OK`, `R_OK`, `C_NOK`, `R_NOK`) e `documentStatusCode` (`S_A`, `S_C`, `S_I`, `S_RG`, `S_RJ`, `S_V`).
+
+A página também documenta E47 para a incompatibilidade entre `deductibleVATPercentage` e `nonDeductibleAmount`, mas esses nomes não aparecem no contrato de entrada Schema 2 apresentado na mesma página. Não os implementar com base nessa linha de erro isolada nem os confundir com os campos efectivos `deductAllVAT` e `deductibleVATLines`.
+
+**Correção do inventário anterior:** a descrição da secção 19 que apresenta `deductibleVATPercentage` e `nonDeductibleAmount` como campos de entrada do serviço Schema 2 fica substituída por esta secção. O contrato Schema 2 deve ser modelado a partir da tabela de parâmetros de entrada e dos exemplos de payload, mantendo a anomalia da linha E47 registada como inconsistência documental a esclarecer.
+
+**Implicação para o produto:** trata-se de um fluxo do contribuinte enquanto adquirente, com efeito sobre a confirmação/rejeição do documento e a dedutibilidade do IVA. Não é equivalente ao estado de validação fiscal do emissor. Antes de o implementar, definir o âmbito funcional de Compras/contas a pagar, o NIF adquirente autorizado, o registo auditável da decisão e a relação com a manifestação de conhecimento de notas de crédito.
+
+Fonte oficial:
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_validar_fatura.html
+
+## 35. Consulta individual — campos de reconciliação confirmados
+
+A página oficial **Consultar Factura — Schema 2** confirma:
+- pedido assinado com `taxRegistrationNumber` e `documentNo`;
+- `validationStatus`: `V` (válida) ou `P` (válida com penalização por envio com mais de 24 horas sem contingência aprovada);
+- `customerAcceptance`: `V` (confirmada), `N` (ainda não confirmada) ou `R` (rejeitada);
+- `documents`: pode devolver mais de um resultado quando a factura foi anulada depois de emitida;
+- `referenceList`: notas de crédito/débito válidas que corrigem a factura;
+- `paymentList`: recibos válidos que incorporam a factura.
+
+A documentação também apresenta E98/HTTP 429 para solicitações repetidas. O cliente actual não deve tratar a aceitação do pedido de submissão como validação fiscal nem confundir `customerAcceptance` com `validationStatus`.
+
+**Lacuna de implementação confirmada:** o cliente observado tem envio para registo, consulta de estado do lote e operações de séries, mas não expõe ainda um método próprio para `consultarFactura`. A reconciliação individual por `validationStatus`, `customerAcceptance`, `referenceList` e `paymentList` continua por implementar. Antes disso, especificar assinatura, política de backoff para E98, persistência do histórico e idempotência da reconciliação.
+
+Fonte oficial:
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/servicos_consultar.html
+
+## 36. Catálogo oficial — serviços e limite da evidência disponível
+
+A página oficial **Serviços Especificados — Schema 2** enumera doze operações POST:
+`registarFactura`, `obterEstado`, `listarFacturas`, `consultarFactura`, `solicitarSerie`, `listarSeries`, `validarDocumento`, `anularFactura`, `estenderSerie`, `comunicarInventario`, `submeterInventario` e `comunicarServicosEstrangeiro`.
+
+A mesma página exige registo de eventos, erros e alterações para auditoria.
+
+**Limite importante:** a lista de serviços confirma a existência e a finalidade geral das operações; não substitui a leitura da página de contrato de cada serviço. Nesta ronda foram confirmados os contratos de `consultarFactura` e `validarDocumento`; não foi obtido nesta ronda o payload integral de `anularFactura`, `estenderSerie`, inventário ou serviços estrangeiros. Esses payloads permanecem fora de qualquer implementação presumida.
+
+Fonte oficial:
+- https://portaldoparceiro.minfin.gov.ao/doc-agt/doc-agt/2/servicos/especificados.html
+
+## 37. Consequências imediatas para a auditoria do código
+
+1. Manter RC bloqueado na AGT até existir um builder de linhas próprio para Schema 2, com semântica de Regime de Caixa validada; a questão estrutural já não deve ser descrita como “Schema 2 permite paymentReceipt para RC”.
+2. Corrigir a matriz de requisitos de `validarDocumento`: usar `deductAllVAT` e `deductibleVATLines`; registar E47 como inconsistência entre tabela de entrada e tabela de erros.
+3. Planear `consultarFactura` como capacidade de reconciliação distinta de `obterEstado`; manter separados estado de lote, validade fiscal e aceitação do adquirente.
+4. Não iniciar payloads de `anularFactura`, `estenderSerie`, inventário ou serviços estrangeiros apenas com base no nome no catálogo.
+5. Não remover bloqueios, alterar assinaturas ou activar serviços fiscais sem teste HML documentado e sem preservar as evidências históricas.
+
+**Estado desta terceira ronda:** consulta das páginas oficiais Schema 2 confirmada através do Portal do Parceiro AGT; leitura estática do código GitHub; sem chamadas reais a HML, sem alterações de lógica fiscal e sem alterações à `main`.
