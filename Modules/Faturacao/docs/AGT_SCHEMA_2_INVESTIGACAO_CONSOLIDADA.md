@@ -1897,3 +1897,84 @@ Adicionar estes testes é recomendado para fixar o contrato de segurança. Não 
 **Decisão:** manter o modelo actual de token ao nível do cliente, desde que o produto aceite explicitamente que um link dá acesso a todos os projectos desse cliente. Se for necessário partilhar apenas um projecto, isso exige um desenho diferente de credencial e escopo, não uma alteração improvisada no controller.
 
 **Acção nesta ronda:** apenas documentação. Nenhuma lógica, migration, token real, dado ou configuração foi alterado. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 56. Armazenamento de áudio — caminhos privados, pré-visualizações e integridade entre empresa/faixa
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `VersaoAudioController`, `VersaoAudio`, `PreviewAudioService`, `GerarPreviewAudioJob`, `PortalClienteController`, migrations de `faixas_musicais` e `versoes_audio`, rotas e testes de upload/portal.
+
+## 56.1. Controlos confirmados no caminho normal de upload
+
+`VersaoAudioController::store()`:
+- resolve a faixa por ID através do model `FaixaMusical`, que usa `BelongsToTenant`;
+- valida rótulo e ficheiro, com limite de 51.200 KB;
+- valida MIME detectado pelo conteúdo através de uma lista de formatos de áudio, em vez de confiar apenas na extensão;
+- grava no disco `local`, em `estudiomusica/versoes-audio/{empresa_id}`, não no disco público;
+- cria a versão usando o `empresa_id` da faixa;
+- apaga o ficheiro se a criação da linha da versão falhar;
+- despacha a geração da pré-visualização em segundo plano.
+
+A rota de upload exige autenticação, tenant, subscrição activa, serviço Estúdio e a permissão `estudiomusica.upload-audio`. A permissão é atribuída a Administrador e Engenheiro, conforme o comentário da rota.
+
+## 56.2. Pré-visualização
+
+`PreviewAudioService` grava a pré-visualização em `estudiomusica/previews/{empresa_id}/{versao_id}.mp3`, com ficheiro temporário aleatório e movimento para o destino final apenas depois da conversão bem-sucedida.
+
+O job recebe os IDs da versão e da empresa. Executa sem tenant e volta a filtrar a versão por ambos os valores antes de gerar o ficheiro. Isto evita que um ID isolado do job seja suficiente para processar uma versão de outra empresa.
+
+A pré-visualização é guardada em `caminho_preview`; o portal serve-a a partir do disco privado. O original só é servido no portal quando o projecto está quitado e os termos estão aceites.
+
+## 56.3. Protecção de acesso no portal e na equipa
+
+O portal não recebe um caminho de ficheiro do utilizador: recebe o ID da versão, autoriza a relação versão → faixa → projecto → cliente e só depois usa o caminho persistido.
+
+A equipa acede à reprodução por rota autenticada, tenant e permissão de leitura do Estúdio. A rota de upload está separada e exige permissão específica.
+
+**Conclusão:** não encontrei neste percurso uma entrada HTTP que permita ao utilizador escolher directamente `caminho_ficheiro` ou `caminho_preview`. O caminho do original é gerado pelo armazenamento no upload; o caminho da pré-visualização é construído pelo serviço interno.
+
+## 56.4. Lacuna de integridade persistente
+
+As migrations criam:
+- FK simples de `versoes_audio.empresa_id` para `empresas.id`;
+- FK simples de `versoes_audio.faixa_musical_id` para `faixas_musicais.id`;
+- FK simples de `faixas_musicais.empresa_id` para `empresas.id`;
+- FK simples de `faixas_musicais.projeto_musical_id` para `projetos_musicais.id`.
+
+Estas FKs garantem a existência dos registos relacionados, mas não impõem por si só que a empresa da versão seja a mesma empresa da faixa, nem que a empresa da faixa seja a mesma do projecto. O trait `BelongsToTenant` protege o percurso Eloquent normal, mas não substitui uma constraint relacional contra escritas SQL directas, bypasses ou futuras rotinas internas.
+
+Não foi demonstrada qualquer linha incoerente na base de dados. Também não foi consultada base de dados de produção.
+
+## 56.5. Testes existentes e lacunas
+
+O teste `VersaoAudioStaffTest::test_upload_guarda_a_versao_e_pede_a_pre_visualizacao_em_segundo_plano` confirma upload, persistência no disco local e despacho do job com empresa correspondente.
+
+Os testes de pré-visualização verificam geração, caminho por empresa/versão, ausência de temporários e falha sem FFmpeg. Os testes do portal cobrem isolamento entre artistas/empresas, token expirado e recusa de acesso a versões alheias.
+
+Faltam testes específicos para:
+1. impedir, ao nível da base de dados, uma versão cuja empresa difere da empresa da faixa;
+2. impedir uma faixa cuja empresa difere da empresa do projecto;
+3. impedir alteração de `empresa_id` ou `faixa_musical_id` de uma versão já criada, incluindo tentativas por SQL;
+4. confirmar que um caminho legado malformado ou fora do prefixo privado nunca é servido como original ou pré-visualização;
+5. testar as respostas e cabeçalhos de cache de player e download do original, não apenas da página do portal.
+
+A ausência destes testes não prova, por si só, uma exploração possível no fluxo HTTP actual.
+
+## 56.6. Correcção recomendada
+
+1. Antes de criar constraints compostas, inventariar dados históricos e confirmar suporte em MySQL e SQLite. Não executar migração destrutiva nem alterar dados automaticamente.
+2. Avaliar chaves únicas compostas e FKs compostas para assegurar `versao.empresa_id = faixa.empresa_id` e `faixa.empresa_id = projecto.empresa_id`, ou triggers equivalentes se a portabilidade e a estrutura actual assim o exigirem.
+3. Tornar imutáveis, depois da criação, os campos de propriedade e localização da versão (`empresa_id`, `faixa_musical_id`, `caminho_ficheiro`), excepto numa operação administrativa explícita, auditada e com transferência segura de ficheiros.
+4. Validar os prefixos de caminhos existentes antes de servir ficheiros legados; recusar caminhos absolutos, traversal e caminhos fora do prefixo de armazenamento privado esperado. Não corrigir caminhos silenciosamente.
+5. Acrescentar testes de integridade MySQL e SQLite e testes HTTP de não exposição/cache dos originais.
+6. Manter o disco privado; não criar ligações públicas directas para masters ou previews.
+
+## 56.7. Estado
+
+**Confirmado:** upload normal usa disco privado e prefixo por empresa; valida MIME e tamanho; o job restringe versão por empresa; preview tem caminho segregado por empresa e versão; o portal resolve a versão por autorização de cliente antes de servir o caminho.
+
+**Lacuna confirmada:** as FKs actuais são simples e não impõem igualdade de empresa entre versão/faixa/projecto ao nível da base de dados.
+
+**Não demonstrado:** não foi identificada uma rota HTTP que permita escolher o caminho físico; não há prova de caminhos maliciosos ou associações incoerentes em dados existentes; não foi observada exposição pública de ficheiros.
+
+**Acção nesta ronda:** documentação e análise apenas. Nenhuma lógica, migration, ficheiro de áudio, configuração ou dado foi alterado. Nenhuma base de dados de produção nem endpoint HML/produção foi consultado. `main` permanece intocada.
