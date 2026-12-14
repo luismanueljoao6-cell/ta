@@ -118,3 +118,17 @@ Não activar estes regimes em produção com base apenas na configuração do te
 implementação exige confirmar a estrutura Schema 2, a menção obrigatória, a regra de
 apuramento/recebimentos e a aceitação real da AGT em HML.
 
+## Pendências FA, RC e Hash — cenários adicionais
+
+Executar apenas depois de resposta escrita da AGT que defina os payloads e os mapeamentos. O pedido está em [AGT_PEDIDO_ESCLARECIMENTO.md](AGT_PEDIDO_ESCLARECIMENTO.md); a análise e as decisões provisórias estão em [AGT_PENDENCIAS_FA_RC_HASH.md](AGT_PENDENCIAS_FA_RC_HASH.md).
+
+| # | Cenário | Resultado a confirmar | Evidência |
+|---|---|---|---|
+| 25 | FA em `registarFactura` | estrutura exacta aceite, estado final e ligação ao recebimento | |
+| 26 | NC sobre FA, total e parcial | referência à FA e limite do valor regularizável | |
+| 27 | RC variante `paymentReceipt` sem `lines` | aceitação/rejeição e código de resposta | |
+| 28 | RC variante `lines` sem `paymentReceipt` | aceitação/rejeição e código de resposta | |
+| 29 | SAF-T de documento electrónico assinado | `Hash` e `HashControl` aceites, XSD válido e aceitação HML | |
+
+Não preencher a coluna de evidência com respostas simuladas. Guardar a resposta real da AGT, requestID/documentNo e o resultado HML sem incluir chaves, credenciais ou dados pessoais.
+
