@@ -205,5 +205,13 @@ php artisan subscricoes:confirmar-manual 42 \
   --justificacao="Transferência recebida após expirar a referência"
 ```
 
+**Limite de segurança da confirmação por CLI:** `--operador` identifica a
+conta global de superadministrador que o comando verifica como ativa e
+autorizada; não autentica, por si só, a pessoa que está a executar o comando.
+O acesso à shell de produção deve ser restrito e auditado. O comprovativo é
+registado como referência textual na auditoria, não como documento bancário
+validado pela aplicação. Para uma operação administrativa via interface,
+serão necessários sessão autenticada, 2FA e registo estruturado do comprovativo.
+
 Uma confirmação manual também aplica um pagamento recebido depois de a renovação
 automática ter sido cancelada (a via automática continua a recusá-lo).
