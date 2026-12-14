@@ -1196,3 +1196,44 @@ As flags protegem superfícies diferentes e não devem ser tratadas como sinóni
 **Protecções existentes:** o serviço de abatimento bloqueia valor acima do saldo da FT no momento da operação; o lock da FT é usado pelo abatimento e pela emissão de NC; a validação das NC continua a limitar base por linha e taxa; as duas flags de salvaguarda têm valores por omissão falsos.
 
 Nenhuma lógica fiscal foi alterada nesta ronda. Nenhuma submissão HML/produção foi efectuada. `main` permanece intocada.
+
+# 44. Reavaliação do ciclo NC sobre FT depois de abatimento FA→FT
+
+## 44.1. Verificação adicional do código
+
+Foi relido o percurso completo de emissão da NC, abatimento, recibo e conta corrente:
+
+- `NotaCreditoDebitoService::emitir()` bloqueia a nota e, para NC, bloqueia a FT de origem antes de recalcular e validar o crédito.
+- `garantirLimiteDeCredito()` soma as NC anteriores e a actual, e aplica limites globais, por taxa e por linha.
+- `garantirCreditoCompativelComAbatimentos()` só aplica a regra especial quando a origem é FA. Para FT, os abatimentos FA→FT não entram no limite da NC.
+- `AbatimentoAdiantamentoService::abater()` bloqueia FA e FT por ordem de ID e valida o saldo da FT no momento do abatimento.
+- `ReciboService::saldoDisponivelDaFatura()` impede recibos novos acima do saldo positivo disponível, já descontados NC, ND e abatimentos.
+- `ReciboService::resumoDaFatura()` calcula o saldo assinado sem aplicar `max(0)`, pelo que pode apresentar valor negativo.
+- `ContaCorrenteClienteService` regista o abatimento como crédito na conta corrente da FT, sem o tratar como novo recebimento de dinheiro. Uma NC posterior também aparece como crédito separado.
+
+## 44.2. Precisão da conclusão anterior
+
+O exemplo da secção 43 demonstra que a combinação de abatimento e NC pode produzir saldo negativo na FT. Porém, **saldo negativo não prova, isoladamente, erro fiscal ou saldo inválido**: pode representar valor a favor do cliente após uma rectificação emitida depois de já existir pagamento/regularização.
+
+A lacuna comprovada é mais específica: o sistema não possui um fluxo autónomo que associe esse excedente a uma decisão financeira concluída — por exemplo, devolução, crédito transportado ou outra regularização permitida. Não foi encontrado fluxo de reembolso associado à NC, e o resumo negativo não prova que o dinheiro foi devolvido.
+
+Também não se pode concluir, apenas pelo código, que todo o abatimento deva ser subtraído do limite fiscal da NC sobre FT. O abatimento é registado como utilização de crédito proveniente da FA; a regra fiscal para uma NC posterior e o destino do eventual excedente precisam de fundamento normativo/AGT. Não converter automaticamente o abatimento em NC, não anular recibos emitidos e não bloquear genericamente NC só porque houve pagamento.
+
+## 44.3. Sequências e riscos que ficam por fechar
+
+1. **FA recebida → FT emitida → abatimento → NC na FT:** o saldo da FT pode ficar negativo; não existe fluxo de devolução/transportação do excedente ligado à NC.
+2. **FA recebida → FT emitida → abatimento parcial → recibos adicionais:** os recibos novos são limitados pelo saldo calculado, mas a sequência combinada com uma NC posterior não tem um contrato explícito de regularização do excedente.
+3. **FT parcialmente ou totalmente recebida → NC:** a NC é permitida até aos limites fiscais do documento original; o saldo negativo pode representar crédito do cliente, mas não há movimento de devolução associado.
+4. **ND após recibos/abatimentos:** o saldo aumenta pelo valor da ND, sem reescrever recibos anteriores; falta teste integrado da sequência e da conta corrente.
+5. **Concorrência NC/abatimento:** ambos os percursos bloqueiam a FT, o que tende a serializar a decisão sobre o mesmo documento. Ainda falta teste concorrente real que demonstre o comportamento sob MySQL, incluindo a ordem de locks quando existem duas faturas FA/FT.
+
+## 44.4. Decisão de auditoria
+
+- Reclassificar a afirmação “saldo negativo é defeito” como **conclusão não demonstrada**.
+- Manter como risco funcional confirmado a ausência de um fluxo explícito de tratamento do crédito/excedente após NC sobre FT liquidada total ou parcialmente por recibos/abatimentos.
+- Não introduzir, nesta fase, limite novo de NC baseado em abatimentos, nem impor saldo nunca negativo, sem esclarecer a semântica fiscal e financeira.
+- Preservar os bloqueios actuais de SAF-T Payments e de abatimentos enquanto a representação fiscal e a homologação não estiverem confirmadas.
+- Antes de qualquer correcção de lógica, obter decisão documentada sobre: se o excedente fica como crédito do cliente ou deve ser devolvido; documento/movimento permitido; vínculo com NC, FA, FT e recibos; devoluções parciais; data, meio e evidência; idempotência; tratamento na conta corrente e SAF-T.
+- Acrescentar testes integrados de sequências NC/ND/recibos/abatimentos e teste concorrente MySQL, sem alterar documentos assinados.
+
+**Estado:** auditoria de código concluída para esta sequência; regra fiscal/operacional do excedente continua por esclarecer. Nenhuma lógica foi alterada, nenhuma chamada HML/produção foi efectuada e `main` permanece intocada.
