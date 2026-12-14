@@ -1350,3 +1350,56 @@ Não se deve usar `disponivelAdiantamentoCentimos()` directamente como recebimen
 
 Nenhuma chamada HML/produção foi efectuada. Nenhuma alteração foi feita em `main`.
 
+
+
+# 47. Estúdio — o falso estado de quitação também liberta o áudio original
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `ProjetoMusical::financeiramenteQuitado()`, `PortalClienteController::reproduzir()`, `PortalClienteController::descarregar()` e `LiberacaoDownloadAposQuitacaoTest`.
+
+## 47.1. Impacto operacional confirmado
+
+A verificação dos consumidores do indicador da secção 46 confirmou que o risco não fica limitado ao texto de estado ou ao saldo apresentado no painel:
+
+- `PortalClienteController::descarregar()` recusa o download enquanto `financeiramenteQuitado()` for falso.
+- `PortalClienteController::reproduzir()` entrega o ficheiro original quando `financeiramenteQuitado()` é verdadeiro e os termos estão aceites.
+- Enquanto não estiver quitado, o player recebe apenas a pré-visualização de baixa qualidade.
+- As duas rotas pertencem ao Portal do Cliente e passam pelo middleware de token do portal.
+
+Assim, a divergência da secção 46 pode ter dois efeitos concretos: permitir descarregar o master original e permitir reproduzi-lo directamente, contornando na prática a intenção de manter o original protegido até ao pagamento integral. Não é apenas um erro visual de saldo.
+
+## 47.2. Cadeia exacta do defeito
+
+`ProjetoMusical::financeiramenteQuitado()` calcula:
+
+`devidoCentimos() > 0 && devidoCentimos() - recebidoCentimos() <= 0`.
+
+Para projectos por pacote, `devidoCentimos()` considera os ajustes NC/ND das FT de venda, mas não desconta NC emitidas sobre FA. Em contrapartida, `recebidoCentimos()` soma os recebimentos comunicados pelo gateway de todas as facturas associadas, incluindo FA, sem ajustar o recebimento da FA pelas respectivas NC.
+
+A Faturação, no entanto, calcula a disponibilidade da FA como recebimentos menos NC e abatimentos anteriores. A mesma quantia pode, portanto, continuar a ser contada como recebimento do projecto, apesar de já não estar disponível para aplicar à FT. O exemplo numérico da secção 46 mantém-se válido para demonstrar a divergência.
+
+## 47.3. Cobertura actual e lacuna
+
+`LiberacaoDownloadAposQuitacaoTest` testa directamente o método do modelo e cria FT/recibos por persistência directa. Os casos cobrem factura não paga, pagamento parcial, pacote com sinal pago e projecto por hora integralmente recebido.
+
+Não existe nesse ficheiro um caso integrado com FA recebida, NC emitida sobre FA, abatimento parcial, FT e recibo directo insuficiente. O próprio comentário do teste explica que não simula o fluxo fiscal completo. Também não foi encontrado teste HTTP que confirme, perante esse cenário, que o portal continua a servir preview e bloqueia o original e o download.
+
+## 47.4. Correcção proposta e salvaguardas
+
+1. Corrigir primeiro a métrica financeira do projecto, sem alterar documentos fiscais emitidos nem usar `disponivelAdiantamentoCentimos()` como recebimento agregado, pois essa métrica também subtrai abatimentos.
+2. Definir uma métrica central inequívoca para o valor de FA que pode ser reconhecido como pagamento do preço do projecto, distinguindo NC sobre valores recebidos, não recebidos, já abatidos e eventuais reembolsos/créditos por regularizar.
+3. Fazer com que a decisão de quitação compare o valor devido com movimentos financeiros reconciliados, e não com a soma bruta de recibos de FA e FT.
+4. Adicionar testes integrados ao modelo e ao Portal: no cenário da secção 46, o original e o download devem continuar bloqueados; depois de um recibo que liquide exactamente o saldo da FT, o original e o download podem ser libertados, desde que os termos estejam aceites.
+5. Cobrir também FA parcialmente recebida, NC antes/depois de abatimentos, recibos ligados directamente à FT e recibos legados sem factura, para impedir dupla contagem.
+
+Não alterar a política de acesso de forma a libertar masters por simples ausência de dívida calculada: a condição tem de representar quitação financeira comprovada. Até a correcção estar testada, o bloqueio de emissão de FA no Estúdio e as salvaguardas existentes devem permanecer.
+
+## 47.5. Estado
+
+**Impacto confirmado:** o indicador potencialmente incorrecto é consumido por duas rotas que entregam o áudio original — reprodução e download — e não apenas pela interface.
+
+**Lacuna de teste confirmada:** falta o cenário FA + NC + abatimento + FT + recibo insuficiente, incluindo a resposta HTTP do Portal.
+
+**Ainda por esclarecer:** a semântica financeira exacta do crédito resultante de NC sobre FA e o tratamento de eventual excedente/reembolso. A correcção não deve inventar essa política.
+
+Nenhuma lógica foi alterada nesta ronda. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
