@@ -188,3 +188,15 @@ Consequências:
 A enumeração do Anexo I do Decreto Executivo n.º 683/25 e a documentação operacional viva da AGT não coincidem no payload do tipo RC. O Anexo I inclui RC na lista de documentos sem `lines` e com `paymentReceipt`; o schema vivo 2.0 enumera RC como tipo, mas só exclui AR/RG de `lines` e só exige `paymentReceipt` para AR/RG. Não assumir qual das duas estruturas será aceite em produção. A emissão/submissão RC mantém-se bloqueada com AGT activa até clarificação oficial ou homologação documentada.
 
 A restrição de RC ao regime de IVA de caixa mantém-se, independentemente da estrutura final do payload. Esta divergência é específica da API JSON e não altera a enumeração RC em `Payments/PaymentType` do XSD SAF-T.
+
+## Pendências AGT — FA, RC e Hash (2026-12-14)
+
+A análise consolidada está em [AGT_PENDENCIAS_FA_RC_HASH.md](AGT_PENDENCIAS_FA_RC_HASH.md), com pedido formal em [AGT_PEDIDO_ESCLARECIMENTO.md](AGT_PEDIDO_ESCLARECIMENTO.md).
+
+- FA não existe na enumeração `InvoiceType` deste XSD; não mapear para outro tipo sem resposta formal da AGT.
+- A estrutura API de RC diverge entre os artefactos técnicos consultados; manter o bloqueio actual com AGT activa.
+- `Hash` tem máximo de 172 caracteres e `HashControl` de 70. A assinatura RSA-2048 em Base64URL já ultrapassa 172; o JWS compacto é maior. Não truncar nem substituir o valor.
+- A descrição oficial de `jwsDocumentSignature` também apresenta divergência entre serialização compacta, Base64URL e comprimento indicado. A medição não decide qual representação a AGT exige.
+
+A evidência reproduzível está em `scripts/agt-evidencia-hash-xsd.sh`. A execução desse script ainda não foi registada nesta branch; não existe aqui resultado de medição executada.
+
