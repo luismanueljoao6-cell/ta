@@ -22,9 +22,9 @@ if (!$doc->load(getenv("XSD_EVIDENCIA"))) { fwrite(STDERR, "XSD XML inválido.\n
 $xp = new DOMXPath($doc);
 $xp->registerNamespace("xs", "http://www.w3.org/2001/XMLSchema");
 foreach (["Hash" => "SAFAOtextTypeMandatoryMax172Car", "HashControl" => "SAFAOtextTypeMandatoryMax70Car"] as $campo => $tipo) {
-    $n = $xp->query("//xs:element[@name="$campo"]")->item(0);
+    $n = $xp->query(sprintf('//xs:element[@name="%s"]', $campo))->item(0);
     if (!$n || $n->getAttribute("type") !== $tipo) { fwrite(STDERR, "Tipo inesperado para $campo.\n"); exit(3); }
-    $t = $xp->query("//xs:simpleType[@name="$tipo"]//xs:maxLength")->item(0);
+    $t = $xp->query(sprintf('//xs:simpleType[@name="%s"]//xs:maxLength', $tipo))->item(0);
     if (!$t) { fwrite(STDERR, "maxLength ausente para $tipo.\n"); exit(4); }
     echo $campo, "=", $t->getAttribute("value"), PHP_EOL;
 }
