@@ -1,14 +1,18 @@
 # Subscrições e Pagamentos (SaaS Billing)
 
-Segunda entrega do sistema: controla o ciclo de vida da subscrição de cada
-empresa (plano, referência de pagamento, confirmação, renovação) e liga-se
-ao **Core** — que já tinha os campos (`estado_subscricao`,
-`periodo_tolerancia_ate`) e os métodos (`TenantService::ativar/suspender`)
-preparados precisamente para este módulo.
+O módulo controla o ciclo de vida da subscrição de cada empresa
+(plano, referência de pagamento, confirmação, renovação e suspensão por
+expiração) e integra-se com o **Core**, que mantém o estado de acesso da
+empresa. A subscrição detalhada e os pagamentos pertencem a este módulo;
+o Core continua a aplicar as decisões de acesso aos restantes módulos.
 
-> **Depende do módulo Core.** Instala o Core primeiro — este módulo usa
-> `Modules\Core\Models\Empresa`, `Modules\Core\Services\TenantManager` e
-> `Modules\Core\Services\TenantService` diretamente.
+> **Dependência:** instala o Core primeiro. O módulo usa os modelos
+> partilhados `Empresa` e `User` e, no estado atual, ainda depende
+> diretamente de `TenantManager` e `TenantService`. Esta dependência concreta
+> é uma dívida arquitetural conhecida: os serviços de ciclo de vida ainda não
+> têm um contrato público no Core. O contexto de tenant já dispõe de
+> `TenantContextInterface`, incluindo bypass explícito; a migração deve
+> preservar os limites transacionais, o isolamento e a idempotência.
 
 ## Sobre o gateway de pagamento — o que encontrei
 
@@ -172,12 +176,12 @@ métodos alternativos" do pedido original), sem duplicar lógica.
 
 ## Sugestão para a próxima entrega
 
-Com o Core e as Subscrições prontos, já dá para uma empresa se registar,
-subscrever, pagar e manter o acesso — o essencial do "SaaS" em si está
-fechado. A partir daqui, tanto o **Atelier de Costura** como o **Estúdio
-de Música** são módulos de negócio "normais" (cada um só precisa de
-`BelongsToTenant` nos seus models), sem mais nenhuma peça de infraestrutura
-em falta. Diz qual preferes.
+Antes de considerar o ciclo comercial pronto para produção, falta
+validar a integração ProxyPay com credenciais reais e no sandbox, confirmar
+os procedimentos de reconciliação e monitorização em ambiente operacional
+e concluir a migração das dependências concretas do Core para contratos
+públicos. A existência dos fluxos e dos testes automatizados não equivale
+a uma validação financeira em produção.
 
 ## Operação e reconciliação
 
