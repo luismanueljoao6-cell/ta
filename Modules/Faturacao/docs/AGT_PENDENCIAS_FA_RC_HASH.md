@@ -1,3 +1,7 @@
+> **AVISO — documento histórico, substituído.** Esta análise antecede a consolidação da investigação do Schema 2 e contém conclusões provisórias sobre RC que não devem orientar novas alterações. A referência actual é [AGT_SCHEMA_2_INVESTIGACAO_CONSOLIDADA.md](./AGT_SCHEMA_2_INVESTIGACAO_CONSOLIDADA.md). Consultar o documento novo para as regras do Schema 2 e para o estado actualizado das questões em aberto.
+
+---
+
 # Pendências técnicas AGT — FA, RC e Hash SAF-T
 
 **Verificação:** 14 de Dezembro de 2026  
