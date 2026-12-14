@@ -2035,3 +2035,78 @@ Não foi consultada infraestrutura de produção, política real de backup, obje
 **Não demonstrado:** não há prova de que alguém tenha apagado fisicamente estes registos, de que existam ficheiros órfãos, ou de que os backups reais estejam ausentes. Não houve acesso a produção nem aos backups.
 
 **Acção nesta ronda:** documentação e auditoria apenas. Nenhum ficheiro, registo, migration, backup ou configuração foi alterado. Nenhum comando destrutivo foi executado. `main` permanece intocada.
+
+
+# 58. Integridade e recuperação de áudio — falhas absorvidas pelo serviço não activam retries da fila
+
+**Data:** 15 de Dezembro de 2026  
+**Âmbito:** `VersaoAudioController::store()`, `PreviewAudioService`, `GerarPreviewAudioJob`, `PortalClienteController::reproduzir()` e `VersaoAudioStaffTest`.
+
+## 58.1. Falha de conversão é registada, mas considerada sucesso pelo worker
+
+O serviço `PreviewAudioService::gerar()` executa FFmpeg e, quando o processo falha ou o ficheiro temporário não aparece, regista erro, apaga o temporário e devolve `null`. Também captura `Throwable`, regista a classe da excepção, apaga o temporário e devolve `null`. O timeout de espera pelo lock também é convertido em `null` por `garantir()`.
+
+O job `GerarPreviewAudioJob` chama `garantir()` sem verificar o retorno e termina normalmente. Apesar de declarar `$tries = 2`, as falhas absorvidas pelo serviço não lançam excepção para o sistema de filas e, por isso, não activam uma nova tentativa automática. O teste `VersaoAudioStaffTest::test_sem_ffmpeg_a_pre_visualizacao_falha_em_silencio_e_sem_lixo` confirma precisamente que a falha sem FFmpeg devolve `null`, deixa `caminho_preview` vazio e não deixa ficheiros temporários.
+
+**Conclusão:** o contador de tentativas não equivale a duas tentativas reais de conversão. Uma falha de FFmpeg pode deixar a versão sem preview e o job marcado como concluído, sem estado de falha da fila.
+
+## 58.2. O portal tem recuperação por pedido, mas não garante recuperação automática
+
+Quando o cliente reproduz uma versão ainda não quitada, `PortalClienteController::reproduzir()` chama novamente `PreviewAudioService::garantir()`. Se continuar sem preview, responde HTTP 503 com mensagem para tentar mais tarde ou contactar o estúdio.
+
+Isto constitui uma segunda oportunidade de geração no pedido do cliente, protegida pelo lock por versão. Não é, contudo, uma recuperação agendada nem uma garantia de que a falha será corrigida: depende de novo pedido ao portal e de o problema de origem já estar resolvido. Se o FFmpeg continuar indisponível ou o original estiver ausente, a reprodução continuará indisponível.
+
+## 58.3. O critério de preview pronto verifica existência, não integridade
+
+`previewPronto()` considera o preview pronto quando `caminho_preview` está preenchido e o ficheiro existe no disco. Não verifica tamanho mínimo, descodificação, checksum, duração, codec nem relação entre o conteúdo do preview e o master.
+
+A geração usa ficheiro temporário e move-o para o destino final apenas depois de FFmpeg indicar sucesso, o que evita escrever directamente um destino parcialmente convertido. Porém, a verificação posterior não detecta um ficheiro final truncado/corrompido que continue a existir, nem um preview antigo se o caminho ou o master forem alterados por uma operação interna futura.
+
+Não foi encontrado fluxo HTTP normal para substituir o master de uma versão existente: cada upload cria uma nova versão. Assim, a possibilidade de preview desactualizado por substituição do master é uma lacuna de robustez para futuras operações internas, não um defeito reproduzido no fluxo normal actual.
+
+## 58.4. Janelas de falha no upload e na persistência
+
+O upload grava primeiro o master no disco local e depois cria o registo da versão. Se a criação do registo falhar, o controller tenta apagar o ficheiro, o que cobre a falha normal capturada por `Throwable`.
+
+Depois da criação do registo, o controller despacha o job e envia a notificação, sem uma transacção/outbox que coordene estas operações com o registo e o ficheiro. Se o processo terminar abruptamente entre a gravação do master e a criação do registo, pode ficar um ficheiro sem referência na base de dados. Se o registo já tiver sido criado e o dispatch ou a notificação falhar, o master e a versão podem permanecer persistidos apesar de o pedido HTTP não terminar como sucesso. Uma repetição manual do upload poderá então criar uma segunda versão; não foi encontrado mecanismo de idempotência para impedir esse duplicado.
+
+Estas são janelas de falha derivadas da ordem das operações; não foi observada ocorrência real nem executado teste de interrupção do processo.
+
+## 58.5. Falha após mover preview
+
+Depois de FFmpeg concluir, o serviço move o temporário para o destino final e só depois grava `caminho_preview` na versão. Se a gravação da base de dados falhar nesta última etapa, o ficheiro final pode permanecer no disco sem referência persistida. Uma execução posterior volta a gerar para o mesmo destino sob o lock e poderá substituí-lo, mas não existe reconciliação explícita para identificar esse órfão.
+
+O código também não valida que o ficheiro temporário tenha tamanho superior a zero nem executa uma verificação independente de descodificação antes de o promover a destino final. O sucesso do processo FFmpeg e a existência do temporário são actualmente os critérios usados.
+
+## 58.6. Lacunas de testes
+
+O teste actual cobre geração bem-sucedida e falha por binário FFmpeg inexistente, incluindo ausência de temporários. Faltam testes para:
+1. provar que uma falha de conversão é comunicada ao worker como falha recuperável, ou documentar explicitamente a política de não retry;
+2. testar o job com falha FFmpeg e verificar tentativas, backoff, estado final e alerta operacional;
+3. simular falha de dispatch depois de a versão estar persistida e assegurar que existe reconciliação/reprocessamento sem novo upload;
+4. simular interrupção entre armazenamento do master e criação do registo, e detectar o ficheiro órfão;
+5. simular falha ao guardar `caminho_preview` depois do move e reconciliar o preview sem referência;
+6. rejeitar preview vazio/truncado ou não descodificável, e detectar preview cujo checksum/identidade não corresponde ao master;
+7. confirmar resposta 503 do portal quando a geração falha e sucesso num pedido posterior depois de o FFmpeg recuperar;
+8. verificar que pedidos simultâneos e jobs duplicados não produzem previews concorrentes nem substituem um preview validado.
+
+## 58.7. Correcção recomendada
+
+1. Separar falha recuperável de indisponibilidade esperada: o serviço deve expor resultado estruturado ou lançar uma excepção específica quando a geração falha por causa transitória, para que o job possa usar retries e backoff; não transformar ausência do master ou versão removida em retry infinito.
+2. Definir política explícita de tentativas, backoff, timeout e `failed()`/alerta operacional; garantir que o worker só considera concluída uma geração quando o preview foi validado e persistido.
+3. Usar uma outbox ou mecanismo de reconciliação para versões persistidas sem job despachado. A reconciliação deve poder reencaminhar o job de uma versão existente, sem pedir ao cliente que volte a carregar o master.
+4. Introduzir inventário em modo apenas leitura para masters sem registo, previews sem referência e versões sem ficheiro; nunca apagar automaticamente ficheiros encontrados.
+5. Validar o artefacto temporário antes do move (tamanho positivo e probe/descodificação), calcular checksum e persistir metadados que permitam confirmar a identidade do master e a versão do pipeline de conversão.
+6. Manter o lock por versão e assegurar cache partilhada em múltiplos workers/instâncias; não remover nem substituir um preview validado sem coordenação.
+7. Avaliar idempotência do upload para evitar versões duplicadas quando o cliente repete o pedido após falha posterior ao commit.
+8. Acrescentar testes de falha em cada fronteira entre filesystem, base de dados, fila e notificação, incluindo execução concorrente e recuperação.
+
+## 58.8. Estado
+
+**Confirmado no código e teste:** falhas de FFmpeg, excepções de conversão e timeout de lock podem resultar em `null`; o job não verifica o retorno e termina normalmente; o teste existente confirma falha silenciosa sem FFmpeg; o portal tenta gerar novamente quando o cliente reproduz e devolve 503 se não conseguir; o preview pronto é determinado por caminho preenchido e existência do ficheiro.
+
+**Risco de desenho confirmado:** janelas entre filesystem, base de dados, dispatch e notificação; falha após move antes de persistir o caminho; falta de validação independente de integridade do artefacto e falta de reconciliação automática.
+
+**Não demonstrado:** não foram encontrados masters ou previews corrompidos, órfãos reais, duplicados causados por retry, nem falhas reais de worker. Não foi feita consulta à base de dados de produção nem executado FFmpeg de produção.
+
+**Acção nesta ronda:** análise e documentação apenas. Nenhuma lógica, migration, ficheiro de áudio, configuração ou dado foi alterado. Nenhum job foi despachado e nenhum endpoint HML/produção foi chamado. `main` permanece intocada.
