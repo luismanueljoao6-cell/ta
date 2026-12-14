@@ -613,7 +613,7 @@ class AgtSerieTest extends TestCase
         Http::fake();
 
         $empresa = $this->empresa();
-        $outraEmpresa = $this->empresa();
+        $outraEmpresa = Empresa::create(['nome_comercial' => 'Outra Loja AGT', 'nif' => '5001636864']);
         $tenant = app(TenantManager::class);
         $tenant->set((int) $outraEmpresa->id);
 
