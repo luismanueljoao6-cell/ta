@@ -1785,3 +1785,62 @@ A migration de protecção de empresa dos vínculos fiscais também não compara
 **Não demonstrado:** não foi provado que existam actualmente sessões incoerentes na base de dados, nem que uma rota HTTP permita criá-las. Não foi consultada qualquer base de dados de produção.
 
 **Acção nesta ronda:** documentação e proposta de testes apenas. Nenhuma lógica, migration ou dado foi alterado. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
+
+
+# 54. Quitação do projecto — recibos validam cliente da factura, mas o Estúdio não valida cliente do projecto
+
+**Data:** 14 de Dezembro de 2026  
+**Âmbito:** `ProjetoMusical::recebidoCentimos()`, `financeiramenteQuitado()`, `FaturacaoEstudioService::registrarRecibo()`, `ReciboService::bloquearFatura()` e portal do cliente.
+
+## 54.1. O que já está correctamente protegido
+
+O serviço central `ReciboService`:
+- procura o cliente dentro da empresa indicada;
+- bloqueia a factura dentro da mesma empresa;
+- exige que a factura esteja emitida;
+- compara `faturas.cliente_id` com o `cliente_id` do recibo;
+- valida o saldo antes de emitir.
+
+Isto impede emitir um recibo para uma factura de outro cliente, mesmo que o chamador envie um `cliente_id` diferente.
+
+## 54.2. A validação não chega ao projecto
+
+`FaturacaoEstudioService::registrarRecibo()` verifica que a factura pertence à mesma empresa do projecto e que existe na relação `projeto_musical_fatura`. Depois chama o gateway usando o `cliente_id` da factura e associa o recibo ao projecto.
+
+Não compara `fatura.cliente_id` com `projeto.cliente_id`. Consequentemente, a protecção do serviço central garante coerência recibo-factura, mas não garante coerência factura-projecto.
+
+A associação pode ser criada por outro caminho e a validação do tenant não a detecta, porque os triggers actuais de vínculo fiscal comparam `empresa_id`, não `cliente_id`.
+
+## 54.3. Efeito no cálculo de quitação e nos ficheiros
+
+`ProjetoMusical::resumoDasFaturas()` percorre as facturas associadas ao projecto e usa `FaturacaoGateway::resumoDaFatura()`. `recebidoCentimos()` soma os recibos incluídos nesses resumos e ainda considera recibos legados ligados directamente ao projecto, sem factura actual na relação.
+
+`financeiramenteQuitado()` compara o total devido com esse total recebido. O portal usa este resultado para decidir se serve o áudio original e permite descarregar os ficheiros.
+
+Logo, se uma factura de outro cliente da mesma empresa for associada ao projecto, os recibos legítimos dessa factura podem entrar no total recebido do projecto e influenciar a libertação dos ficheiros. O recibo continua correcto relativamente à sua factura; a associação ao projecto é que está errada.
+
+Não foi demonstrado que existam actualmente associações deste tipo na base de dados. Trata-se de um caminho de risco confirmado pela ausência da validação na fronteira, não de um incidente observado.
+
+## 54.4. Recibos legados directos
+
+O ramo de compatibilidade em `recebidoCentimos()` soma recibos directamente associados ao projecto quando não estão cobertos pelas facturas da relação. A consulta filtra estado emitido e evita duplicação por ID, mas não compara explicitamente `recibo.empresa_id` e `recibo.cliente_id` com o projecto antes de somar.
+
+O serviço central de emissão garante que o recibo pertence ao cliente da factura, quando existe factura. Para recibos legados sem factura, essa ligação não prova que o cliente seja o cliente do projecto. A associação directa tem, por isso, de ser validada antes de ser aceite como movimento que quita o projecto.
+
+## 54.5. Correcção proposta
+
+1. Em `registrarRecibo()`, exigir igualdade de `empresa_id` e `cliente_id` entre projecto e factura antes de emitir o recibo.
+2. Em `cobrarSessao()`, validar projecto, sessão e sala antes de emitir factura e antes de criar o vínculo; esta proposta complementa a secção 53.
+3. Em `ProjetoMusical::resumoDasFaturas()` e `recebidoCentimos()`, validar a coerência de tenant e cliente de cada documento contado. Uma associação incoerente deve provocar erro fechado e revisão, nunca ser somada silenciosamente.
+4. Para recibos legados sem factura, só contar no projecto se empresa e cliente coincidirem exactamente; caso contrário, bloquear a quitação e sinalizar reconciliação.
+5. Adicionar testes de serviço para factura do mesmo tenant mas de cliente diferente, recibo directo de outro cliente, recibo legado sem factura e tentativa de quitação com movimentos mistos.
+6. Adicionar teste HTTP do portal a confirmar que movimentos incoerentes não permitem servir o original nem descarregar ficheiros.
+7. Auditar associações históricas antes de introduzir triggers ou constraints adicionais. Não criar unicidade global de recibos ou facturas sem definir primeiro a regra de negócio de reutilização entre projectos.
+
+## 54.6. Estado
+
+**Confirmado:** ReciboService protege cliente-recibo-factura; o serviço do Estúdio não protege cliente-factura-projecto; os cálculos de recebido incluem facturas associadas e recibos legados directos; a quitação controla a disponibilização do original no portal.
+
+**Não demonstrado:** não há prova de dados históricos incoerentes nem de libertação indevida ocorrida.
+
+**Acção nesta ronda:** documentação e proposta de testes apenas. Nenhuma lógica, migration ou dado foi alterado. Nenhuma chamada HML/produção foi efectuada. `main` permanece intocada.
