@@ -7,7 +7,7 @@
     <title>@yield('titulo', 'Plataforma de Gestão')</title>
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet">
-    <script src="{{ asset('js/core-theme.js') }}"></script>
+    <script src="{{ asset('js/core-theme.js') }}" nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}"></script>
     @vite(['Modules/Core/resources/css/app.css', 'resources/js/app.js'])
     @stack('estilos')
     @php
