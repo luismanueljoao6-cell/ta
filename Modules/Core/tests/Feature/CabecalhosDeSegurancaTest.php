@@ -31,11 +31,11 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Strict-Transport-Security');
     }
 
-    public function test_csp_esta_ativa_em_enforce_por_omissao_sem_permitir_inline_scripts(): void
+    public function test_csp_esta_ativa_em_report_only_por_omissao_sem_permitir_inline_scripts(): void
     {
         $resposta = $this->get('/login')->assertOk();
 
-        $politica = $resposta->headers->get('Content-Security-Policy');
+        $politica = $resposta->headers->get('Content-Security-Policy-Report-Only');
 
         $this->assertNotNull($politica);
         $this->assertStringContainsString('private', (string) $resposta->headers->get('Cache-Control'));
@@ -53,7 +53,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString("'unsafe-inline'", $politica);
         $this->assertStringNotContainsString("'unsafe-eval'", $politica);
         $this->assertStringContainsString('report-uri /api/csp-report', $politica);
-        $this->assertFalse($resposta->headers->has('Content-Security-Policy-Report-Only'));
+        $this->assertFalse($resposta->headers->has('Content-Security-Policy'));
     }
 
     public function test_nonce_csp_e_novo_em_cada_resposta(): void
@@ -69,12 +69,12 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertNotSame($primeiroNonce, $segundoNonce);
     }
 
-    public function test_pagina_publica_inicial_recebe_csp_enforce(): void
+    public function test_pagina_publica_inicial_recebe_csp_report_only(): void
     {
         $this->get('/')
             ->assertOk()
-            ->assertHeader('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            ->assertHeader('Content-Security-Policy-Report-Only')
+            ->assertHeaderMissing('Content-Security-Policy');
     }
 
     public function test_endpoint_de_relatorios_csp_aceita_e_regista_violacoes_sem_expor_payload_completo(): void
@@ -367,6 +367,8 @@ class CabecalhosDeSegurancaTest extends TestCase
 
     public function test_csp_cobre_rotas_web_sem_prefixo_de_modulo(): void
     {
+        config(['core.seguranca.csp_modo' => 'enforce']);
+
         Route::middleware('web')
             ->get('/_teste/atelier', fn () => response('ok'))
             ->name('outro.painel');
