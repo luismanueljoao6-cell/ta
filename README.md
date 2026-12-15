@@ -10,11 +10,11 @@ com os detalhes de arquitetura e as decisões tomadas.
 
 | Módulo | Estado | README |
 |---|---|---|
-| **Core** (empresas, autenticação, permissões, navegação) | Completo e testado | `Modules/Core/README.md` |
+| **Core** (empresas, autenticação, permissões, navegação) | Funcionalidades implementadas; migração CSP ainda em curso | `Modules/Core/README.md` |
 | **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Completo e testado | `Modules/Subscricoes/README.md` |
 | **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo implementado; exportador SAF-T ainda provisório; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
-| **Atelier de Costura** | Em desenvolvimento (código e testes presentes; por rever) | — |
-| **Estúdio de Música** | Em desenvolvimento (código e testes presentes; por rever) | — |
+| **Atelier de Costura** | Módulo implementado; integrações externas e fluxo fiscal com pendências documentadas | `Modules/Atelier/README.md` |
+| **Estúdio de Música** | Módulo implementado; integrações externas por validar | `Modules/EstudioMusica/README.md` |
 
 Os módulos Core, Subscrições e Faturação têm histórico de validações automatizadas e uso em Codespace. Isso não comprova a conformidade integral do SAF-T nem substitui a execução dos testes/CI da branch actual e a homologação externa.
 
@@ -259,11 +259,7 @@ php artisan test --filter=ServicosAderidosTest     # Serviços aderidos (Core)
   `Modules\Faturacao\Services\FaturaService` diretamente.
 - **Redis + Laravel Horizon** — a fila `database` funciona, mas o pedido
   original previa Redis/Horizon para monitorização e desempenho a sério.
-- **2FA** — as colunas já existem em `users` (formato Fortify); falta o
-  fluxo de ecrãs (QR code, códigos de recuperação).
-- **Verificação de e-mail** — o model `User` implementa `MustVerifyEmail`,
-  mas o fluxo de confirmação (página, reenvio, middleware `verified`)
-  ainda não foi construído.
+- **CSP por módulo** — a política está em Report-Only nos módulos de negócio durante a migração das views e scripts inline. Consultar `docs/auditorias/core-03-autenticacao.md` e a issue #86; não promover para `enforce` sem validar os fluxos no browser.
 - **CSS por módulo** — Subscrições e Faturação reaproveitam o CSS do Core
   por agora; separá-los cumpriria a intenção original à letra.
 - **Concluir o exportador SAF-T (AO)** para cumprir o XSD 1.01_01 versionado em `Modules/Faturacao/resources/xsd/`; o XML actual permanece provisório e não é publicado sem validação.
