@@ -341,7 +341,7 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Content-Security-Policy');
     }
 
-    public function test_csp_nao_e_aplicada_antecipadamente_as_rotas_dos_outros_modulos(): void
+    public function test_csp_cobre_rotas_web_sem_prefixo_de_modulo(): void
     {
         Route::middleware('web')
             ->get('/_teste/atelier', fn () => response('ok'))
@@ -350,11 +350,11 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->get('/_teste/atelier')
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeaderMissing('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            .assertHeader('Content-Security-Policy')
+            ->assertHeaderMissing('Content-Security-Policy-Report-Only');;
     }
 
-    public function test_rotas_atelier_e_armazem_recebem_csp_report_only(): void
+    public function test_rotas_atelier_e_armazem_recebem_csp_enforce(): void
     {
         config(['core.seguranca.csp_modo' => 'enforce']);
 
@@ -368,8 +368,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         foreach (['atelier', 'armazem'] as $modulo) {
             $this->get("/_teste/{$modulo}-csp")
                 ->assertOk()
-                ->assertHeader('Content-Security-Policy-Report-Only')
-                ->assertHeaderMissing('Content-Security-Policy');
+                .assertHeader('Content-Security-Policy')
+                ->assertHeaderMissing('Content-Security-Policy-Report-Only');;
         }
     }
 
@@ -439,7 +439,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString('cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js', $html);
     }
 
-    public function test_rotas_faturacao_recebem_csp_report_only_antes_de_enforce(): void
+    public function test_rotas_faturacao_recebem_csp_enforce(): void
     {
         config(['core.seguranca.csp_modo' => 'enforce']);
 
@@ -450,8 +450,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         $resposta = $this->get('/_teste/faturacao-csp')
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeader('Content-Security-Policy-Report-Only')
-            ->assertHeaderMissing('Content-Security-Policy');
+            .assertHeader('Content-Security-Policy')
+            ->assertHeaderMissing('Content-Security-Policy-Report-Only');;
 
         $this->assertStringContainsString(
             "script-src 'self'",
@@ -598,7 +598,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString('cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js', $html);
     }
 
-    public function test_rotas_estudiomusica_recebem_csp_report_only(): void
+    public function test_rotas_estudiomusica_recebem_csp_enforce(): void
     {
         config(['core.seguranca.csp_modo' => 'enforce']);
 
@@ -608,8 +608,8 @@ class CabecalhosDeSegurancaTest extends TestCase
 
         $this->get('/_teste/estudiomusica-csp')
             ->assertOk()
-            ->assertHeader('Content-Security-Policy-Report-Only')
-            ->assertHeaderMissing('Content-Security-Policy');
+            .assertHeader('Content-Security-Policy')
+            ->assertHeaderMissing('Content-Security-Policy-Report-Only');;
     }
 
     public function test_views_subscricoes_nao_usam_codigo_inline_nem_diretivas_alpine(): void
@@ -672,7 +672,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString('cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js', $html);
     }
 
-    public function test_rotas_subscricoes_recebem_csp_report_only(): void
+    public function test_rotas_subscricoes_recebem_csp_enforce(): void
     {
         config(['core.seguranca.csp_modo' => 'enforce']);
 
@@ -682,7 +682,7 @@ class CabecalhosDeSegurancaTest extends TestCase
 
         $this->get('/_teste/subscricoes-csp')
             ->assertOk()
-            ->assertHeader('Content-Security-Policy-Report-Only')
-            ->assertHeaderMissing('Content-Security-Policy');
+            .assertHeader('Content-Security-Policy')
+            ->assertHeaderMissing('Content-Security-Policy-Report-Only');;
     }
 }
