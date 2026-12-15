@@ -107,7 +107,7 @@ return [
     */
     'seguranca' => [
         'cabecalhos' => (bool) env('CORE_CABECALHOS_SEGURANCA', true),
-        'csp_modo' => env('CORE_CSP_MODO', 'enforce'),
+        'csp_modo' => env('CORE_CSP_MODO', 'report-only'),
         // Impede comandos de migração destrutivos em produção, incluindo rollback.
         'proibir_comandos_destrutivos' => (bool) env('CORE_PROIBIR_COMANDOS_DESTRUTIVOS', true),
     ],
