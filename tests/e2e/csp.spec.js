@@ -75,6 +75,8 @@ test('a seleção de Atelier inclui Faturação automaticamente no registo', asy
     await expect(faturacao).not.toBeChecked();
     await atelier.check();
     await expect(faturacao).toBeChecked();
+    await expect(faturacao).toBeDisabled();
     await atelier.uncheck();
-    await expect(faturacao).not.toBeChecked();
+    await expect(faturacao).toBeEnabled();
+    await expect(faturacao).toBeChecked();
 });
