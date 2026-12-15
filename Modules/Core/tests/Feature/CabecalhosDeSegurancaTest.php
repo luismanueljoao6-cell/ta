@@ -44,6 +44,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringContainsString("'strict-dynamic'", $politica);
         $this->assertStringContainsString("script-src-attr 'none'", $politica);
         $this->assertStringContainsString("style-src-attr 'none'", $politica);
+        $this->assertStringContainsString("style-src 'self' 'nonce-", $politica);
         preg_match("/script-src 'nonce-([^']+)' 'strict-dynamic'/", $politica, $correspondenciaNonce);
         $this->assertSame(Vite::cspNonce(), $correspondenciaNonce[1] ?? null);
         $this->assertStringNotContainsString('cdn.jsdelivr.net', $politica);
@@ -706,6 +707,34 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeader('Content-Security-Policy')
             ->assertHeaderMissing('Content-Security-Policy-Report-Only');
     }
+    public function test_todas_as_tags_script_manualmente_emitidas_tem_nonce(): void
+    {
+        $diretorios = [
+            base_path('resources/views'),
+            base_path('Modules/Core/resources/views'),
+            base_path('Modules/Faturacao/resources/views'),
+            base_path('Modules/Atelier/resources/views'),
+            base_path('Modules/EstudioMusica/resources/views'),
+            base_path('Modules/Armazem/resources/views'),
+            base_path('Modules/Subscricoes/resources/views'),
+        ];
+
+        foreach ($diretorios as $diretorio) {
+            foreach (File::allFiles($diretorio) as $ficheiro) {
+                $conteudo = File::get($ficheiro->getPathname());
+                preg_match_all('/<script\\b[^>]*>/i', $conteudo, $scripts);
+
+                foreach ($scripts[0] as $script) {
+                    $this->assertMatchesRegularExpression(
+                        '/\\bnonce\\s*=/i',
+                        $script,
+                        "Tag script sem nonce em {$ficheiro->getRelativePathname()}."
+                    );
+                }
+            }
+        }
+    }
+
     public function test_vistas_da_aplicacao_nao_usam_codigo_inline_incompativel_com_csp(): void
     {
         $diretorio = base_path('resources/views');
