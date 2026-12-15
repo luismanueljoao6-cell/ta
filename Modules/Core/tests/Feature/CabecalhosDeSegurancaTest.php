@@ -40,6 +40,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertNotNull($politica);
         $this->assertStringContainsString("default-src 'self'", $politica);
         $this->assertStringContainsString("object-src 'none'", $politica);
+        $this->assertStringContainsString("frame-src 'self' https://www.youtube.com https://open.spotify.com", $politica);
         $this->assertStringContainsString("script-src 'nonce-", $politica);
         $this->assertStringContainsString("'strict-dynamic'", $politica);
         $this->assertStringContainsString("script-src-attr 'none'", $politica);
