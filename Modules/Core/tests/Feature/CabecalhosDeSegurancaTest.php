@@ -685,4 +685,40 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeader('Content-Security-Policy')
             ->assertHeaderMissing('Content-Security-Policy-Report-Only');
     }
+    public function test_vistas_da_aplicacao_nao_usam_codigo_inline_incompativel_com_csp(): void
+    {
+        $diretorio = base_path('resources/views');
+
+        foreach (File::allFiles($diretorio) as $ficheiro) {
+            $conteudo = File::get($ficheiro->getPathname());
+            $origem = $ficheiro->getRelativePathname();
+
+            $this->assertSame(
+                0,
+                preg_match('/<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>/i', $conteudo),
+                "Script inline em resources/views/{$origem}."
+            );
+            $this->assertSame(
+                0,
+                preg_match('/<style\\b/i', $conteudo),
+                "Bloco style inline em resources/views/{$origem}."
+            );
+            $this->assertSame(
+                0,
+                preg_match('/\\sstyle\\s*=/i', $conteudo),
+                "Atributo style inline em resources/views/{$origem}."
+            );
+            $this->assertSame(
+                0,
+                preg_match('/\\son[a-z]+\\s*=/i', $conteudo),
+                "Handler HTML inline em resources/views/{$origem}."
+            );
+            $this->assertSame(
+                0,
+                preg_match('~(?:href|src)\\s*=\\s*(?:"|\\x27)\\s*javascript:~i', $conteudo),
+                "URL javascript: em resources/views/{$origem}."
+            );
+        }
+    }
+
 }
