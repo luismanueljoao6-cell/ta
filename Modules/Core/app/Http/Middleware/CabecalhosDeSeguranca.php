@@ -37,6 +37,18 @@ class CabecalhosDeSeguranca
             return $resposta;
         }
 
+        if ($nonce !== null && str_starts_with(strtolower((string) $resposta->headers->get('Content-Type')), 'text/html')) {
+            // Evita que caches partilhadas reutilizem HTML com um nonce de outro pedido.
+            $diretivasCache = array_filter(
+                array_map('trim', explode(',', (string) $resposta->headers->get('Cache-Control'))),
+                fn (string $diretiva): bool => $diretiva !== ''
+                    && strtolower($diretiva) !== 'public'
+                    && ! str_starts_with(strtolower($diretiva), 's-maxage=')
+            );
+            $diretivasCache[] = 'private';
+            $resposta->headers->set('Cache-Control', implode(', ', array_unique($diretivasCache)));
+        }
+
         $cabecalhos = [
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'SAMEORIGIN',
