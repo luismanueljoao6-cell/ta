@@ -133,6 +133,16 @@ class SubscricaoService
                 $pagamentoAtual = Pagamento::query()->lockForUpdate()->findOrFail($pagamento->id);
                 $subscricaoAtual = Subscricao::query()->lockForUpdate()->findOrFail($pagamentoAtual->subscricao_id);
 
+                // O webhook pode confirmar a cobrança logo após a referência
+                // ser persistida e antes desta validação final. Nesse caso a
+                // operação já foi concluída legitimamente: não cancelar a referência.
+                if (
+                    $pagamentoAtual->estado === 'confirmado'
+                    && $subscricaoAtual->estado === 'ativa'
+                ) {
+                    return true;
+                }
+
                 if (
                     $pagamentoAtual->estado !== 'pendente'
                     || $subscricaoAtual->estado !== 'pendente'
