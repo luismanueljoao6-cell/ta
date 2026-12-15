@@ -38,6 +38,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $politica = $resposta->headers->get('Content-Security-Policy');
 
         $this->assertNotNull($politica);
+        $this->assertStringContainsString('private', (string) $resposta->headers->get('Cache-Control'));
         $this->assertStringContainsString("default-src 'self'", $politica);
         $this->assertStringContainsString("object-src 'none'", $politica);
         $this->assertStringContainsString("frame-src 'self' https://www.youtube.com https://open.spotify.com", $politica);
