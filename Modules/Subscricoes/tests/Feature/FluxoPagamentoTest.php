@@ -248,7 +248,11 @@ class FluxoPagamentoTest extends TestCase
 
         $this->assertSame('expirado', $pagamento->estado);
         $this->assertSame('REF-INVALIDADA-NA-CRIACAO', $pagamento->referencia_externa);
-        $this->assertSame('cancelada', $pagamento->subscricao->fresh()->estado);
+        $subscricaoReconciliada = app(TenantManager::class)->semTenant(
+            fn () => Subscricao::query()->findOrFail($pagamento->subscricao_id)
+        );
+
+        $this->assertSame('cancelada', $subscricaoReconciliada->estado);
         $this->assertTrue($gateway->cancelada);
         $this->assertSame('trial', $empresa->fresh()->estado_subscricao);
     }
