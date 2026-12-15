@@ -126,8 +126,58 @@ class SubscricaoService
                 throw $e;
             }
 
-            // Só bloquear a empresa depois de o gateway ter criado a referência.
-            // Se a atualização falhar, a cobrança fica pendente e pode ser reconciliada.
+            // A chamada externa não é transacional. A reconciliação pode ter
+            // expirado esta preparação enquanto o gateway respondia. Revalidar
+            // pagamento e subscrição sob lock antes de devolver a referência.
+            $podeEntregar = $this->tenantManager->semTenant(fn () => DB::transaction(function () use ($pagamento) {
+                $pagamentoAtual = Pagamento::query()->lockForUpdate()->findOrFail($pagamento->id);
+                $subscricaoAtual = Subscricao::query()->lockForUpdate()->findOrFail($pagamentoAtual->subscricao_id);
+
+                if (
+                    $pagamentoAtual->estado !== 'pendente'
+                    || $subscricaoAtual->estado !== 'pendente'
+                    || $pagamentoAtual->expira_em === null
+                    || $pagamentoAtual->expira_em->isPast()
+                ) {
+                    if ($pagamentoAtual->estado === 'pendente') {
+                        $pagamentoAtual->update(['estado' => 'expirado']);
+                    }
+
+                    return false;
+                }
+
+                return true;
+            }));
+
+            if (! $podeEntregar) {
+                try {
+                    if (method_exists($this->gateway, 'cancelarReferencia')) {
+                        $this->gateway->cancelarReferencia($pagamento);
+                    } else {
+                        throw new DomainException('O gateway não suporta cancelamento de referências.');
+                    }
+                } catch (Throwable $e) {
+                    $this->registarFalhaCancelamentoRemoto($pagamento, $e);
+                    Log::critical('Referência inicial invalidada localmente, mas o cancelamento remoto falhou ou não é suportado', [
+                        'subscricao_id' => $pagamento->subscricao_id,
+                        'pagamento_id' => $pagamento->id,
+                        'gateway' => $this->gateway->identificador(),
+                        'erro_tipo' => get_class($e),
+                    ]);
+                }
+
+                Log::warning('Referência inicial invalidada durante a chamada ao gateway; notificação omitida', [
+                    'empresa_id' => $empresa->id,
+                    'pagamento_id' => $pagamento->id,
+                ]);
+
+                return $this->tenantManager->semTenant(
+                    fn () => $pagamento->fresh(['subscricao.plano'])
+                );
+            }
+
+            // Só bloquear a empresa depois de o gateway ter criado e validado
+            // a referência; uma preparação invalidada não bloqueia o acesso.
             $this->garantirEstadoPendenteSeNecessario($empresa);
 
             Log::info('Subscrição iniciada, aguarda pagamento', [
