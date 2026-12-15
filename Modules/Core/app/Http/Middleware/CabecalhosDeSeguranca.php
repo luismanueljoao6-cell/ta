@@ -9,9 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Cabeçalhos de segurança em todas as respostas do grupo 'web'.
  *
- * A política CSP cobre as rotas do Core e a página pública inicial. A
- * Faturação, o Armazém, o Atelier, o Estúdio e as Subscrições ficam em
- * Report-Only até à validação dos relatórios reais no browser.
+ * A política CSP cobre todas as respostas do grupo web. O modo é controlado
+ * exclusivamente por CORE_CSP_MODO (off, report-only ou enforce).
  */
 class CabecalhosDeSeguranca
 {
@@ -34,60 +33,33 @@ class CabecalhosDeSeguranca
             $cabecalhos['Strict-Transport-Security'] = 'max-age=31536000';
         }
 
-        $rota = $request->route();
-        $nomeRota = $rota?->getName();
-        $acaoRota = $rota?->getActionName();
-        $acaoDoCore = is_string($acaoRota)
-            && str_starts_with($acaoRota, 'Modules\\Core\\Http\\Controllers\\');
+        // Este middleware é anexado ao grupo web: todas as respostas HTML
+        // recebem a mesma política, independentemente do nome da rota ou módulo.
+        // Assim, novas rotas não ficam acidentalmente fora da proteção CSP.
+        $modoCsp = config('core.seguranca.csp_modo', 'report-only');
+        if (! in_array($modoCsp, ['off', 'report-only', 'enforce'], true)) {
+            $modoCsp = 'report-only';
+        }
 
-        $rotaFaturacao = is_string($nomeRota) && str_starts_with($nomeRota, 'faturacao.');
-        $rotaModuloReportOnly = is_string($nomeRota) && (
-            str_starts_with($nomeRota, 'armazem.')
-            || str_starts_with($nomeRota, 'atelier.')
-            || str_starts_with($nomeRota, 'estudiomusica.')
-            || str_starts_with($nomeRota, 'subscricoes.')
-        );
-        $aplicarCsp = $nomeRota === 'inicio'
-            || $rotaFaturacao
-            || $rotaModuloReportOnly
-            || (is_string($nomeRota)
-                && (str_starts_with($nomeRota, 'core.')
-                    || str_starts_with($nomeRota, 'password.')
-                    || str_starts_with($nomeRota, 'verification.')))
-            || $acaoDoCore;
+        if (in_array($modoCsp, ['report-only', 'enforce'], true)) {
+            $politica = implode('; ', [
+                "default-src 'self'",
+                "base-uri 'self'",
+                "form-action 'self'",
+                "frame-ancestors 'self'",
+                "object-src 'none'",
+                "script-src 'self'",
+                "style-src 'self' https://fonts.bunny.net",
+                "font-src 'self' https://fonts.bunny.net data:",
+                "img-src 'self' data: blob:",
+                "connect-src 'self'",
+                'report-uri /api/csp-report',
+            ]);
 
-        if ($aplicarCsp) {
-            $modoCsp = config('core.seguranca.csp_modo', 'report-only');
-            if (! in_array($modoCsp, ['off', 'report-only', 'enforce'], true)) {
-                $modoCsp = 'report-only';
-            }
-
-            // Os módulos migrados entram primeiro em diagnóstico; só passam
-            // a enforce depois de validar fluxos e rever relatórios do browser.
-            if (($rotaFaturacao || $rotaModuloReportOnly) && $modoCsp !== 'off') {
-                $modoCsp = 'report-only';
-            }
-
-            if (in_array($modoCsp, ['report-only', 'enforce'], true)) {
-                $politica = implode('; ', [
-                    "default-src 'self'",
-                    "base-uri 'self'",
-                    "form-action 'self'",
-                    "frame-ancestors 'self'",
-                    "object-src 'none'",
-                    "script-src 'self'",
-                    "style-src 'self' https://fonts.bunny.net",
-                    "font-src 'self' https://fonts.bunny.net data:",
-                    "img-src 'self' data: blob:",
-                    "connect-src 'self'",
-                    'report-uri /api/csp-report',
-                ]);
-
-                $nomeCsp = $modoCsp === 'enforce'
-                    ? 'Content-Security-Policy'
-                    : 'Content-Security-Policy-Report-Only';
-                $cabecalhos[$nomeCsp] = $politica;
-            }
+            $nomeCsp = $modoCsp === 'enforce'
+                ? 'Content-Security-Policy'
+                : 'Content-Security-Policy-Report-Only';
+            $cabecalhos[$nomeCsp] = $politica;
         }
 
         foreach ($cabecalhos as $nome => $valor) {
