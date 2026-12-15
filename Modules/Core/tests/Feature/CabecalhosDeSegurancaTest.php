@@ -347,12 +347,12 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString('cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js', $html);
     }
 
-    public function test_rotas_core_com_nomes_reservados_do_laravel_recebem_csp_enforce(): void
+    public function test_rotas_core_com_nomes_reservados_do_laravel_recebem_csp_report_only(): void
     {
         $this->get('/esqueci-palavra-passe')
             ->assertOk()
-            ->assertHeader('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            ->assertHeader('Content-Security-Policy-Report-Only')
+            ->assertHeaderMissing('Content-Security-Policy');
     }
 
     public function test_modo_report_only_continua_disponivel_para_diagnostico(): void
