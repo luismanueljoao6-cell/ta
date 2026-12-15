@@ -6,6 +6,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 use Tests\TestCase;
 
 class CabecalhosDeSegurancaTest extends TestCase
@@ -39,12 +40,30 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertNotNull($politica);
         $this->assertStringContainsString("default-src 'self'", $politica);
         $this->assertStringContainsString("object-src 'none'", $politica);
-        $this->assertStringContainsString("script-src 'self'", $politica);
+        $this->assertStringContainsString("script-src 'nonce-", $politica);
+        $this->assertStringContainsString("'strict-dynamic'", $politica);
+        $this->assertStringContainsString("script-src-attr 'none'", $politica);
+        $this->assertStringContainsString("style-src-attr 'none'", $politica);
+        preg_match("/script-src 'nonce-([^']+)' 'strict-dynamic'/", $politica, $correspondenciaNonce);
+        $this->assertSame(Vite::cspNonce(), $correspondenciaNonce[1] ?? null);
         $this->assertStringNotContainsString('cdn.jsdelivr.net', $politica);
         $this->assertStringNotContainsString("'unsafe-inline'", $politica);
         $this->assertStringNotContainsString("'unsafe-eval'", $politica);
         $this->assertStringContainsString('report-uri /api/csp-report', $politica);
         $this->assertFalse($resposta->headers->has('Content-Security-Policy-Report-Only'));
+    }
+
+    public function test_nonce_csp_e_novo_em_cada_resposta(): void
+    {
+        $this->get('/login')->assertOk();
+        $primeiroNonce = Vite::cspNonce();
+
+        $this->get('/login')->assertOk();
+        $segundoNonce = Vite::cspNonce();
+
+        $this->assertNotNull($primeiroNonce);
+        $this->assertNotNull($segundoNonce);
+        $this->assertNotSame($primeiroNonce, $segundoNonce);
     }
 
     public function test_pagina_publica_inicial_recebe_csp_enforce(): void
@@ -144,6 +163,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         $html = $this->get('/login')->assertOk()->getContent();
         $this->assertStringNotContainsString('cdn.jsdelivr.net', $html);
         $this->assertStringContainsString('js/core-theme.js', $html);
+        preg_match('/<script\\b[^>]*core-theme\\.js[^>]*nonce="([^"]+)"/i', $html, $scriptComNonce);
+        $this->assertSame(Vite::cspNonce(), $scriptComNonce[1] ?? null);
 
         $javascript = File::get(base_path('resources/js/app.js'));
         $this->assertStringContainsString("const chaveTema = 'tema';", $javascript);
@@ -454,7 +475,7 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Content-Security-Policy-Report-Only');
 
         $this->assertStringContainsString(
-            "script-src 'self'",
+            "script-src 'nonce-",
             $resposta->headers->get('Content-Security-Policy')
         );
     }
