@@ -40,14 +40,6 @@ class PagamentoService
      */
     public function confirmar(Pagamento $pagamento, array $payloadBruto = [], ?User $confirmadoPor = null, ?string $valorRecebido = null): Pagamento
     {
-        if ($pagamento->estado === 'confirmado') {
-            Log::info('Pagamento já estava confirmado — notificação ignorada em segurança', [
-                'pagamento_id' => $pagamento->id,
-            ]);
-
-            return $pagamento;
-        }
-
         try {
             // Bypass explícito e intencional: esta operação é despoletada
             // pelo gateway (webhook) ou por um super admin — nenhum tem um
@@ -59,6 +51,15 @@ class PagamentoService
                     $pagamento = Pagamento::query()->lockForUpdate()->findOrFail($pagamento->id);
 
                     if ($pagamento->estado === 'confirmado') {
+                        // Mesmo uma repetição idempotente deve validar o valor
+                        // recebido: uma notificação divergente é uma anomalia
+                        // financeira, não uma repetição legítima.
+                        $this->validarValorRecebido($pagamento, $valorRecebido);
+
+                        Log::info('Pagamento já estava confirmado — repetição idempotente validada', [
+                            'pagamento_id' => $pagamento->id,
+                        ]);
+
                         return [$pagamento, collect(), null];
                     }
 
