@@ -16,9 +16,23 @@ class CabecalhosDeSeguranca
 {
     public function handle(Request $request, Closure $next): Response
     {
+        $aplicarCabecalhos = (bool) config('core.seguranca.cabecalhos', true);
+        $modoCsp = config('core.seguranca.csp_modo', 'report-only');
+        if (! in_array($modoCsp, ['off', 'report-only', 'enforce'], true)) {
+            $modoCsp = 'report-only';
+        }
+
+        $nonce = null;
+        if ($aplicarCabecalhos && $modoCsp !== 'off') {
+            // Um nonce novo por resposta autoriza apenas os scripts/estilos
+            // emitidos pela aplicação e impede reutilização entre pedidos.
+            Vite::useCspNonce();
+            $nonce = Vite::cspNonce();
+        }
+
         $resposta = $next($request);
 
-        if (! config('core.seguranca.cabecalhos', true)) {
+        if (! $aplicarCabecalhos) {
             return $resposta;
         }
 
@@ -36,20 +50,17 @@ class CabecalhosDeSeguranca
         // Este middleware é anexado ao grupo web: todas as respostas HTML
         // recebem a mesma política, independentemente do nome da rota ou módulo.
         // Assim, novas rotas não ficam acidentalmente fora da proteção CSP.
-        $modoCsp = config('core.seguranca.csp_modo', 'report-only');
-        if (! in_array($modoCsp, ['off', 'report-only', 'enforce'], true)) {
-            $modoCsp = 'report-only';
-        }
-
-        if (in_array($modoCsp, ['report-only', 'enforce'], true)) {
+        if ($nonce !== null) {
             $politica = implode('; ', [
                 "default-src 'self'",
                 "base-uri 'self'",
                 "form-action 'self'",
                 "frame-ancestors 'self'",
                 "object-src 'none'",
-                "script-src 'self'",
-                "style-src 'self' https://fonts.bunny.net",
+                "script-src 'nonce-{$nonce}' 'strict-dynamic'",
+                "script-src-attr 'none'",
+                "style-src 'self' 'nonce-{$nonce}' https://fonts.bunny.net",
+                "style-src-attr 'none'",
                 "font-src 'self' https://fonts.bunny.net data:",
                 "img-src 'self' data: blob:",
                 "connect-src 'self'",
