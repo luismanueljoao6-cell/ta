@@ -134,6 +134,28 @@ class WebhookInboxTest extends TestCase
         );
     }
 
+    public function test_webhook_repetido_com_valor_divergente_e_rejeitado_sem_alterar_a_subscricao(): void
+    {
+        $pagamento = $this->pagamentoPendente('820000007', '123456795');
+
+        $this->enviar('{"reference_id":"123456795","amount":"9900.00"}')->assertOk();
+        $terminaEm = Subscricao::withoutGlobalScopes()->find($pagamento->subscricao_id)->termina_em;
+
+        // Corpo diferente: deve entrar como novo evento, não como duplicado exacto.
+        $this->enviar('{"reference_id":"123456795","amount":"9900.01"}')->assertOk();
+
+        $eventos = WebhookEvento::query()->orderBy('id')->get();
+
+        $this->assertSame(2, $eventos->count());
+        $this->assertSame(WebhookEvento::PROCESSADO, $eventos[0]->estado);
+        $this->assertSame(WebhookEvento::REJEITADO, $eventos[1]->estado);
+        $this->assertSame('confirmado', Pagamento::withoutGlobalScopes()->find($pagamento->id)->estado);
+        $this->assertEquals(
+            $terminaEm,
+            Subscricao::withoutGlobalScopes()->find($pagamento->subscricao_id)->termina_em
+        );
+    }
+
     public function test_webhook_autenticado_mas_ilegivel_fica_guardado_para_revisao(): void
     {
         $this->enviar('{"sem_referencia":true}')->assertOk();
