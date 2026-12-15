@@ -13,7 +13,7 @@ Base de implementação: 1d3eb30ffce827e79f45b9c5037d8165beebdd2d.
 
 ## Fora do âmbito
 
-Não altera a política de retenção de documentos, a configuração de multi-tenancy, as permissões dos módulos, a CSP, a API nem a integração fiscal. Não elimina C.sh, que permanece como script de trabalho do CORE-06.
+Não altera a política de retenção de documentos, a configuração de multi-tenancy, as permissões dos módulos, a CSP, a API nem a integração fiscal. O script auxiliar C.sh foi removido da raiz; a evolução do CORE-06 deve continuar pelas branches e PRs versionados, sem depender de scripts locais de aplicação de alterações.
 
 ## Validação
 
