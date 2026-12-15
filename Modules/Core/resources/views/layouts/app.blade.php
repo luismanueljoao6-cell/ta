@@ -18,7 +18,7 @@
     @endphp
     {{-- Core, Faturação, Armazém, Atelier, Estúdio de Música e Subscrições já usam interações externas. --}}
     @if (! $rotaSemAlpine)
-        <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js" defer></script>
+        <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js" nonce="{{ \\Illuminate\\Support\\Facades\\Vite::cspNonce() }}" defer></script>
     @endif
 </head>
 <body class="h-full bg-slate-50 font-sans text-slate-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
