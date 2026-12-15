@@ -57,6 +57,7 @@ class CabecalhosDeSeguranca
                 "base-uri 'self'",
                 "form-action 'self'",
                 "frame-ancestors 'self'",
+                "frame-src 'self' https://www.youtube.com https://open.spotify.com",
                 "object-src 'none'",
                 "script-src 'nonce-{$nonce}' 'strict-dynamic'",
                 "script-src-attr 'none'",
