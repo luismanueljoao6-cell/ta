@@ -708,6 +708,7 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeader('Content-Security-Policy')
             ->assertHeaderMissing('Content-Security-Policy-Report-Only');
     }
+
     public function test_todas_as_tags_script_manualmente_emitidas_tem_nonce(): void
     {
         $diretorios = [
@@ -771,5 +772,4 @@ class CabecalhosDeSegurancaTest extends TestCase
             );
         }
     }
-
 }
