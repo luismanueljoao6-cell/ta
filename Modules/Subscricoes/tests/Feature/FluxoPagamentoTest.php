@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Services\TenantService;
 use Modules\Subscricoes\Models\Pagamento;
@@ -187,6 +188,69 @@ class FluxoPagamentoTest extends TestCase
         $this->assertSame('ativa', $resultado->estado_subscricao);
         $this->assertSame('ativa', $empresa->fresh()->estado_subscricao);
         $this->assertTrue($empresa->fresh()->temAcesso());
+    }
+
+    public function test_reconciliacao_durante_criacao_inicial_invalida_e_cancela_referencia_remota(): void
+    {
+        $empresa = $this->criarEmpresa('200000009', 'trial');
+        $plano = $this->criarPlano('inicial-corrida-reconciliacao');
+
+        $gateway = new class implements GatewayPagamentoInterface
+        {
+            public bool $cancelada = false;
+
+            public function identificador(): string
+            {
+                return 'gateway-teste-corrida-inicial';
+            }
+
+            public function gerarReferencia(Pagamento $pagamento): array
+            {
+                // Simula uma chamada externa que ficou suspensa até a rotina
+                // de reconciliação considerar abandonada a preparação.
+                Pagamento::withoutGlobalScopes()
+                    ->whereKey($pagamento->id)
+                    ->update(['created_at' => now()->subMinutes(16)]);
+
+                Artisan::call('subscricoes:reconciliar');
+
+                return [
+                    'referencia_externa' => 'REF-INVALIDADA-NA-CRIACAO',
+                    'payload' => ['ok' => true],
+                ];
+            }
+
+            public function cancelarReferencia(Pagamento $pagamento): void
+            {
+                $this->cancelada = true;
+            }
+
+            public function validarPedidoWebhook(Request $request): bool
+            {
+                return true;
+            }
+
+            public function interpretarNotificacao(Request $request): array
+            {
+                return [
+                    'referencia_externa' => $request->input('reference'),
+                    'estado' => 'confirmado',
+                    'payload' => [],
+                ];
+            }
+        };
+
+        $this->app->instance(GatewayPagamentoInterface::class, $gateway);
+        $this->app->forgetInstance(SubscricaoService::class);
+
+        $pagamento = app(SubscricaoService::class)->iniciar($empresa, $plano);
+        $pagamento->refresh();
+
+        $this->assertSame('expirado', $pagamento->estado);
+        $this->assertSame('REF-INVALIDADA-NA-CRIACAO', $pagamento->referencia_externa);
+        $this->assertSame('cancelada', $pagamento->subscricao->fresh()->estado);
+        $this->assertTrue($gateway->cancelada);
+        $this->assertSame('trial', $empresa->fresh()->estado_subscricao);
     }
 
     public function test_cancelar_renovacao_durante_resposta_do_gateway_invalida_pagamento(): void
