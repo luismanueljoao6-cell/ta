@@ -162,7 +162,8 @@ jobs:
 
 
   e2e-csp:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 ainda não suporta a imagem ubuntu-latest 26.04 do runner.
+    runs-on: ubuntu-24.04
     env:
       APP_ENV: testing
       APP_DEBUG: 'false'
