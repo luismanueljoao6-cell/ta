@@ -3,6 +3,7 @@
 namespace Modules\Subscricoes\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Core\Services\TenantManager;
 use Modules\Subscricoes\Jobs\ProcessarPagamentoConfirmadoJob;
@@ -85,25 +86,56 @@ class ReconciliarPagamentosCommand extends Command
     protected function descartarPagamentosSemReferencia(): int
     {
         $total = 0;
+        $limite = now()->subMinutes(15);
 
         Pagamento::query()
             ->where('estado', 'pendente')
             ->whereNull('referencia_externa')
-            ->where('created_at', '<', now()->subMinutes(15))
-            ->with('subscricao')
-            ->chunkById(100, function ($pagamentos) use (&$total) {
-                foreach ($pagamentos as $pagamento) {
+            ->where('created_at', '<', $limite)
+            ->select('id')
+            ->chunkById(100, function ($pagamentos) use (&$total, $limite) {
+                foreach ($pagamentos as $candidato) {
                     try {
-                        $pagamento->update(['estado' => 'expirado']);
+                        $descartado = DB::transaction(function () use ($candidato, $limite): bool {
+                            // Mesmo lock order usado na confirmação: pagamento e depois subscrição.
+                            // A leitura inicial do chunk é apenas uma lista de candidatos;
+                            // o estado e a idade são sempre revalidados sob lock.
+                            $pagamento = Pagamento::query()
+                                ->lockForUpdate()
+                                ->find($candidato->id);
 
-                        if ($pagamento->subscricao?->estado === 'pendente') {
-                            $pagamento->subscricao->update(['estado' => 'cancelada', 'cancelada_em' => now()]);
+                            if (
+                                ! $pagamento
+                                || $pagamento->estado !== 'pendente'
+                                || $pagamento->referencia_externa !== null
+                                || $pagamento->created_at === null
+                                || $pagamento->created_at->gte($limite)
+                            ) {
+                                return false;
+                            }
+
+                            $subscricao = $pagamento->subscricao()
+                                ->lockForUpdate()
+                                ->first();
+
+                            $pagamento->update(['estado' => 'expirado']);
+
+                            if ($subscricao?->estado === 'pendente') {
+                                $subscricao->update([
+                                    'estado' => 'cancelada',
+                                    'cancelada_em' => now(),
+                                ]);
+                            }
+
+                            return true;
+                        });
+
+                        if ($descartado) {
+                            $total++;
                         }
-
-                        $total++;
                     } catch (Throwable $e) {
                         Log::error('Reconciliação: falha ao descartar pagamento sem referência', [
-                            'pagamento_id' => $pagamento->id,
+                            'pagamento_id' => $candidato->id,
                             'erro_tipo' => get_class($e),
                         ]);
                     }
