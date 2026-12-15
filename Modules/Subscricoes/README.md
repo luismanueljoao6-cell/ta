@@ -186,7 +186,7 @@ a uma validação financeira em produção.
 ## Operação e reconciliação
 
 - **Caixa de entrada de webhooks** (`webhook_eventos`): todo o webhook autenticado é guardado antes de ser confirmado ao gateway; reenvios idênticos são deduplicados.
-- `php artisan subscricoes:reconciliar` — reprocessa webhooks pendentes, repete cancelamentos remotos falhados e lista anomalias (código de saída 1 se houver). Corre de 10 em 10 min no scheduler. Use `--resolver=ID` para marcar um evento tratado manualmente.
+- `php artisan subscricoes:reconciliar` — reprocessa webhooks pendentes, repete cancelamentos remotos falhados e lista anomalias (código de saída 1 se houver). Corre de 10 em 10 min no scheduler. **Cuidado com `--resolver=ID`:** no estado atual, o comando altera diretamente o estado do evento para `resolvido`; não confirma nem aplica qualquer pagamento, não exige justificação/comprovativo e não cria registo de auditoria dessa resolução. Só deve ser usado depois de a equipa confirmar o caso fora da aplicação e registar a evidência noutro sistema controlado. A resolução auditável dentro da aplicação é uma melhoria pendente.
 - `php artisan subscricoes:saude` — verifica scheduler, fila e webhooks por processar (de hora a hora).
 - Requer `php artisan queue:work` e `php artisan schedule:run` (cron) ativos.
 - Renovações: `SUBSCRICOES_RENOVACAO_PRECO=contratado|atual`.
