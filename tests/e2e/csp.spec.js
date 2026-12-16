@@ -122,11 +122,11 @@ test('um código de segundo fator inválido não autentica a conta', async ({ pa
     await page.locator('#password').fill('Senha-E2E-2026!');
     await page.getByRole('button', { name: 'Entrar' }).click();
 
-    await expect(page).toHaveURL(/\\/dois-fatores\\/desafio$/);
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
     await page.locator('#codigo').fill('000000');
     await page.getByRole('button', { name: 'Verificar' }).click();
 
-    await expect(page).toHaveURL(/\\/dois-fatores\\/desafio$/);
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
     await expect(page.getByText('O código indicado não é válido.')).toBeVisible();
     await expect(page.locator('#codigo')).toBeVisible();
 });
