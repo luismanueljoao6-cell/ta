@@ -33,8 +33,9 @@ Route::middleware('guest')->group(function () {
     // 2.º passo do login para contas com 2FA (só se chega aqui com a palavra-passe certa).
     Route::get('/dois-fatores/desafio', [DesafioDoisFatoresController::class, 'create'])
         ->name('core.2fa.desafio');
+    // O controlador aplica limites próprios por utilizador+IP e por utilizador.
+    // Evita throttle genérico partilhado com outras rotas e mantém a proteção 2FA.
     Route::post('/dois-fatores/desafio', [DesafioDoisFatoresController::class, 'store'])
-        ->middleware('throttle:10,1')
         ->name('core.2fa.desafio.store');
 
     // Recuperação de palavra-passe. Nomes password.* são os que o Laravel espera.
