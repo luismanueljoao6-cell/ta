@@ -44,7 +44,7 @@ class E2ECspSeeder extends Seeder
                 'two_factor_secret' => $segredo,
                 'two_factor_confirmed_at' => now(),
                 'two_factor_recovery_codes' => [
-                    hash_hmac('sha256', 'E2E-RECUPERACAO', (string) config('app.key')),
+                    hash_hmac('sha256', 'E2ERECUPXY', (string) config('app.key')),
                 ],
                 'two_factor_ultimo_passo' => null,
             ])->save();
