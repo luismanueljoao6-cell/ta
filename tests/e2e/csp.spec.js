@@ -95,7 +95,7 @@ test('a conta autenticada consegue listar e revogar apenas a sessão remota', as
     await expect(dispositivos).toContainText('Este dispositivo');
     await expect(dispositivos).toContainText('Outro dispositivo');
 
-    const sessaoRemota = page.locator('form[action="/conta/seguranca/sessoes/revogar"]');
+    const sessaoRemota = page.locator('form[action$="/conta/seguranca/sessoes/revogar"]');
     await expect(sessaoRemota).toHaveCount(1);
     await sessaoRemota.locator('input[name="password"]').fill('Senha-E2E-2026!');
     await sessaoRemota.getByRole('button', { name: 'Terminar sessão' }).click();
