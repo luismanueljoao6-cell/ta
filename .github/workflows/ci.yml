@@ -217,3 +217,14 @@ jobs:
 
       - name: Testes reais de navegador — CSP e interações de autenticação
         run: npx playwright test
+
+      - name: Guardar evidências Playwright em caso de falha
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-e2e-csp
+          path: |
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7

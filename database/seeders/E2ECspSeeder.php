@@ -12,12 +12,12 @@ class E2ECspSeeder extends Seeder
 {
     public function run(): void
     {
-        $empresa = Empresa::firstOrCreate(
+        $empresa = Empresa::updateOrCreate(
             ['nif' => '570000086'],
             ['nome_comercial' => 'Empresa E2E de Segurança'],
         );
 
-        $utilizador = User::firstOrCreate(
+        $utilizador = User::updateOrCreate(
             ['email' => 'e2e-seguranca@teste.ao'],
             [
                 'empresa_id' => $empresa->id,
@@ -27,7 +27,7 @@ class E2ECspSeeder extends Seeder
             ],
         );
 
-        $utilizadorComDoisFatores = User::firstOrCreate(
+        $utilizadorComDoisFatores = User::updateOrCreate(
             ['email' => 'e2e-2fa@teste.ao'],
             [
                 'empresa_id' => $empresa->id,
@@ -37,18 +37,22 @@ class E2ECspSeeder extends Seeder
             ],
         );
 
-        if (! $utilizadorComDoisFatores->temDoisFatoresAtivos()) {
-            $servicoDoisFatores = app(DoisFatoresService::class);
-            $segredo = $servicoDoisFatores->gerarSegredo();
-            $utilizadorComDoisFatores->forceFill([
-                'two_factor_secret' => $segredo,
-                'two_factor_confirmed_at' => now(),
-                'two_factor_recovery_codes' => [
-                    hash_hmac('sha256', 'E2ERECUPXY', (string) config('app.key')),
-                ],
-                'two_factor_ultimo_passo' => null,
-            ])->save();
-        }
+        // Repor sempre a fixture: cada execução começa com o mesmo estado.
+        $servicoDoisFatores = app(DoisFatoresService::class);
+
+        $utilizadorComDoisFatores->forceFill([
+            'two_factor_secret' => $servicoDoisFatores->gerarSegredo(),
+            'two_factor_confirmed_at' => now(),
+            'two_factor_recovery_codes' => [
+                hash_hmac(
+                    'sha256',
+                    'E2ERECUPXY',
+                    (string) config('app.key'),
+                ),
+            ],
+            'two_factor_ultimo_passo' => null,
+        ])->save();
+
         DB::table('sessions')->updateOrInsert(
             ['id' => str_repeat('a', 40)],
             [
