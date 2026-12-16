@@ -115,3 +115,18 @@ test('a palavra-passe não autentica a conta sem concluir o desafio de 2FA', asy
     await expect(page.getByRole('heading', { name: 'Verificação em dois passos' })).toBeVisible();
     await expect(page.locator('#codigo')).toBeVisible();
 });
+
+test('um código de segundo fator inválido não autentica a conta', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-2fa@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\\/dois-fatores\\/desafio$/);
+    await page.locator('#codigo').fill('000000');
+    await page.getByRole('button', { name: 'Verificar' }).click();
+
+    await expect(page).toHaveURL(/\\/dois-fatores\\/desafio$/);
+    await expect(page.getByText('O código indicado não é válido.')).toBeVisible();
+    await expect(page.locator('#codigo')).toBeVisible();
+});
