@@ -1,11 +1,11 @@
 <?php
 
-namespace Database\\Seeders;
+namespace Database\Seeders;
 
-use Illuminate\\Database\\Seeder;
-use Illuminate\\Support\\Facades\\DB;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Core\\Models\\User;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
 
 class E2ECspSeeder extends Seeder
 {
@@ -22,7 +22,6 @@ class E2ECspSeeder extends Seeder
                 'empresa_id' => $empresa->id,
                 'name' => 'Utilizador E2E Segurança',
                 'password' => 'Senha-E2E-2026!',
-                'email_verified_at' => now(),
                 'ativo' => true,
             ],
         );
@@ -32,7 +31,7 @@ class E2ECspSeeder extends Seeder
             [
                 'user_id' => $utilizador->id,
                 'ip_address' => '192.0.2.86',
-                'user_agent' => 'Playwright E2E — sessão remota de teste',
+                'user_agent' => 'Playwright E2E - sessao remota de teste',
                 'payload' => base64_encode(serialize([])),
                 'last_activity' => now()->timestamp,
             ],
