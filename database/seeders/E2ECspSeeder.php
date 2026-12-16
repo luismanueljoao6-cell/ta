@@ -41,7 +41,7 @@ class E2ECspSeeder extends Seeder
         $servicoDoisFatores = app(DoisFatoresService::class);
 
         $utilizadorComDoisFatores->forceFill([
-            'two_factor_secret' => $servicoDoisFatores->gerarSegredo(),
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
             'two_factor_confirmed_at' => now(),
             'two_factor_recovery_codes' => [
                 hash_hmac(

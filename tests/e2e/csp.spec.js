@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { createHmac } from 'node:crypto';
+
 
 const paginasPublicas = [
     { caminho: '/', titulo: 'Um só sistema para gerir o teu negócio' },
@@ -6,6 +8,48 @@ const paginasPublicas = [
     { caminho: '/registo', titulo: 'Regista a tua empresa' },
     { caminho: '/esqueci-palavra-passe', titulo: 'Recuperar palavra-passe' },
 ];
+
+
+const segredoTOTP = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+function gerarTOTP(segredo, instante = Math.floor(Date.now() / 1000)) {
+    const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const normalizado = segredo.replace(/=+$/, '');
+    let bits = '';
+
+    for (const caractere of normalizado) {
+        const valor = alfabeto.indexOf(caractere);
+
+        if (valor < 0) {
+            throw new Error('Segredo Base32 inválido.');
+        }
+
+        bits += valor.toString(2).padStart(5, '0');
+    }
+
+    const bytes = [];
+
+    for (let i = 0; i + 8 <= bits.length; i += 8) {
+        bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    }
+
+    const chave = Buffer.from(bytes);
+    const passo = Math.floor(instante / 30);
+    const contador = Buffer.alloc(8);
+    contador.writeBigUInt64BE(BigInt(passo));
+
+    const hash = createHmac('sha1', chave).update(contador).digest();
+    const deslocamento = hash[hash.length - 1] & 0x0f;
+
+    const valor = (
+        ((hash[deslocamento] & 0x7f) << 24) |
+        (hash[deslocamento + 1] << 16) |
+        (hash[deslocamento + 2] << 8) |
+        hash[deslocamento + 3]
+    ) >>> 0;
+
+    return String(valor % 1_000_000).padStart(6, '0');
+}
 
 test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -156,6 +200,37 @@ test('um código de recuperação autentica uma vez e não pode ser reutilizado'
     await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
 
     await page.locator('#codigo').fill('E2ERECUPXY');
+    await page.getByRole('button', { name: 'Verificar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+    await expect(page.getByText('O código indicado não é válido.')).toBeVisible();
+});
+
+
+test('um TOTP válido autentica e o mesmo código não pode ser reutilizado', async ({ page }) => {
+    const codigo = gerarTOTP(segredoTOTP);
+
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-2fa@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+    await page.locator('#codigo').fill(codigo);
+    await page.getByRole('button', { name: 'Verificar' }).click();
+
+    await expect(page).toHaveURL(/\/painel$/);
+
+    // Iniciar uma nova autenticação sem reutilizar a sessão anterior.
+    await page.context().clearCookies();
+
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-2fa@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+    await page.locator('#codigo').fill(codigo);
     await page.getByRole('button', { name: 'Verificar' }).click();
 
     await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
