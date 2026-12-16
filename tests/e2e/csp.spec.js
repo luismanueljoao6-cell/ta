@@ -130,3 +130,34 @@ test('um código de segundo fator inválido não autentica a conta', async ({ pa
     await expect(page.getByText('O código indicado não é válido.')).toBeVisible();
     await expect(page.locator('#codigo')).toBeVisible();
 });
+
+test('um código de recuperação autentica uma vez e não pode ser reutilizado', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-2fa@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+
+    await page.locator('#codigo').fill('E2ERECUPXY');
+    await page.getByRole('button', { name: 'Verificar' }).click();
+
+    await expect(page).toHaveURL(/\/painel$/);
+    await expect(page.getByText(/Entraste com um código de recuperação\. Restam 0\./)).toBeVisible();
+
+    // Elimina o cookie para iniciar uma nova autenticação independente.
+    await page.context().clearCookies();
+
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-2fa@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+
+    await page.locator('#codigo').fill('E2ERECUPXY');
+    await page.getByRole('button', { name: 'Verificar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+    await expect(page.getByText('O código indicado não é válido.')).toBeVisible();
+});
