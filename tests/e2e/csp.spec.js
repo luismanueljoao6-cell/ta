@@ -105,3 +105,13 @@ test('a conta autenticada consegue listar e revogar apenas a sessão remota', as
     await expect(dispositivos.locator('form[action$="/conta/seguranca/sessoes/revogar"]')).toHaveCount(0);
     await expect(dispositivos.getByText('Este dispositivo')).toBeVisible();
 });
+test('a palavra-passe não autentica a conta sem concluir o desafio de 2FA', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-2fa@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\/dois-fatores\/desafio$/);
+    await expect(page.getByRole('heading', { name: 'Verificação em dois passos' })).toBeVisible();
+    await expect(page.locator('#codigo')).toBeVisible();
+});
