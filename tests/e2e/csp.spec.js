@@ -80,3 +80,27 @@ test('a seleção de Atelier inclui Faturação automaticamente no registo', asy
     await expect(faturacao).toBeEnabled();
     await expect(faturacao).toBeChecked();
 });
+
+
+test('a conta autenticada consegue listar e revogar apenas a sessão remota', async ({ page }) => {
+    await page.goto('/login');
+    await page.locator('#email').fill('e2e-seguranca@teste.ao');
+    await page.locator('#password').fill('Senha-E2E-2026!');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    await expect(page).toHaveURL(/\/painel$/);
+    await page.goto('/conta/seguranca');
+
+    const dispositivos = page.getByRole('heading', { name: 'Dispositivos com sessão iniciada' }).locator('..');
+    await expect(dispositivos).toContainText('Este dispositivo');
+    await expect(dispositivos).toContainText('Outro dispositivo');
+
+    const sessaoRemota = page.locator('form[action="/conta/seguranca/sessoes/revogar"]');
+    await expect(sessaoRemota).toHaveCount(1);
+    await sessaoRemota.locator('input[name="password"]').fill('Senha-E2E-2026!');
+    await sessaoRemota.getByRole('button', { name: 'Terminar sessão' }).click();
+
+    await expect(page.getByText('A sessão selecionada foi terminada.')).toBeVisible();
+    await expect(page.getByText('Outro dispositivo')).toHaveCount(0);
+    await expect(page.getByText('Este dispositivo')).toBeVisible();
+});
