@@ -343,10 +343,12 @@ class UtilizadorController extends Controller
 
         $mensagem = 'A configuração 2FA foi reposta e os tokens de API foram revogados. O utilizador terá de configurar novamente a verificação em dois passos.';
 
-        if ($sessoesRevogadas) {
-            $mensagem .= ' As sessões web também foram terminadas.';
+        if ($sessoesRevogadas === null) {
+            $mensagem .= ' Não foi possível gerir as sessões web: confirma se SESSION_DRIVER=database e se a tabela de sessões existe.';
+        } elseif ($sessoesRevogadas > 0) {
+            $mensagem .= " Foram terminadas {$sessoesRevogadas} sessão(ões) web.";
         } else {
-            $mensagem .= ' Não foi possível terminar as sessões web: confirma se SESSION_DRIVER=database e se a tabela de sessões existe.';
+            $mensagem .= ' Não existiam sessões web ativas para terminar.';
         }
 
         return back()->with('sucesso', $mensagem);
