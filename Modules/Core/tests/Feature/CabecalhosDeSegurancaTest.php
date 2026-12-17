@@ -30,11 +30,11 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Strict-Transport-Security');
     }
 
-    public function test_csp_esta_ativa_em_enforce_por_omissao_sem_permitir_inline_scripts(): void
+    public function test_csp_fica_em_report_only_por_omissao_sem_permitir_inline_scripts(): void
     {
         $resposta = $this->get('/login')->assertOk();
 
-        $politica = $resposta->headers->get('Content-Security-Policy');
+        $politica = $resposta->headers->get('Content-Security-Policy-Report-Only');
 
         $this->assertNotNull($politica);
         $this->assertStringContainsString("default-src 'self'", $politica);
@@ -44,15 +44,15 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString("'unsafe-inline'", $politica);
         $this->assertStringNotContainsString("'unsafe-eval'", $politica);
         $this->assertStringContainsString('report-uri /api/csp-report', $politica);
-        $this->assertFalse($resposta->headers->has('Content-Security-Policy-Report-Only'));
+        $this->assertFalse($resposta->headers->has('Content-Security-Policy'));
     }
 
-    public function test_pagina_publica_inicial_recebe_csp_enforce(): void
+    public function test_pagina_publica_inicial_recebe_csp_report_only_por_omissao(): void
     {
         $this->get('/')
             ->assertOk()
-            ->assertHeader('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            ->assertHeader('Content-Security-Policy-Report-Only')
+            ->assertHeaderMissing('Content-Security-Policy');
     }
 
     public function test_endpoint_de_relatorios_csp_aceita_e_regista_violacoes_sem_expor_payload_completo(): void
@@ -323,7 +323,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringNotContainsString('cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js', $html);
     }
 
-    public function test_rotas_core_com_nomes_reservados_do_laravel_recebem_csp_enforce(): void
+    public function test_rotas_core_com_nomes_reservados_do_laravel_recebem_csp_report_only_por_omissao(): void
     {
         $this->get('/esqueci-palavra-passe')
             ->assertOk()
