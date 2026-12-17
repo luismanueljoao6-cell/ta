@@ -91,7 +91,7 @@ class SessaoDispositivoServiceTest extends TestCase
         $this->guardarSessao('sessao-dois', $user);
         $this->guardarSessao('sessao-outro', $outro);
 
-        $this->assertTrue(app(SessaoDispositivoService::class)->revogarTodas($user));
+        $this->assertSame(2, app(SessaoDispositivoService::class)->revogarTodas($user));
         $this->assertDatabaseMissing('sessions', ['id' => 'sessao-um']);
         $this->assertDatabaseMissing('sessions', ['id' => 'sessao-dois']);
         $this->assertDatabaseHas('sessions', ['id' => 'sessao-outro']);
@@ -106,6 +106,6 @@ class SessaoDispositivoServiceTest extends TestCase
 
         $this->assertFalse($servico->disponivel());
         $this->assertCount(0, $servico->listar($user, 'sessao-atual'));
-        $this->assertFalse($servico->revogarTodas($user));
+        $this->assertNull($servico->revogarTodas($user));
     }
 }
