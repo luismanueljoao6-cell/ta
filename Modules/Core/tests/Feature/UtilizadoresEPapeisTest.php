@@ -262,7 +262,7 @@ class UtilizadoresEPapeisTest extends TestCase
         $this->actingAs($admin)
             ->post(route('core.utilizadores.repor-2fa', $alvo), ['password' => 'Senha-Forte-123!'])
             ->assertSessionHas('sucesso')
-            ->assertSessionHas('sucesso', fn (string $mensagem): bool => str_contains($mensagem, 'As sessões web também foram terminadas.'));
+            ->assertSessionHas('sucesso', fn (string $mensagem): bool => str_contains($mensagem, 'Foram terminadas 2 sessão(ões) web.'));
 
         $this->assertDatabaseMissing('sessions', ['id' => 'sessao-alvo-atual']);
         $this->assertDatabaseMissing('sessions', ['id' => 'sessao-alvo-remota']);
