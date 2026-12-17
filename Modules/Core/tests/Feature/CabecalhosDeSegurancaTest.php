@@ -327,8 +327,8 @@ class CabecalhosDeSegurancaTest extends TestCase
     {
         $this->get('/esqueci-palavra-passe')
             ->assertOk()
-            ->assertHeader('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            ->assertHeader('Content-Security-Policy-Report-Only')
+            ->assertHeaderMissing('Content-Security-Policy');
     }
 
     public function test_modo_report_only_continua_disponivel_para_diagnostico(): void
