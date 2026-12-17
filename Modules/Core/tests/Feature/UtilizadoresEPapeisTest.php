@@ -3,6 +3,7 @@
 namespace Modules\Core\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Core\Contracts\LimitesDaEmpresa;
 use Modules\Core\Models\Empresa;
@@ -227,6 +228,45 @@ class UtilizadoresEPapeisTest extends TestCase
         $this->assertNull($atual->two_factor_confirmed_at);
         $this->assertNull($atual->two_factor_ultimo_passo);
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertDatabaseHas('activity_log', [
+            'description' => 'utilizador.2fa.reposto',
+            'subject_type' => User::class,
+            'subject_id' => $alvo->id,
+        ]);
+    }
+
+    public function test_reposicao_administrativa_2fa_revoga_todas_as_sessoes_web_do_alvo(): void
+    {
+        config(['session.driver' => 'database']);
+
+        $empresa = $this->criarEmpresa('500000018');
+        $admin = $this->criarUtilizador($empresa);
+        $alvo = $this->criarUtilizador($empresa, 'Utilizador');
+        $outro = $this->criarUtilizador($this->criarEmpresa('500000019'), 'Utilizador');
+
+        $guardarSessao = function (string $id, User $utilizador): void {
+            DB::table('sessions')->insert([
+                'id' => $id,
+                'user_id' => $utilizador->id,
+                'ip_address' => '192.0.2.10',
+                'user_agent' => 'Teste de revogação administrativa',
+                'payload' => '{}',
+                'last_activity' => now()->timestamp,
+            ]);
+        };
+
+        $guardarSessao('sessao-alvo-atual', $alvo);
+        $guardarSessao('sessao-alvo-remota', $alvo);
+        $guardarSessao('sessao-outro-utilizador', $outro);
+
+        $this->actingAs($admin)
+            ->post(route('core.utilizadores.repor-2fa', $alvo), ['password' => 'Senha-Forte-123!'])
+            ->assertSessionHas('sucesso')
+            ->assertSessionHas('sucesso', fn (string $mensagem): bool => str_contains($mensagem, 'As sessões web também foram terminadas.'));
+
+        $this->assertDatabaseMissing('sessions', ['id' => 'sessao-alvo-atual']);
+        $this->assertDatabaseMissing('sessions', ['id' => 'sessao-alvo-remota']);
+        $this->assertDatabaseHas('sessions', ['id' => 'sessao-outro-utilizador']);
         $this->assertDatabaseHas('activity_log', [
             'description' => 'utilizador.2fa.reposto',
             'subject_type' => User::class,
