@@ -97,6 +97,15 @@ class SessaoDispositivoServiceTest extends TestCase
         $this->assertDatabaseHas('sessions', ['id' => 'sessao-outro']);
     }
 
+    public function test_revogar_todas_devolve_zero_quando_o_utilizador_nao_tem_sessoes(): void
+    {
+        config(['session.driver' => 'database']);
+
+        $user = $this->criarUtilizador('570000107');
+
+        $this->assertSame(0, app(SessaoDispositivoService::class)->revogarTodas($user));
+    }
+
     public function test_nao_finge_gerir_sessoes_quando_o_driver_nao_e_database(): void
     {
         config(['session.driver' => 'file']);
