@@ -163,7 +163,7 @@ jobs:
     env:
       APP_ENV: testing
       DB_CONNECTION: sqlite
-      DB_DATABASE: ${{ runner.temp }}/csp-e2e.sqlite
+      DB_DATABASE: /tmp/csp-e2e.sqlite
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
