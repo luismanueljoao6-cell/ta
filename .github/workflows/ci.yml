@@ -160,6 +160,14 @@ jobs:
   e2e-csp:
     needs: qualidade
     runs-on: ubuntu-24.04
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ${{ runner.temp }}/csp-e2e.sqlite
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      E2E_CSP_EMAIL: csp-e2e@teste.invalid
     steps:
       - uses: actions/checkout@v4
 
@@ -182,5 +190,15 @@ jobs:
 
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
+      - name: Preparar base de dados E2E isolada
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch "$DB_DATABASE"
+          printf 'E2E_CSP_PASSWORD=%s\\n' "$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
+      - name: Migrar base de dados E2E
+        run: php artisan migrate:fresh --force
+      - name: Criar utilizador E2E descartável
+        run: php artisan db:seed --class="Database\\Seeders\\E2ECspSeeder" --force
       - run: npx playwright test tests/e2e/csp.spec.js
 
