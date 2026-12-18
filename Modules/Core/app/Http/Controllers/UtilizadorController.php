@@ -297,43 +297,57 @@ class UtilizadorController extends Controller
         abort_unless($admin->isNot($utilizador), 403);
         abort_unless((int) $admin->empresa_id === (int) $utilizador->empresa_id, 403);
 
-        $sessoesRevogadas = DB::transaction(function () use ($admin, $utilizador) {
-            $empresa = Empresa::query()->lockForUpdate()->findOrFail($admin->empresa_id);
+        try {
+            $sessoesRevogadas = DB::transaction(function () use ($admin, $utilizador) {    
+                $empresa = Empresa::query()->lockForUpdate()->findOrFail($admin->empresa_id);
+    
+                $atorAtual = User::query()
+                    ->where('empresa_id', $empresa->id)
+                    ->lockForUpdate()
+                    ->findOrFail($admin->id);
+    
+                abort_unless(
+                    $atorAtual->ativo
+                        && Acesso::pode($atorAtual, PapeisCore::UTILIZADORES_2FA_REPOR),
+                    403,
+                );
+    
+                $alvo = User::query()
+                    ->where('empresa_id', $empresa->id)
+                    ->lockForUpdate()
+                    ->findOrFail($utilizador->id);
+    
+                app(DoisFatoresService::class)->reporPorAdministrador($alvo);
+                $sessoesRevogadas = app(SessaoDispositivoService::class)->revogarTodas($alvo);
+    
+                $this->auditoria->record(
+                    'utilizador.2fa.reposto',
+                    [
+                        'empresa_id' => $empresa->id,
+                        'utilizador_id' => $alvo->id,
+                        'reposto_por_id' => $atorAtual->id,
+                        'sessoes_revogadas' => $sessoesRevogadas,
+                    ],
+                    $alvo,
+                    $atorAtual,
+                    'autorizacao',
+                );
+    
+                return $sessoesRevogadas;
+            
+            });
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            Log::error('Falha ao repor 2FA e revogar sessões do utilizador.', [
+                'ator_id' => $admin->id,
+                'utilizador_id' => $utilizador->id,
+                'empresa_id' => $admin->empresa_id,
+                'erro_tipo' => $e::class,
+            ]);
 
-            $atorAtual = User::query()
-                ->where('empresa_id', $empresa->id)
-                ->lockForUpdate()
-                ->findOrFail($admin->id);
-
-            abort_unless(
-                $atorAtual->ativo
-                    && Acesso::pode($atorAtual, PapeisCore::UTILIZADORES_2FA_REPOR),
-                403,
-            );
-
-            $alvo = User::query()
-                ->where('empresa_id', $empresa->id)
-                ->lockForUpdate()
-                ->findOrFail($utilizador->id);
-
-            app(DoisFatoresService::class)->reporPorAdministrador($alvo);
-            $sessoesRevogadas = app(SessaoDispositivoService::class)->revogarTodas($alvo);
-
-            $this->auditoria->record(
-                'utilizador.2fa.reposto',
-                [
-                    'empresa_id' => $empresa->id,
-                    'utilizador_id' => $alvo->id,
-                    'reposto_por_id' => $atorAtual->id,
-                    'sessoes_revogadas' => $sessoesRevogadas,
-                ],
-                $alvo,
-                $atorAtual,
-                'autorizacao',
-            );
-
-            return $sessoesRevogadas;
-        });
+            return back()->with('erro', 'Não foi possível concluir a reposição do 2FA e a revogação das sessões. Nenhuma alteração transacional foi confirmada; tenta novamente.');
+        }
 
         Log::info('Administrador repôs a autenticação em dois fatores de um utilizador.', [
             'ator_id' => $admin->id,
