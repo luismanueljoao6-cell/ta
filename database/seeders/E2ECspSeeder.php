@@ -1,10 +1,10 @@
 <?php
 
-namespace Database\\Seeders;
+namespace Database\Seeders;
 
-use Illuminate\\Database\\Seeder;
-use Modules\\Core\\Models\\Empresa;
-use Modules\\Core\\Models\\User;
+use Illuminate\Database\Seeder;
+use Modules\Core\Models\Empresa;
+use Modules\Core\Models\User;
 use RuntimeException;
 
 /**
