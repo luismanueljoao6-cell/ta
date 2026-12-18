@@ -341,8 +341,10 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Content-Security-Policy');
     }
 
-    public function test_csp_nao_e_aplicada_antecipadamente_as_rotas_dos_outros_modulos(): void
+    public function test_rotas_web_sem_classificacao_recebem_csp_report_only_mesmo_com_core_em_enforce(): void
     {
+        config(['core.seguranca.csp_modo' => 'enforce']);
+
         Route::middleware('web')
             ->get('/_teste/atelier', fn () => response('ok'))
             ->name('outro.painel');
@@ -350,8 +352,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->get('/_teste/atelier')
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeaderMissing('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            ->assertHeader('Content-Security-Policy-Report-Only')
+            ->assertHeaderMissing('Content-Security-Policy');
     }
 
     public function test_rotas_atelier_e_armazem_recebem_csp_report_only(): void
