@@ -33,3 +33,6 @@ storage/app/faturacao/
 *.key
 .env
 storage/keys/
+
+/test-results/
+/playwright-report/
