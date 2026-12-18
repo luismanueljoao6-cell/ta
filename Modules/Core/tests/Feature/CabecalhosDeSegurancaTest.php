@@ -702,8 +702,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         preg_match("/'nonce-([^']+)' 'strict-dynamic'/", $politicaSegunda, $nonceSegundo);
 
         $this->assertNotSame($noncePrimeiro[1], $nonceSegundo[1]);
-        $this->assertStringContainsString('nonce="'.$noncePrimeiro[1].'", $primeira->getContent());
-        $this->assertStringContainsString('nonce="'.$nonceSegundo[1].'", $segunda->getContent());
+        $this->assertStringContainsString(sprintf('nonce="%s"', $noncePrimeiro[1]), $primeira->getContent());
+        $this->assertStringContainsString(sprintf('nonce="%s"', $nonceSegundo[1]), $segunda->getContent());
         $this->assertStringContainsString('private', (string) $primeira->headers->get('Cache-Control'));
         $this->assertStringContainsString('private', (string) $segunda->headers->get('Cache-Control'));
     }
