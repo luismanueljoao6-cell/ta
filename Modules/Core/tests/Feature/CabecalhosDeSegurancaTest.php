@@ -39,7 +39,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertNotNull($politica);
         $this->assertStringContainsString("default-src 'self'", $politica);
         $this->assertStringContainsString("object-src 'none'", $politica);
-        $this->assertStringContainsString("script-src 'self'", $politica);
+        $this->assertMatchesRegularExpression("/script-src 'nonce-[^']+' 'strict-dynamic'/", $politica);
         $this->assertStringNotContainsString('cdn.jsdelivr.net', $politica);
         $this->assertStringNotContainsString("'unsafe-inline'", $politica);
         $this->assertStringNotContainsString("'unsafe-eval'", $politica);
@@ -341,8 +341,10 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Content-Security-Policy');
     }
 
-    public function test_csp_nao_e_aplicada_antecipadamente_as_rotas_dos_outros_modulos(): void
+    public function test_rotas_web_sem_classificacao_recebem_csp_report_only_mesmo_com_core_em_enforce(): void
     {
+        config(['core.seguranca.csp_modo' => 'enforce']);
+
         Route::middleware('web')
             ->get('/_teste/atelier', fn () => response('ok'))
             ->name('outro.painel');
@@ -350,8 +352,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->get('/_teste/atelier')
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeaderMissing('Content-Security-Policy')
-            ->assertHeaderMissing('Content-Security-Policy-Report-Only');
+            ->assertHeader('Content-Security-Policy-Report-Only')
+            ->assertHeaderMissing('Content-Security-Policy');
     }
 
     public function test_rotas_atelier_e_armazem_recebem_csp_report_only(): void
@@ -454,7 +456,7 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeaderMissing('Content-Security-Policy');
 
         $this->assertStringContainsString(
-            "script-src 'self'",
+            "script-src 'nonce-",
             $resposta->headers->get('Content-Security-Policy-Report-Only')
         );
     }
@@ -484,7 +486,9 @@ class CabecalhosDeSegurancaTest extends TestCase
 
         $resposta = $this->get('/login')->assertOk();
 
-        $this->assertTrue($resposta->headers->has('Content-Security-Policy'));
+        $politica = $resposta->headers->get('Content-Security-Policy');
+        $this->assertNotNull($politica);
+        $this->assertStringContainsString("script-src 'nonce-", $politica);
         $this->assertFalse($resposta->headers->has('Content-Security-Policy-Report-Only'));
     }
 
@@ -684,5 +688,46 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Security-Policy-Report-Only')
             ->assertHeaderMissing('Content-Security-Policy');
+    }
+
+    public function test_nonce_e_unico_por_resposta_e_propagado_aos_scripts_html(): void
+    {
+        $primeira = $this->get('/login')->assertOk();
+        $segunda = $this->get('/login')->assertOk();
+
+        $politicaPrimeira = $primeira->headers->get('Content-Security-Policy-Report-Only');
+        $politicaSegunda = $segunda->headers->get('Content-Security-Policy-Report-Only');
+
+        $this->assertMatchesRegularExpression("/'nonce-([^']+)' 'strict-dynamic'/", $politicaPrimeira);
+        $this->assertMatchesRegularExpression("/'nonce-([^']+)' 'strict-dynamic'/", $politicaSegunda);
+        preg_match("/'nonce-([^']+)' 'strict-dynamic'/", $politicaPrimeira, $noncePrimeiro);
+        preg_match("/'nonce-([^']+)' 'strict-dynamic'/", $politicaSegunda, $nonceSegundo);
+
+        $this->assertNotSame($noncePrimeiro[1], $nonceSegundo[1]);
+        foreach ([[$primeira, $noncePrimeiro[1]], [$segunda, $nonceSegundo[1]]] as [$resposta, $nonce]) {
+            preg_match_all('/<script\\b[^>]*>/i', $resposta->getContent(), $scripts);
+
+            $this->assertNotEmpty($scripts[0]);
+
+            foreach ($scripts[0] as $script) {
+                $this->assertStringContainsString(sprintf('nonce="%s"', $nonce), $script);
+            }
+        }
+        $this->assertStringContainsString('private', (string) $primeira->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $segunda->headers->get('Cache-Control'));
+    }
+
+    public function test_respostas_json_nao_recebem_csp_nem_cache_especifico_do_nonce(): void
+    {
+        Route::middleware('web')
+            ->get('/_teste/core-json', fn () => response()->json(['ok' => true])->header('Cache-Control', 'max-age=60'))
+            ->name('core.teste-json');
+
+        $resposta = $this->get('/_teste/core-json')->assertOk();
+
+        $resposta->assertHeader('Content-Type', 'application/json');
+        $resposta->assertHeaderMissing('Content-Security-Policy');
+        $resposta->assertHeaderMissing('Content-Security-Policy-Report-Only');
+        $this->assertStringContainsString('max-age=60', (string) $resposta->headers->get('Cache-Control'));
     }
 }

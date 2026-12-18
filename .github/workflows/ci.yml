@@ -156,3 +156,49 @@ jobs:
           for teste in "${testes[@]}"; do
             php artisan test Modules/Subscricoes/tests/Feature/AuditoriaSubscricoesTest.php --filter="$teste"
           done
+
+  e2e-csp:
+    needs: qualidade
+    runs-on: ubuntu-24.04
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: sqlite
+      DB_DATABASE: /tmp/csp-e2e.sqlite
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      E2E_CSP_EMAIL: csp-e2e@teste.invalid
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps chromium
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, openssl, pdo_sqlite, intl
+          coverage: none
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Preparar base de dados E2E isolada
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch "$DB_DATABASE"
+          printf 'E2E_CSP_PASSWORD=%s\n' "$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
+      - name: Migrar base de dados E2E
+        run: php artisan migrate:fresh --force
+      - name: Criar utilizador E2E descartável
+        run: php artisan db:seed --class="Database\Seeders\E2ECspSeeder" --force
+      - run: npx playwright test tests/e2e/csp.spec.js
+
