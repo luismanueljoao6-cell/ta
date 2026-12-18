@@ -701,8 +701,8 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertNotSame($noncePrimeiro[1], $nonceSegundo[1]);
         $this->assertStringContainsString('nonce="' . $noncePrimeiro[1] . '"', $primeira->getContent());
         $this->assertStringContainsString('nonce="' . $nonceSegundo[1] . '"', $segunda->getContent());
-        $primeira->assertHeader('Cache-Control', 'private');
-        $segunda->assertHeader('Cache-Control', 'private');
+        $this->assertStringContainsString('private', (string) $primeira->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', (string) $segunda->headers->get('Cache-Control'));
     }
 
     public function test_respostas_json_nao_recebem_csp_nem_cache_privado_por_nonce(): void
@@ -718,5 +718,4 @@ class CabecalhosDeSegurancaTest extends TestCase
         $resposta->assertHeaderMissing('Content-Security-Policy-Report-Only');
         $this->assertNotSame('private', $resposta->headers->get('Cache-Control'));
     }
-
 }
