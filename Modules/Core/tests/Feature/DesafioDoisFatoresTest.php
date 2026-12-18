@@ -241,4 +241,29 @@ class DesafioDoisFatoresTest extends TestCase
 
         $this->assertGuest();
     }
+
+    public function test_limite_por_utilizador_permanece_apos_nova_sessao_de_login(): void
+    {
+        [, $segredo] = $this->comDoisFatores();
+
+        $this->post('/login', $this->credenciais());
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('core.2fa.desafio.store'), ['codigo' => '000000'])
+                ->assertSessionHasErrors('codigo');
+        }
+
+        // Uma nova sessão não deve repor o limite associado ao utilizador e ao IP.
+        $this->flushSession();
+
+        $this->post('/login', $this->credenciais())
+            ->assertRedirect(route('core.2fa.desafio'));
+
+        $this->post(route('core.2fa.desafio.store'), ['codigo' => $this->codigoNoPasso($segredo, 1)])
+            ->assertSessionHasErrors('codigo');
+
+        $this->assertGuest();
+        $this->assertStringContainsString('Demasiadas tentativas', (string) session('errors')->first('codigo'));
+    }
+
 }
