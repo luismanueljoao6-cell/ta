@@ -99,34 +99,22 @@ class CabecalhosDeSeguranca
         $acaoDoCore = is_string($acaoRota)
             && str_starts_with($acaoRota, 'Modules\\Core\\Http\\Controllers\\');
 
-        $rotaFaturacao = is_string($nomeRota) && str_starts_with($nomeRota, 'faturacao.');
-        $rotaModuloReportOnly = is_string($nomeRota) && (
-            str_starts_with($nomeRota, 'armazem.')
-            || str_starts_with($nomeRota, 'atelier.')
-            || str_starts_with($nomeRota, 'estudiomusica.')
-            || str_starts_with($nomeRota, 'subscricoes.')
-        );
-
-        $rotaAbrangida = $nomeRota === 'inicio'
-            || $rotaFaturacao
-            || $rotaModuloReportOnly
+        $rotaCore = $nomeRota === 'inicio'
             || (is_string($nomeRota)
                 && (str_starts_with($nomeRota, 'core.')
                     || str_starts_with($nomeRota, 'password.')
                     || str_starts_with($nomeRota, 'verification.')))
             || $acaoDoCore;
 
-        if (! $rotaAbrangida) {
-            return 'off';
-        }
-
         $modo = config('core.seguranca.csp_modo', 'report-only');
         if (! in_array($modo, ['off', 'report-only', 'enforce'], true)) {
             $modo = 'report-only';
         }
 
-        // Estes módulos só podem sair de Report-Only após auditoria própria.
-        if (($rotaFaturacao || $rotaModuloReportOnly) && $modo !== 'off') {
+        // Só o Core e a página pública seguem o modo global. Todas as restantes
+        // rotas web, incluindo módulos novos ou sem nome convencional, ficam
+        // em Report-Only até terem auditoria própria. "off" é sempre explícito.
+        if (! $rotaCore && $modo !== 'off') {
             return 'report-only';
         }
 
