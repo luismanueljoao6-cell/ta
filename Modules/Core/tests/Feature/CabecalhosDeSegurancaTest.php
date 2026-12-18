@@ -484,7 +484,9 @@ class CabecalhosDeSegurancaTest extends TestCase
 
         $resposta = $this->get('/login')->assertOk();
 
-        $this->assertTrue($resposta->headers->has('Content-Security-Policy'));
+        $politica = $resposta->headers->get('Content-Security-Policy');
+        $this->assertNotNull($politica);
+        $this->assertStringContainsString("script-src 'nonce-", $politica);
         $this->assertFalse($resposta->headers->has('Content-Security-Policy-Report-Only'));
     }
 
@@ -685,6 +687,7 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->assertHeader('Content-Security-Policy-Report-Only')
             ->assertHeaderMissing('Content-Security-Policy');
     }
+
     public function test_nonce_e_unico_por_resposta_e_propagado_aos_scripts_html(): void
     {
         $primeira = $this->get('/login')->assertOk();
