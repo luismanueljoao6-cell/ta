@@ -50,3 +50,46 @@ test('login e página pública recebem nonce CSP Report-Only válido', async ({ 
 
     expect(noncePublico).not.toBe(nonceLogin);
 });
+
+test('sessão autenticada recebe nonce CSP no painel após login real', async ({ page }) => {
+    const email = process.env.E2E_CSP_EMAIL;
+    const password = process.env.E2E_CSP_PASSWORD;
+
+    expect(email).toBeTruthy();
+    expect(password).toBeTruthy();
+
+    await page.addInitScript(() => {
+        window.__violacoesCsp = [];
+        document.addEventListener('securitypolicyviolation', (evento) => {
+            window.__violacoesCsp.push({
+                diretiva: evento.violatedDirective,
+                recurso: evento.blockedURI,
+                disposicao: evento.disposition,
+            });
+        });
+    });
+
+    const respostaLogin = await page.goto('/login', { waitUntil: 'load' });
+    const nonceLogin = await validarRespostaCsp(page, respostaLogin);
+    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
+
+    await page.getByLabel('E-mail').fill(email);
+    await page.getByLabel('Palavra-passe').fill(password);
+
+    const respostaPainelPromise = page.waitForResponse((resposta) =>
+        new URL(resposta.url()).pathname === '/painel'
+        && resposta.request().isNavigationRequest()
+    );
+
+    await page.getByRole('button', { name: 'Entrar' }).click();
+
+    const respostaPainel = await respostaPainelPromise;
+    expect(respostaPainel.status()).toBe(200);
+    await expect(page).toHaveURL(/\/painel$/);
+    await expect(page.getByRole('heading', { name: /Olá,/ })).toBeVisible();
+
+    const noncePainel = await validarRespostaCsp(page, respostaPainel);
+    expect(noncePainel).not.toBe(nonceLogin);
+    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
+});
+
