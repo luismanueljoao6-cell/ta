@@ -195,10 +195,10 @@ jobs:
         run: |
           set -euo pipefail
           touch "$DB_DATABASE"
-          printf 'E2E_CSP_PASSWORD=%s\\n' "$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
+          printf 'E2E_CSP_PASSWORD=%s\n' "$(php -r 'echo bin2hex(random_bytes(32));')" >> "$GITHUB_ENV"
       - name: Migrar base de dados E2E
         run: php artisan migrate:fresh --force
       - name: Criar utilizador E2E descartável
-        run: php artisan db:seed --class="Database\\Seeders\\E2ECspSeeder" --force
+        run: php artisan db:seed --class="Database\Seeders\E2ECspSeeder" --force
       - run: npx playwright test tests/e2e/csp.spec.js
 
