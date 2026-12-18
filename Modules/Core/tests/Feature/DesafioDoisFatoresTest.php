@@ -265,5 +265,4 @@ class DesafioDoisFatoresTest extends TestCase
         $this->assertGuest();
         $this->assertStringContainsString('Demasiadas tentativas', (string) session('errors')->first('codigo'));
     }
-
 }
