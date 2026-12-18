@@ -353,4 +353,30 @@ class UtilizadoresEPapeisTest extends TestCase
 
         $this->assertFalse((bool) $alvo->fresh()->ativo);
     }
+
+    public function test_falha_ao_revogar_sessoes_aborta_a_reposicao_2fa_com_mensagem_controlada(): void
+    {
+        $empresa = $this->criarEmpresa('500000020');
+        $admin = $this->criarUtilizador($empresa);
+        $alvo = $this->criarUtilizador($empresa, 'Utilizador');
+        $alvo->forceFill([
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXP',
+            'two_factor_recovery_codes' => ['hash-antigo'],
+            'two_factor_confirmed_at' => now(),
+            'two_factor_ultimo_passo' => 123,
+        ])->save();
+
+        $servico = \\Mockery::mock(\\Modules\\Core\\Services\\SessaoDispositivoService::class);
+        $servico->shouldReceive('revogarTodas')
+            ->once()
+            ->andThrow(new \\RuntimeException('Falha simulada na ligação de sessões.'));
+        $this->app->instance(\\Modules\\Core\\Services\\SessaoDispositivoService::class, $servico);
+
+        $this->actingAs($admin)
+            ->post(route('core.utilizadores.repor-2fa', $alvo), ['password' => 'Senha-Forte-123!'])
+            ->assertSessionHas('erro');
+
+        $this->assertTrue($alvo->fresh()->temDoisFatoresAtivos());
+        $this->assertSame(['hash-antigo'], $alvo->fresh()->two_factor_recovery_codes);
+    }
 }
