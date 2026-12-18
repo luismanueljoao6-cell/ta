@@ -298,28 +298,28 @@ class UtilizadorController extends Controller
         abort_unless((int) $admin->empresa_id === (int) $utilizador->empresa_id, 403);
 
         try {
-            $sessoesRevogadas = DB::transaction(function () use ($admin, $utilizador) {    
+            $sessoesRevogadas = DB::transaction(function () use ($admin, $utilizador) {
                 $empresa = Empresa::query()->lockForUpdate()->findOrFail($admin->empresa_id);
-    
+
                 $atorAtual = User::query()
                     ->where('empresa_id', $empresa->id)
                     ->lockForUpdate()
                     ->findOrFail($admin->id);
-    
+
                 abort_unless(
                     $atorAtual->ativo
                         && Acesso::pode($atorAtual, PapeisCore::UTILIZADORES_2FA_REPOR),
                     403,
                 );
-    
+
                 $alvo = User::query()
                     ->where('empresa_id', $empresa->id)
                     ->lockForUpdate()
                     ->findOrFail($utilizador->id);
-    
+
                 app(DoisFatoresService::class)->reporPorAdministrador($alvo);
                 $sessoesRevogadas = app(SessaoDispositivoService::class)->revogarTodas($alvo);
-    
+
                 $this->auditoria->record(
                     'utilizador.2fa.reposto',
                     [
@@ -332,9 +332,8 @@ class UtilizadorController extends Controller
                     $atorAtual,
                     'autorizacao',
                 );
-    
+
                 return $sessoesRevogadas;
-            
             });
         } catch (HttpExceptionInterface $e) {
             throw $e;
@@ -346,7 +345,7 @@ class UtilizadorController extends Controller
                 'erro_tipo' => $e::class,
             ]);
 
-            return back()->with('erro', 'Não foi possível concluir a reposição do 2FA e a revogação das sessões. Nenhuma alteração transacional foi confirmada; tenta novamente.');
+            return back()->with('erro', 'Não foi possível concluir a reposição do 2FA e a revogação das sessões. Verifica o estado da conta antes de repetir a operação.');
         }
 
         Log::info('Administrador repôs a autenticação em dois fatores de um utilizador.', [
