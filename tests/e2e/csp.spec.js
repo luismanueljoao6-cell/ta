@@ -42,9 +42,11 @@ test('login e página pública recebem nonce CSP Report-Only válido', async ({ 
 
     const respostaLogin = await page.goto('/login', { waitUntil: 'load' });
     const nonceLogin = await validarRespostaCsp(page, respostaLogin);
+    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
 
     const respostaPublica = await page.goto('/', { waitUntil: 'load' });
     const noncePublico = await validarRespostaCsp(page, respostaPublica);
+    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
 
     expect(noncePublico).not.toBe(nonceLogin);
 });
