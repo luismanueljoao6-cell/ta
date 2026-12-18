@@ -19,7 +19,7 @@ async function validarRespostaCsp(page, resposta) {
 
     const nonce = correspondencia[1];
     const scripts = await page.locator('script').evaluateAll((elementos) =>
-        elementos.map((elemento) => elemento.getAttribute('nonce'))
+        elementos.map((elemento) => elemento.nonce)
     );
 
     expect(scripts.length).toBeGreaterThan(0);
