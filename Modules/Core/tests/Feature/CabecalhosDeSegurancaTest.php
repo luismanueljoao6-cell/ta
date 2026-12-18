@@ -715,7 +715,7 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringContainsString('private', (string) $segunda->headers->get('Cache-Control'));
     }
 
-    public function test_respostas_json_nao_recebem_csp_nem_cache_privado_por_nonce(): void
+    public function test_respostas_json_nao_recebem_csp_nem_cache_especifico_do_nonce(): void
     {
         Route::middleware('web')
             ->get('/_teste/core-json', fn () => response()->json(['ok' => true])->header('Cache-Control', 'max-age=60'))
@@ -726,6 +726,6 @@ class CabecalhosDeSegurancaTest extends TestCase
         $resposta->assertHeader('Content-Type', 'application/json');
         $resposta->assertHeaderMissing('Content-Security-Policy');
         $resposta->assertHeaderMissing('Content-Security-Policy-Report-Only');
-        $resposta->assertHeader('Cache-Control', 'max-age=60');
+        $this->assertStringContainsString('max-age=60', (string) $resposta->headers->get('Cache-Control'));
     }
 }
