@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Notification;
 use Modules\Core\Contracts\LimitesDaEmpresa;
 use Modules\Core\Models\Empresa;
 use Modules\Core\Models\User;
+use Modules\Core\Services\SessaoDispositivoService;
 use Modules\Core\Support\PapeisCore;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -366,11 +367,11 @@ class UtilizadoresEPapeisTest extends TestCase
             'two_factor_ultimo_passo' => 123,
         ])->save();
 
-        $servico = \Mockery::mock(\Modules\Core\Services\SessaoDispositivoService::class);
+        $servico = \Mockery::mock(SessaoDispositivoService::class);
         $servico->shouldReceive('revogarTodas')
             ->once()
             ->andThrow(new \RuntimeException('Falha simulada na ligação de sessões.'));
-        $this->app->instance(\Modules\Core\Services\SessaoDispositivoService::class, $servico);
+        $this->app->instance(SessaoDispositivoService::class, $servico);
 
         $this->actingAs($admin)
             ->post(route('core.utilizadores.repor-2fa', $alvo), ['password' => 'Senha-Forte-123!'])
