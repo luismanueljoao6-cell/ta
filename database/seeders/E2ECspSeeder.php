@@ -3,12 +3,12 @@
 namespace Database\Seeders;
 
 use Illuminate\Database\Seeder;
-use Modules\Core\Models\Empresa;
-use Modules\Core\Models\User;
+use Illuminate\Support\Facades\Notification;
+use Modules\Core\Services\RegistoEmpresaService;
 use RuntimeException;
 
 /**
- * Cria uma conta descartável para os testes CSP no browser.
+ * Cria uma conta descartável com os serviços e permissões reais para os testes CSP no browser.
  *
  * Só pode correr em APP_ENV=testing e exige uma palavra-passe efémera
  * fornecida pelo workflow. Nunca reutiliza credenciais de produção.
@@ -28,26 +28,25 @@ class E2ECspSeeder extends Seeder
             throw new RuntimeException('E2E_CSP_EMAIL e E2E_CSP_PASSWORD são obrigatórios.');
         }
 
-        $empresa = Empresa::query()->updateOrCreate(
-            ['nif' => '999000001'],
+        // O registo real cria o tenant, atribui Administrador e executa os
+        // provisionadores oficiais dos serviços escolhidos (incluindo Armazém,
+        // que acompanha Faturação). As notificações não devem sair do ambiente E2E.
+        Notification::fake();
+
+        $utilizador = app(RegistoEmpresaService::class)->registar(
             [
                 'nome_comercial' => 'Empresa de testes CSP',
-                'estado_subscricao' => 'trial',
-                'subscricao_expira_em' => null,
+                'nif' => '999000001',
             ],
-        );
-
-        $utilizador = User::query()->updateOrCreate(
-            ['email' => $email],
             [
-                'empresa_id' => $empresa->id,
                 'name' => 'Utilizador E2E CSP',
+                'email' => $email,
                 'password' => $password,
-                'ativo' => true,
             ],
+            ['faturacao', 'atelier', 'estudio'],
         );
 
-        // A rota de negócio exige e-mail verificado quando essa política é ativada.
+        // As rotas de negócio podem exigir e-mail verificado.
         $utilizador->forceFill(['email_verified_at' => now()])->save();
     }
 }
