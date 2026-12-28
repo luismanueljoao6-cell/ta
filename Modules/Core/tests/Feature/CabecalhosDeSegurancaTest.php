@@ -717,6 +717,24 @@ class CabecalhosDeSegurancaTest extends TestCase
         $this->assertStringContainsString('private', (string) $segunda->headers->get('Cache-Control'));
     }
 
+    public function test_html_com_nonce_nao_pode_ser_armazenado_em_cache_privada_ou_partilhada(): void
+    {
+        Route::middleware('web')
+            ->get('/_teste/core-html-cache', fn () => response('html', 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Cache-Control' => 'public, max-age=60, s-maxage=120',
+            ]))
+            ->name('core.teste-html-cache');
+
+        $resposta = $this->get('/_teste/core-html-cache')->assertOk();
+
+        $resposta->assertHeader('Cache-Control', 'private, no-store');
+        $this->assertStringContainsString(
+            "script-src 'nonce-",
+            $resposta->headers->get('Content-Security-Policy-Report-Only')
+        );
+    }
+
     public function test_respostas_json_nao_recebem_csp_nem_cache_especifico_do_nonce(): void
     {
         Route::middleware('web')
