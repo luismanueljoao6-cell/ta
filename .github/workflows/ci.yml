@@ -200,5 +200,5 @@ jobs:
         run: php artisan migrate:fresh --force
       - name: Criar utilizador E2E descartável
         run: php artisan db:seed --class="Database\Seeders\E2ECspSeeder" --force
-      - run: npx playwright test tests/e2e/csp.spec.js
+      - run: npx playwright test tests/e2e
 
