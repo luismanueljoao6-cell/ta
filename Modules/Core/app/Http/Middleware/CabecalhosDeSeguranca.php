@@ -49,15 +49,10 @@ class CabecalhosDeSeguranca
         $respostaHtml = str_starts_with($tipoConteudo, 'text/html');
 
         if ($nonce !== null && $respostaHtml) {
-            // HTML com nonce não pode ser reutilizado por caches partilhadas.
-            $diretivasCache = array_filter(
-                array_map('trim', explode(',', (string) $resposta->headers->get('Cache-Control'))),
-                fn (string $diretiva): bool => $diretiva !== ''
-                    && strtolower($diretiva) !== 'public'
-                    && ! str_starts_with(strtolower($diretiva), 's-maxage=')
-            );
-            $diretivasCache[] = 'private';
-            $resposta->headers->set('Cache-Control', implode(', ', array_unique($diretivasCache)));
+            // Um HTML com nonce não pode ser reutilizado por cache privada ou partilhada.
+            // "private" isoladamente ainda permite max-age no browser; usar no-store
+            // impede que a resposta com nonce seja armazenada e reutilizada.
+            $resposta->headers->set('Cache-Control', 'private, no-store');
 
             $politica = implode('; ', [
                 "default-src 'self'",
