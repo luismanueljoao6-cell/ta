@@ -28,6 +28,10 @@ async function validarRespostaCsp(page, resposta) {
     return nonce;
 }
 
+async function observarViolacoesCsp(page) {
+    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
+}
+
 test('login e página pública recebem nonce CSP Report-Only válido', async ({ page }) => {
     await page.addInitScript(() => {
         window.__violacoesCsp = [];
@@ -42,16 +46,16 @@ test('login e página pública recebem nonce CSP Report-Only válido', async ({ 
 
     const respostaLogin = await page.goto('/login', { waitUntil: 'load' });
     const nonceLogin = await validarRespostaCsp(page, respostaLogin);
-    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
+    await observarViolacoesCsp(page);
 
     const respostaPublica = await page.goto('/', { waitUntil: 'load' });
     const noncePublico = await validarRespostaCsp(page, respostaPublica);
-    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
+    await observarViolacoesCsp(page);
 
     expect(noncePublico).not.toBe(nonceLogin);
 });
 
-test('sessão autenticada recebe nonce CSP no painel após login real', async ({ page }) => {
+test('módulos autenticados recebem nonce CSP após login e provisionamento real', async ({ page }) => {
     const email = process.env.E2E_CSP_EMAIL;
     const password = process.env.E2E_CSP_PASSWORD;
 
@@ -71,7 +75,7 @@ test('sessão autenticada recebe nonce CSP no painel após login real', async ({
 
     const respostaLogin = await page.goto('/login', { waitUntil: 'load' });
     const nonceLogin = await validarRespostaCsp(page, respostaLogin);
-    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
+    await observarViolacoesCsp(page);
 
     await page.getByLabel('E-mail').fill(email);
     await page.getByLabel('Palavra-passe').fill(password);
@@ -88,8 +92,30 @@ test('sessão autenticada recebe nonce CSP no painel após login real', async ({
     await expect(page).toHaveURL(/\/painel$/);
     await expect(page.getByRole('heading', { name: /Olá,/ })).toBeVisible();
 
-    const noncePainel = await validarRespostaCsp(page, respostaPainel);
-    expect(noncePainel).not.toBe(nonceLogin);
-    expect(await page.evaluate(() => window.__violacoesCsp)).toEqual([]);
-});
+    let nonceAnterior = await validarRespostaCsp(page, respostaPainel);
+    expect(nonceAnterior).not.toBe(nonceLogin);
+    await observarViolacoesCsp(page);
 
+    // O seeder usa RegistoEmpresaService: estes serviços e respetivas
+    // permissões são provisionados pelo mesmo fluxo usado no registo real.
+    const rotasModulos = [
+        '/faturacao',
+        '/armazem',
+        '/atelier/pedidos',
+        '/estudiomusica/projetos',
+        '/planos',
+    ];
+
+    for (const rota of rotasModulos) {
+        const resposta = await page.goto(rota, { waitUntil: 'load' });
+
+        expect(resposta.status(), `Estado HTTP de ${rota}`).toBe(200);
+        expect(new URL(resposta.url()).pathname, `Rota final de ${rota}`).toBe(rota);
+
+        const nonce = await validarRespostaCsp(page, resposta);
+        expect(nonce, `Nonce novo em ${rota}`).not.toBe(nonceAnterior);
+        nonceAnterior = nonce;
+
+        await observarViolacoesCsp(page);
+    }
+});
