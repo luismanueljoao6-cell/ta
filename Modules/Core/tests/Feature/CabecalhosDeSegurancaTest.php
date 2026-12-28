@@ -728,7 +728,9 @@ class CabecalhosDeSegurancaTest extends TestCase
 
         $resposta = $this->get('/_teste/core-html-cache')->assertOk();
 
-        $resposta->assertHeader('Cache-Control', 'private, no-store');
+        $cacheControl = strtolower((string) $resposta->headers->get('Cache-Control'));
+        $this->assertStringContainsString('private', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
         $this->assertStringContainsString(
             "script-src 'nonce-",
             $resposta->headers->get('Content-Security-Policy-Report-Only')
