@@ -100,15 +100,15 @@ return [
     |--------------------------------------------------------------------------
     |
     | cabecalhos — cabeçalhos de segurança básicos em todas as respostas web.
-    | csp_modo — off, report-only ou enforce. A CSP cobre as rotas do Core e
-    | a página pública inicio; a Faturação fica em Report-Only até validação
-    | dos relatórios e fluxos no browser. Os restantes módulos estão fora do
-    | âmbito até migração e validação próprias. Monitorizar os relatórios CSP.
+    | csp_modo — off, report-only ou enforce. O Core e a página pública inicio
+    | seguem o modo global. Faturação, Armazém, Atelier, Estúdio de Música e
+    | Subscrições permanecem em Report-Only até validação própria no browser,
+    | mesmo quando o modo global é enforce. Monitorizar os relatórios CSP.
     |
     */
     'seguranca' => [
         'cabecalhos' => (bool) env('CORE_CABECALHOS_SEGURANCA', true),
-        'csp_modo' => env('CORE_CSP_MODO', 'enforce'),
+        'csp_modo' => env('CORE_CSP_MODO', 'report-only'),
         // Impede comandos de migração destrutivos em produção, incluindo rollback.
         'proibir_comandos_destrutivos' => (bool) env('CORE_PROIBIR_COMANDOS_DESTRUTIVOS', true),
     ],
