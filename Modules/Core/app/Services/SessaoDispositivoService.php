@@ -112,15 +112,13 @@ class SessaoDispositivoService
      * Usado após reposição administrativa do 2FA. A sessão atual do alvo
      * também é removida; no pedido seguinte terá de autenticar novamente.
      */
-    public function revogarTodas(User $utilizador): bool
+    public function revogarTodas(User $utilizador): ?int
     {
         if (! $this->tabelaDisponivel()) {
-            return false;
+            return null;
         }
 
-        $this->tabela()->where('user_id', $utilizador->id)->delete();
-
-        return true;
+        return $this->tabela()->where('user_id', $utilizador->id)->delete();
     }
 
     /**
