@@ -171,3 +171,9 @@ Por fazer (precisa de decisão ou de alterações no módulo Faturacao):
 ## Autorização (CORE-05)
 
 As rotas administrativas declaram permissões explícitas `atelier.*` no middleware `permission:`. O catálogo e o provisionamento aditivo vivem em `Support\\PapeisAtelier` e são registados no `TenantProvisionerRegistry`; não criam um segundo motor de autorização. O Administrador recebe o catálogo completo, a Secretária recebe as capacidades operacionais e a Costureira mantém apenas leitura/estado/fotos/medidas dos pedidos que lhe estão atribuídos. A autorização individual continua a ser revalidada nos FormRequests e controladores. O provisionamento é idempotente e preserva permissões personalizadas. Para empresas existentes, executar `php artisan core:provisionar-servicos` após a implantação.
+
+## Reconciliação documental (2026-12-30)
+
+A limitação de criação de utilizadores da equipa continua confirmada no código: a página `/atelier/equipa` atribui papéis a utilizadores já existentes da empresa; a vista informa que a criação/convite de novos membros ainda não está disponível no Core. Não remover esta pendência até existir fluxo Core de convite/criação e teste de isolamento multiempresa.
+
+Os canais WhatsApp/SMS permanecem dependentes de credenciais e fornecedor real; a implementação por si só não comprova entrega. A integração fiscal continua centralizada no `FaturacaoGateway`; os casos de sinal, cancelamento e notas de crédito devem respeitar os bloqueios AGT documentados no módulo Faturação.
