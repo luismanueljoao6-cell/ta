@@ -99,6 +99,10 @@ test('módulos autenticados recebem nonce CSP após login e provisionamento real
     // O seeder usa RegistoEmpresaService: estes serviços e respetivas
     // permissões são provisionados pelo mesmo fluxo usado no registo real.
     const rotasModulos = [
+        // Páginas Core autenticadas: conta, gestão de utilizadores e serviços.
+        '/conta/seguranca',
+        '/utilizadores',
+        '/servicos',
         '/faturacao',
         '/faturacao/clientes',
         '/armazem',
