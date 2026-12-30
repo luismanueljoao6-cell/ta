@@ -239,7 +239,7 @@ Além das do Laravel, o `.env.example` traz as da plataforma:
 | `FATURACAO_TAXA_IVA_GERAL`, `FATURACAO_TAXAS_IVA_PERMITIDAS` | Taxas de IVA aceites na emissão |
 | `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER` | Número `SoftwareValidationNumber` atribuído pela AGT; em produção, SAF-T e API ficam bloqueados enquanto for `0` |
 | `TRUSTED_PROXIES` | IPs do proxy/load balancer; vazio = não confiar em ninguém |
-| `SUBSCRICOES_GATEWAY`, `PROXYPAY_BASE_URL`, `PROXYPAY_API_KEY`, `PROXYPAY_ENTITY_ID`, `PROXYPAY_WEBHOOK_TOKEN` | Gateway de pagamentos ProxyPay |
+| `SUBSCRICOES_GATEWAY`, `PROXYPAY_BASE_URL`, `PROXYPAY_API_KEY`, `PROXYPAY_ENTITY_ID` | Gateway ProxyPay; a API key também valida a assinatura HMAC do webhook |
 
 ## Correr a aplicação
 
@@ -292,9 +292,11 @@ atraso do agendador não dá acesso gratuito; o job apenas atualiza estados e ge
 
 ### Webhook ProxyPay
 
-URL a configurar no painel: `https://SEU-DOMINIO/api/webhooks/proxypay?token=<PROXYPAY_WEBHOOK_TOKEN>`.
-Os pagamentos com valor inferior ao devido são rejeitados e ficam em `failed_jobs` para revisão manual
-(`php artisan queue:failed`).
+URL a configurar no painel da ProxyPay: `https://SEU-DOMINIO/api/webhooks/proxypay`.
+A aplicação valida o cabeçalho `X-Signature` como HMAC-SHA-256 dos bytes originais do corpo HTTP,
+usando `PROXYPAY_API_KEY` como segredo. Não adicionar token à query string. A fila processa a
+notificação de forma idempotente; eventos autenticados ficam guardados para reconciliação se o
+despacho do job falhar.
 
 <!-- integridade-fiscal -->
 ## Integridade fiscal da emissão
