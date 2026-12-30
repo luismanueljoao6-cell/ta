@@ -596,3 +596,46 @@ Armazém apresenta a protecção de integridade referencial mais completa ao ní
 
 ### Conclusão
 Há boa consistência transaccional nos fluxos inspeccionados: compras, pagamentos, movimentos de stock, recibos, notas e abatimentos usam locks/transacções e cálculos em cêntimos. Os principais riscos são falta de reconciliação periódica entre valores materializados e linhas/movimentos de origem, duplicação em retry de recibos/operações sem chave, ausência de devolução/estorno e SAF-T incompleto para FA/Payments. Não foi demonstrada divergência financeira real em produção. Nenhum teste, comando de reconciliação ou alteração de dados foi executado nesta etapa.
+
+
+## 15. Auditoria — dashboards, relatórios, filtros e apresentação de dados (30/12/2026)
+
+### Isolamento e origem dos dados
+- `TenantScope` é fail-closed: sem tenant e sem bypass explícito acrescenta `1=0`; com tenant filtra por `empresa_id`. `BelongsToTenant` instala a scope e também protege criação/alteração/eliminação. Isto explica porque consultas Eloquent em painéis e listagens inspeccionadas não repetem sempre `where empresa_id`.
+- `PainelController` só consulta KPIs quando existe Empresa associada; conta de plataforma sem empresa recebe valores indisponíveis e não agrega tenants. As queries Fatura/Pedido/Sessao usam models tenant-scoped.
+- `FaturaController::consultarFaturas` é partilhado por web e API, usa Eloquent tenant-scoped, pagina 20, inclui cliente/submissão AGT, aplica pesquisa e estado e limita utilizadores sem permissão DOCUMENTOS_VER a rascunhos. `FaturaResumoResource` não expõe hash, snapshot fiscal, NIF, contactos nem observações.
+- `SafTExportController` deriva empresa do utilizador autenticado, guarda/lista/descarrega em pasta por empresa, valida padrão de nome e metadata de estado validado/XSD. Período é validado antes do job.
+- Relatório Armazém usa explicitamente `empresa_id` nos saldos, armazéns, produtos e movimentos. Em queries com `withoutGlobalScopes()` (produtos) repõe filtro explícito de empresa. Export CSV usa mesmos filtros de saldo e streaming, com neutralização de fórmula de folha de cálculo.
+
+### Semântica dos indicadores
+- Painel Core chama o KPI `Faturado este mês` e soma `valor_total` de facturas emitidas no mês por `data_emissao`. Não é dinheiro recebido nem receita líquida após notas de crédito. A nomenclatura actual evita chamar-lhe recebido, mas deve ser explicitada na documentação/tooltip.
+- Painel Faturação separa documentos emitidos, total faturado e valor recebido em recibos no mês. São métricas brutas e independentes: total faturado não subtrai NC/ND; recebido conta recibos emitidos pela sua data de emissão, não necessariamente liquidação bancária reconciliada.
+- Rascunhos são contados separadamente; não entram em faturado. Painel Core lista até cinco faturas recentes de qualquer estado (com estado indicado) e até cinco pedidos em curso.
+- KPI Atelier conta pedidos cujo estado não é final; KPI Estúdio conta sessões agendadas/confirmadas/em curso com início nos próximos sete dias. Não são indicadores financeiros.
+- Stock Faturação mostra total de produtos controlados, abaixo do mínimo e sem stock, usando saldo agregado `stockSaldo`. A comparação `saldo <= stock_minimo` trata zero como abaixo do mínimo quando stock_minimo é zero/nulo; por isso `stock_baixo` pode incluir `sem_stock` e os dois indicadores não são categorias disjuntas.
+- Relatório Armazém compara saldo actual por armazém com mínimo configurado e mostra movimentos no intervalo escolhido. Exportação CSV exporta saldos filtrados, não movimentos.
+
+### Lacunas / inconsistências de apresentação
+- `ArmazemStockRelatorioController::index` calcula `totalAlertas` por empresa sem aplicar filtro `armazem_id` nem pesquisa; o cartão “Alertas de stock mínimo” permanece global mesmo quando a tabela está filtrada para um armazém/produto. Pode parecer divergência se o utilizador interpretar o cartão como subtotal dos resultados filtrados. Definir claramente global vs filtrado ou aplicar os filtros relevantes.
+- `FaturaController::validarFiltrosConsulta` só aceita pesquisa e estado; não oferece intervalo de datas na listagem web/API. O painel mensal tem intervalo próprio. Se a listagem precisar de análise por período, falta filtro validado de data_inicio/data_fim e testes de limites inclusivos.
+- Consultas de movimentos do Stock e Armazém usam `whereDate(created_at)`; pode reduzir utilização de índices normais. Gap de desempenho já registado em secção de performance; não é divergência funcional demonstrada.
+- Painel Core permite que conta sem Empresa passe na condição de apresentação `!$empresa` para o botão “Nova fatura”; o controller fornece KPIs vazios e a rota está protegida por tenant, pelo que não é fuga de dados, mas é uma acção visualmente disponível que não tem contexto de emissor e pode falhar ao abrir. Corrigir a regra de apresentação para exigir Empresa/tenant.
+- KPI de utilizadores usa a subscrição activa/pendente mais recente e o snapshot de limites; se não houver chave de limite, mostra apenas contagem e nota “Limite não definido”. Deve ser consistente com `LimitesPlanoService` e indicar quando limite vem de fallback do plano, não apenas do snapshot.
+- Faturas/recibos recentes são ordenados por ID, não por data de emissão; rascunhos sem emissão e documentos criados/alterados em sequência diferente podem surgir como “recentes” sem corresponder à data fiscal. Definir se “recentes” significa criação ou emissão e ordenar/rotular de acordo.
+- Não foram executados testes de interface, consultas SQL/EXPLAIN ou comparação de dados reais; não se conclui que existam valores incorrectos em produção.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| DASH-01 | P1 | Pendente | Corrigir botão “Nova fatura” no painel Core: só apresentar quando há Empresa/tenant e acesso efectivo ao serviço/rota. |
+| DASH-02 | P1 | Pendente | Definir glossário de KPIs: faturado bruto, recebido em recibos, saldo em dívida, NC/ND, abatimentos e liquidação de gateway; não misturar conceitos. |
+| DASH-03 | P1 | Pendente | Decidir se cartão de alertas Armazém é global ou filtrado; alinhar totalAlertas com filtros e indicar âmbito no título. |
+| DASH-04 | P2 | Pendente | Adicionar filtros de período à listagem de facturas se requisito confirmado, com datas inclusivas e testes de timezone/limites. |
+| DASH-05 | P2 | Pendente | Alinhar cálculo/nota do limite de utilizadores com LimitesPlanoService e snapshot/fallback real. |
+| DASH-06 | P2 | Pendente | Definir semântica de “recentes” e ordenar por created_at ou data_emissao conforme rótulo, distinguindo rascunhos. |
+| DASH-07 | P2 | Pendente | Rever KPIs stock_baixo/sem_stock para explicitar sobreposição ou tornar categorias disjuntas. |
+| DASH-08 | P2 | Pendente | Substituir whereDate por intervalos timestamp quando EXPLAIN MySQL confirmar ganho, preservando limites de data e timezone. |
+| DASH-09 | P2 | Pendente | Criar testes de contrato para dashboards/relatórios: tenant A vs B, permissões, filtros, estados, período, export CSV e agregados. |
+
+### Conclusão
+As queries principais inspeccionadas respeitam o isolamento de tenant por TenantScope ou filtro explícito; SAF-T e CSV usam pastas/queries por empresa. Os principais problemas encontrados são semântica e âmbito dos indicadores, cartão global de alertas que não acompanha filtros, botão de emissão apresentado a conta sem tenant e falta de alguns filtros/definições. Não foi demonstrada fuga entre tenants nem divergência de valores reais. Nenhum código funcional foi alterado e nenhum teste foi executado.
