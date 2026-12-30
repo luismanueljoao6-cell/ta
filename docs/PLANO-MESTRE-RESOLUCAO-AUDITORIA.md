@@ -170,7 +170,7 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 | TEN-04 | P1 | Pendente | Auditar todos os `withoutGlobalScopes()`, Query Builder, SQL raw, comandos e jobs; exigir empresa explícita e validar entidades secundárias. |
 | TEN-05 | P1 | Pendente | Verificar igualdade de empresa em evidências NC/ND e AGT submissions polimórficas. Algumas relações têm FK simples e a coerência depende da aplicação. |
 | TEN-06 | P1 | Pendente | Corrigir corrida em `UtilizadorController::alternarAtivo()`: revalidar hierarquia do alvo depois do lock/reload dentro da transacção. Corrida inferida estaticamente, não exploração demonstrada. |
-| TEN-07 | P1 | Pendente | Testar e decidir revogação de sessões web após desactivar utilizador; Sanctum é revogado, mas não há limpeza explícita de sessões nem rotação de remember_token neste fluxo. |
+| TEN-07 | P2 | Pendente | O middleware `IdentificarTenant` bloqueia a conta inactiva no pedido seguinte, faz logout e invalida a sessão corrente; Sanctum também é revogado. Falta teste multi-sessão e decisão sobre limpeza imediata de sessões antigas/remember token, sem confundir registos persistentes com acesso ainda autorizado. |
 | TEN-08 | P1 | Pendente | Criar processo seguro de recuperação de tenant sem Administrador activo, com verificação de titularidade, aprovação independente, notificação e auditoria imutável. |
 | TEN-09 | P1 | Pendente | Proteger superadmins: inventário, 2FA forte, revisão periódica, break-glass offline e testes de rotas de segurança sem empresa. |
 | TEN-10 | P2 | Pendente | Testar protecção do último Administrador em despromoção e concorrência; cobertura dedicada não foi localizada. |
