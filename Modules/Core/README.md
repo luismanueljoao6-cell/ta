@@ -1,8 +1,10 @@
 # Módulo Core
 
-Infraestrutura comum do SaaS1: multi-tenancy, autenticação, empresas,
-serviços contratados e notificações (Outbox). Os restantes módulos consomem
-o Core através de **contratos**, nunca de classes internas.
+Infraestrutura comum da plataforma SaaS: multi-tenancy, autenticação, empresas,
+serviços contratados e notificações (Outbox). Os contratos públicos abaixo são a
+fronteira recomendada para integrações entre módulos. Existem integrações legadas que
+ainda dependem de serviços ou modelos internos do Core; essas exceções devem ser
+migradas por fases, com testes, e não devem servir de padrão para código novo.
 
 ## Contratos públicos (`Modules\Core\Contracts`)
 
