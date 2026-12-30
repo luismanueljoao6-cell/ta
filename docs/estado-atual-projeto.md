@@ -1063,3 +1063,14 @@ Stock: `ArmazemStockService` actualiza movimentos/saldos por armazém e também 
 Subscrições: pagamentos de gateway ainda não estão ligados a documento fiscal da Faturação central do operador SaaS. Não há reconciliação independente completa do estado remoto/liquidação nem fluxo de reembolso/chargeback; cancelar referência não é reembolsar valor liquidado.
 
 Itens FIN-01 a FIN-11 foram adicionados à âncora: reconciliação de compras, stock, recibos, fiscalidade de compras, pagamentos SaaS, ProxyPay, idempotência, testes concorrentes e devoluções/estornos. Nenhum teste, comando de reconciliação ou alteração de dados foi executado nesta etapa.
+
+
+## Dashboards, relatórios e filtros — auditoria de 30/12/2026
+
+As consultas principais usam `TenantScope` fail-closed através de `BelongsToTenant` ou filtram explicitamente `empresa_id`. O painel Core não agrega dados para superadmin sem empresa. A listagem de faturas é tenant-scoped, paginada e limita a rascunhos quem não tem permissão de ver documentos; o Resource API não expõe hash/snapshot/NIF/contactos/observações. SAF-T deriva o tenant do utilizador e valida nome e metadata do ficheiro; relatório/exportação de stock filtra empresa em saldos, armazéns, produtos e movimentos.
+
+Os KPIs têm semânticas diferentes: “Faturado este mês” soma facturas emitidas (bruto, não recebido nem líquido de NC); “Recebido em recibos” soma recibos emitidos (não prova liquidação bancária); pedidos em curso e sessões futuras são contagens operacionais. Stock baixo pode incluir produtos sem stock, pelo que os indicadores podem sobrepor-se.
+
+Lacunas encontradas: o cartão de alertas do Armazém calcula total global da empresa e não acompanha o filtro de armazém/produto; botão “Nova fatura” é apresentado no painel a conta sem empresa, apesar de a rota exigir tenant; listagem de facturas não tem filtros por período; “recentes” usa ID e não deixa explícito se é data de criação ou emissão; limite de utilizadores do painel pode mostrar apenas snapshot sem fallback. Itens DASH-01 a DASH-09 foram adicionados à âncora.
+
+Não foi demonstrada fuga entre tenants ou divergência em dados reais. Nenhum código funcional ou teste foi executado.
