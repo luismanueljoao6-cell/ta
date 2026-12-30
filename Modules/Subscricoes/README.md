@@ -106,9 +106,7 @@ métodos alternativos" do pedido original), sem duplicar lógica.
 
 ## O que fica para depois (por desenho)
 
-- **Confirmação manual não tem UI própria ainda** — o método
-  `PagamentoService::confirmar($pagamento, [], $utilizadorAdmin)` já
-  suporta o caso de uso; falta o controller/rota de administração.
+- **Confirmação manual sem UI web dedicada** — existe o comando de suporte `php artisan subscricoes:confirmar-manual`, com operador, valor, comprovativo e justificação obrigatórios e registo de auditoria. Continua a faltar um ecrã/controller web de administração; o comando não substitui essa interface.
 - **Lembrete de renovação** — `aviso_renovacao_dias` já está na
   configuração, mas a notificação em si não foi escrita nesta entrega.
 - **EMIS GPO direto / AppyPay / Ekwanza** — ficam como implementações
@@ -203,3 +201,150 @@ php artisan subscricoes:confirmar-manual 42 \
 
 Uma confirmação manual também aplica um pagamento recebido depois de a renovação
 automática ter sido cancelada (a via automática continua a recusá-lo).
+
+## Reconciliação documental (2026-12-30)
+
+A confirmação manual de pagamentos **não é apenas um método interno sem interface operacional**: existe o comando de consola `php artisan subscricoes:confirmar-manual`, documentado em “Operações de suporte”, com operador, valor, comprovativo e justificação obrigatórios e registo de auditoria. A limitação continua a ser a ausência de uma interface web administrativa dedicada; não afirmar que existe um ecrã de confirmação manual.
+
+A integração ProxyPay permanece por validar com credenciais reais/sandbox do fornecedor. Os testes automatizados e a reconciliação de webhooks não substituem a confirmação do fluxo real de referência, webhook e liquidação.
+
+
+## Limites financeiros identificados na auditoria (2026-12-30)
+
+A revisão do código integrado em `main` identificou limites que devem ser
+considerados antes de tratar o módulo como um sistema completo de pagamentos:
+
+- **Correspondência exacta do montante:** `PagamentoService::validarValorRecebido()`
+  compara o valor recebido com o valor devido em unidades menores (duas casas
+  decimais). Um valor inferior ou superior lança `DomainException`; não existe
+  acumulação de pagamentos parciais, tolerância de diferença ou crédito automático
+  de excedente.
+- **Tratamento de divergências no webhook:** o job
+  `ProcessarPagamentoConfirmadoJob` marca o evento como `rejeitado` quando uma
+  regra de negócio falha e regista que é necessária revisão manual. O pagamento
+  não é confirmado por esse caminho. A inbox preserva o evento para investigação.
+- **Cancelamento não é reembolso:** `ProxyPayGateway::cancelarReferencia()`
+  executa `DELETE /references/{id}`. O método trata a referência externa, não
+  representa uma devolução de fundos já liquidados. Não foi encontrado no módulo
+  um fluxo de reembolso, estorno, chargeback ou reversão de pagamento confirmado,
+  nem estados/entidades próprios para registar esses movimentos.
+- **Idempotência da inbox:** `webhook_eventos.chave_evento` é SHA-256 do identificador do gateway e do corpo HTTP bruto. Reenvios byte-a-byte são deduplicados; o mesmo conteúdo semântico com JSON serializado de forma diferente pode originar outro evento. A confirmação do pagamento continua protegida pelo lock/idempotência em `PagamentoService`, mas não existe deduplicação semântica por referência + tipo de evento. O teste `WebhookInboxTest` cobre reenvio do mesmo corpo, não esta variação de serialização.
+- **Reconciliação actual:** `subscricoes:reconciliar` reprocessa eventos
+  recebidos/falhados, repete cancelamentos remotos pendentes e lista eventos
+  rejeitados/ilegíveis, pagamentos sem referência, pagamentos confirmados com
+  subscrição pendente e referências por cancelar. Não consulta de forma
+  independente o estado financeiro do fornecedor para descobrir pagamentos sem
+  webhook, nem reconcilia liquidações, reembolsos ou chargebacks com o saldo
+  bancário/ProxyPay.
+- **Contrato do gateway:** `GatewayPagamentoInterface` define criação de
+  referência e validação/interpretação de webhook, mas não define operações
+  normalizadas de consulta de estado, cancelamento, reembolso ou estorno. O
+  cancelamento é actualmente chamado por capacidade opcional (`method_exists`).
+
+**Trabalho necessário antes de produção:** definir com o fornecedor e com a
+contabilidade a política para pagamentos parciais/excedentes, devoluções,
+chargebacks, taxas e diferenças de liquidação; confirmar quais os endpoints e
+eventos realmente disponíveis na conta ProxyPay; desenhar registos financeiros
+imutáveis e reconciliação auditável; e acrescentar testes de integração e
+concorrência. Não tratar uma referência apagada como dinheiro devolvido, nem
+marcar um pagamento como reembolsado sem confirmação/evidência externa.
+
+**Cobertura de testes a completar:** existem testes do serviço para rejeição de montantes inferiores/superiores e testes da inbox para webhook válido, duplicado byte-a-byte, ilegível e falhas de fila. Na suite inspeccionada não encontrei um teste ponta-a-ponta que envie um webhook com montante divergente e confirme simultaneamente o estado `rejeitado`, a preservação do pagamento como `pendente` e a necessidade de revisão. Também falta testar a mesma notificação com serialização JSON diferente. Estes são gaps de cobertura, não prova de falha do comportamento implementado.
+
+## Integridade entre pagamento de subscrição e documento fiscal (2026-12-30)
+
+A confirmação em `PagamentoService::confirmar()` actualiza o pagamento,
+activa/estende a subscrição, actualiza a empresa e envia notificações depois
+do commit. Não chama `FaturacaoGateway`, não cria factura/recibo e não grava
+uma referência a documento fiscal.
+
+O modelo/migração `pagamentos` contém empresa, subscrição, gateway, referência,
+valor, moeda, estado, payload, expiração e dados de confirmação; não contém
+`fatura_id`, `recibo_id`, chave fiscal de idempotência ou estado de emissão
+fiscal. A enumeração de estados é operacional
+(`pendente`, `confirmado`, `falhado`, `expirado`), sem estados de emissão,
+falha fiscal ou reembolso. Assim, a aplicação não consegue provar por relação
+persistida que cada pagamento confirmado tem exactamente um documento fiscal.
+
+O contrato público `FaturacaoGateway` já oferece `emitirRecibo()` e
+`emitirRegularizacao()`, delegando no `ReciboService`; contudo, estas
+operações exigem `empresaId` emissora e `clienteId` da mesma empresa. No
+modelo actual, o pagamento de subscrição pertence à empresa cliente, enquanto
+o documento da subscrição deve ser emitido pela operadora SaaS. A fronteira
+multi-tenant e a identidade fiscal da operadora ainda não suportam esse caso.
+Não se deve contornar isto usando a empresa cliente como emissora nem
+enfraquecendo o isolamento de tenants.
+
+Também não existe parâmetro de chave de idempotência no contrato público
+`emitirRecibo()` nem associação única entre pagamento e recibo. Uma futura
+tentativa automática que repita a chamada após timeout poderá criar documentos
+duplicados, salvo se a idempotência for implementada no domínio fiscal com
+chave persistente e restrição única.
+
+**Conclusão:** pagamentos confirmados sem documento fiscal associado são um
+risco de conformidade e reconciliação. A ausência de ligação foi confirmada
+estaticamente; não foi feita consulta a dados de produção para contar casos
+reais. Não se pode afirmar quantos pagamentos estão sem recibo.
+
+**Desenho necessário antes da implementação:**
+1. Definir e provisionar a identidade fiscal própria da operadora SaaS, separada
+   dos tenants e dos utilizadores superadmin.
+2. Estender o contrato de integração fiscal com um comando idempotente para
+   documento de subscrição, mantendo emissão, série, assinatura, snapshots e
+   regras AGT dentro de Faturação.
+3. Persistir uma ligação única entre pagamento confirmado e documento fiscal,
+   com chave estável, estado da emissão, tentativas, erro e auditoria.
+4. Executar a emissão por outbox/job após a confirmação do pagamento; falha
+   fiscal não deve reverter nem apagar o recebimento financeiro.
+5. Criar reconciliação que detecte pagamento confirmado sem documento, documento
+   sem pagamento correspondente e duplicação; permitir recuperação sem emitir
+   um segundo documento.
+6. Definir com contabilidade o documento correcto (factura/recibo ou outro),
+   momento de emissão, tratamento de taxas, cancelamentos, reembolsos e
+   documentos correctivos antes de homologar o fluxo.
+
+**Limite da evidência:** esta conclusão resulta da inspecção estática do código
+e dos testes existentes em `main`. Não prova ausência de funcionalidades
+operadas fora da aplicação e não substitui ensaios com sandbox/credenciais reais
+da ProxyPay.
+
+
+## Integridade do preço e do período contratado (auditoria de 30/12/2026)
+
+A leitura de `SubscricaoService`, `PagamentoService`, dos modelos e dos testes confirmou os seguintes comportamentos:
+
+- **Compra inicial:** ao iniciar a subscrição, o sistema copia para a linha `subscricoes` o preço, a moeda, o período em dias, os limites e os serviços do plano. O pagamento é criado a partir desse snapshot, não de uma leitura posterior do plano.
+- **Valor congelado por pagamento:** `criarPagamento()` grava o valor e a moeda em `pagamentos`. Alterar o preço do plano depois de a referência ter sido criada não altera o pagamento pendente. `PacotesTest::test_alterar_o_preco_nao_muda_um_pagamento_ja_gerado` cobre este caso.
+- **Preço de renovação:** `SUBSCRICOES_RENOVACAO_PRECO=contratado` (valor por omissão no código e em `.env.example`) usa o preço guardado na subscrição; `atual` usa o preço corrente do plano. A segunda política exige comunicação prévia e transparente da alteração ao cliente, conforme comentário da configuração. O teste de renovação existente cobre a manutenção do preço contratado.
+- **Duração:** a confirmação usa `subscricoes.periodo_dias` (snapshot) e só recorre a `plano.periodo_dias` como fallback. O teste `SegurancaPagamentoTest::test_alterar_plano_nao_muda_termos_de_uma_compra_ja_iniciada` altera o plano de 30 para 60 dias depois da compra iniciada e verifica que o pagamento continua a activar 30 dias.
+- **Extensão antecipada:** se a subscrição da empresa ainda estiver activa e tiver data futura, os novos dias são somados à data de expiração existente; caso contrário, contam a partir de `now()`. A confirmação repetida do mesmo pagamento não volta a estender o período.
+- **Precisão monetária:** os valores são guardados em `DECIMAL(12,2)` e a comparação do valor recebido usa unidades menores, rejeitando notação científica, negativos e mais de duas casas decimais. A moeda é guardada por pagamento; o default do plano é AOA.
+
+### Limites e riscos que permanecem
+
+1. **Sem histórico de versões contratuais:** o snapshot actual está na própria linha de subscrição e não existe, na estrutura inspeccionada, histórico append-only de alterações de preço, duração, serviços, limites, autor, data de vigência e motivo. A subscrição actual não permite reconstruir todos os termos anteriores depois de uma futura alteração administrativa.
+2. **Política `atual` sem versão/aceitação persistida:** a configuração permite cobrar o preço corrente na renovação, mas não foi encontrada uma versão contratual nem prova persistida de que o cliente recebeu e aceitou a alteração antes da cobrança. Não activar esta política como prática comercial sem esse mecanismo.
+3. **Combinação livre de módulos ainda não é tarifário modular:** a confirmação aplica o snapshot `servicos` da subscrição à empresa. O fluxo inspeccionado cria subscrições a partir de um plano e não calcula preço por módulo, adições/remoções durante o ciclo, prorrata, data efectiva ou crédito. A selecção flexível de módulos decidida para o produto precisa de um contrato modular versionado e de regras comerciais próprias; não deve ser simulada alterando o snapshot de uma compra já paga.
+4. **Renovação e mudança de plano:** o código inspeccionado gera renovações para a subscrição existente e conserva os termos contratados, salvo a opção explícita `atual`. Não foi encontrada uma operação completa de mudança de plano com cotação, consentimento, acerto proporcional e vigência programada.
+5. **Sem histórico de preço de referência externa:** o valor local fica congelado, mas a validação com a ProxyPay real continua pendente; é necessário confirmar que o montante apresentado/cobrado pelo fornecedor corresponde ao valor persistido e que os eventos reais trazem o valor esperado.
+
+**Conclusão:** a cobrança base e a duração de uma compra iniciada estão protegidas contra alterações posteriores do plano, e a extensão/idempotência estão cobertas por testes existentes. O que falta não é corrigir uma divergência demonstrada nesse caminho; é desenhar histórico contratual, tarifário modular, alteração de preço com consentimento, prorrata e reconciliação real do montante com o gateway. Não foram alterados fluxos funcionais nesta auditoria.
+
+
+## Gestão dos módulos durante o contrato (auditoria complementar de 30/12/2026)
+
+A revisão cruzada de `ServicoController`, `Empresa::definirServicos()`, `SubscricaoService`, `PagamentoService`, `PlanoController`, interface de planos e testes confirmou:
+
+- O Core permite ao Administrador escolher a lista activa de serviços, com dependências automáticas (Atelier/Estúdio incluem Faturação). Remover um serviço desactiva-o sem apagar os dados; voltar a aderir reactiva o registo.
+- A subscrição continua a ser criada a partir de um dos quatro pacotes fixos do `PlanosSeeder`: Faturação (5.500 AOA), Faturação + Atelier (11.000 AOA), Faturação + Estúdio (12.000 AOA) e Completo (16.500 AOA), todos com 30 dias no seeder actual. Estes valores são hipóteses de lançamento, não um tarifário modular.
+- O teste `PacotesTest::test_pagar_um_pacote_menor_desativa_os_servicos_que_ficam_de_fora` confirma expressamente que comprar um pacote menor desactiva módulos activos fora desse pacote. O teste é coerente com o código actual, mas contradiz a decisão de produto de permitir combinação livre e gestão autónoma dos módulos.
+- `SubscricaoController::iniciar()` recebe apenas `plano_id`; não existe selecção de módulos, cotação por combinação, data efectiva, prorrata ou consentimento de alteração. A página diz “Podes mudar de plano a qualquer momento”, mas a operação é na realidade uma nova compra de pacote, não um fluxo completo de mudança contratual com acerto.
+- `PagamentoService::confirmar()` aplica `subscricao.servicos` (snapshot) ou, em subscrições antigas, `plano.servicos`, chamando `Empresa::definirServicos()`. Assim, se o Administrador activar/desactivar módulos depois de o pagamento pendente ter sido iniciado, a confirmação desse pagamento pode substituir a lista actual pela lista antiga do snapshot. O mesmo pode ocorrer na renovação, porque o pagamento é criado para a subscrição existente e a confirmação reaplica os seus serviços.
+- O Core regista a adesão em `empresa_servicos`, mas o modelo inspeccionado não mostra histórico de preço, origem contratual, versão, data efectiva de remoção/adição, valor cobrado por módulo ou vínculo a pagamento. A relação operacional de módulos activos não constitui histórico comercial.
+- A confirmação fecha subscrições anteriores activas da empresa e activa a subscrição paga, evitando manter duas subscrições activas simultaneamente. Contudo, isso não resolve a perda de alterações modulares feitas depois da criação do snapshot.
+
+### Requisito de desenho antes de corrigir
+
+Separar **direito de acesso ao módulo** de **termos comerciais pagos**. A lista operacional de módulos da empresa não deve ser substituída por um snapshot antigo durante uma confirmação. O contrato deverá guardar versões imutáveis da combinação, preço total, moeda, ciclo, limites, módulos e dependências, início/fim de vigência, estado de aceitação e actor. Uma alteração deve gerar uma nova versão/ajuste com cotação e regra comercial definida; o pagamento deve referenciar exactamente essa versão. É necessário decidir se a adição tem cobrança imediata proporcional, cobrança no próximo ciclo ou período experimental, e como funcionam remoção, reembolso/crédito e módulos dependentes. Até essa decisão, não alterar o comportamento fiscal nem a confirmação de pagamentos.
+
+**Prioridade:** P1 para impedir que a confirmação de uma compra/renovação reverta alterações de módulos feitas pelo Administrador; P1 de produto/arquitectura para desenhar tarifário modular e versionamento antes de activar cobrança individual por módulo. Sem alteração funcional nesta auditoria.

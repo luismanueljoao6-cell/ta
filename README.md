@@ -8,11 +8,13 @@ com os detalhes de arquitetura e as decisões tomadas.
 
 ## Estado atual
 
+Estado reconciliado em 30/12/2026: ver [auditoria global e mapa de pendências](docs/estado-atual-projeto.md). Os estados abaixo distinguem implementação no código, validação automatizada e validação operacional externa.
+
 | Módulo | Estado | README |
 |---|---|---|
-| **Core** (empresas, autenticação, permissões, navegação) | Funcionalidades implementadas; migração CSP ainda em curso | `Modules/Core/README.md` |
-| **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Completo e testado | `Modules/Subscricoes/README.md` |
-| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo implementado; exportador SAF-T ainda provisório; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
+| **Core** (empresas, autenticação, permissões, navegação) | Base funcional integrada; CSP com nonce e isolamento por módulo integrados; validação operacional em staging HTTPS pendente | `Modules/Core/README.md` |
+| **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Implementado e coberto por testes; integração real ProxyPay e operação em produção por validar | `Modules/Subscricoes/README.md` |
+| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo fiscal implementado; SAF-T Payments e cenários fiscais bloqueados aguardam fecho técnico/clarificação e homologação; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
 | **Atelier de Costura** | Módulo implementado; integrações externas e fluxo fiscal com pendências documentadas | `Modules/Atelier/README.md` |
 | **Estúdio de Música** | Módulo implementado; integrações externas por validar | `Modules/EstudioMusica/README.md` |
 
@@ -98,11 +100,20 @@ nunca repõe preços alterados. Os planos de exemplo antigos são desativados, n
 
 Testes: `php artisan test --filter=ServicosAderidosTest`.
 
-## Instalação num GitHub Codespace (validada — foi assim que este projeto arrancou)
+## Histórico da montagem inicial no GitHub Codespaces
 
-Isto reflete os passos reais, incluindo os problemas que apanhámos a
-integrar tudo pela primeira vez — não é só a teoria de cada README de
-módulo.
+> **Esta secção é histórica e não deve ser seguida como procedimento de instalação actual.**
+> Regista a montagem inicial do repositório, quando apenas Core, Subscrições e Faturação
+> estavam a ser integrados. O projecto actual já inclui Atelier, Estúdio de Música e Armazém,
+> além de alterações posteriores em Composer, migrations, configuração e segurança. Repetir
+> estes passos num checkout actual pode duplicar trabalho ou deixar módulos de fora. Para
+> preparar um ambiente novo, usa o guia de [preparação e validação para produção](docs/deploy-producao.md)
+> como checklist de configuração e adapta-o ao ambiente; não existe ainda um instalador
+> automatizado nem um procedimento de staging validado de ponta a ponta.
+
+O texto abaixo preserva o registo dos passos históricos e dos problemas encontrados durante
+a primeira montagem. Não representa uma receita actual nem prova que um ambiente novo foi
+instalado com sucesso a partir do estado presente da branch.
 
 1. **Criar o Codespace** a partir do repositório.
 
@@ -228,7 +239,7 @@ Além das do Laravel, o `.env.example` traz as da plataforma:
 | `FATURACAO_TAXA_IVA_GERAL`, `FATURACAO_TAXAS_IVA_PERMITIDAS` | Taxas de IVA aceites na emissão |
 | `FATURACAO_SAFT_SOFTWARE_VALIDATION_NUMBER` | Número `SoftwareValidationNumber` atribuído pela AGT; em produção, SAF-T e API ficam bloqueados enquanto for `0` |
 | `TRUSTED_PROXIES` | IPs do proxy/load balancer; vazio = não confiar em ninguém |
-| `SUBSCRICOES_GATEWAY`, `PROXYPAY_BASE_URL`, `PROXYPAY_API_KEY`, `PROXYPAY_ENTITY_ID`, `PROXYPAY_WEBHOOK_TOKEN` | Gateway de pagamentos ProxyPay |
+| `SUBSCRICOES_GATEWAY`, `PROXYPAY_BASE_URL`, `PROXYPAY_API_KEY`, `PROXYPAY_ENTITY_ID` | Gateway ProxyPay; a API key também valida a assinatura HMAC do webhook |
 
 ## Correr a aplicação
 
@@ -253,16 +264,12 @@ php artisan test --filter=ServicosAderidosTest     # Serviços aderidos (Core)
 
 ## Próximos passos
 
-- **Atelier de Costura** e **Estúdio de Música** — módulos de negócio
-  verticais; cada um só precisa de `BelongsToTenant` nos seus models e,
-  onde vender bens/serviços gerar necessidade de fatura, podem chamar
-  `Modules\Faturacao\Services\FaturaService` diretamente.
-- **Redis + Laravel Horizon** — a fila `database` funciona, mas o pedido
-  original previa Redis/Horizon para monitorização e desempenho a sério.
-- **CSP por módulo** — a política está em Report-Only nos módulos de negócio durante a migração das views e scripts inline. Consultar `docs/auditorias/core-03-autenticacao.md` e a issue #86; não promover para `enforce` sem validar os fluxos no browser.
-- **CSS por módulo** — Subscrições e Faturação reaproveitam o CSS do Core
-  por agora; separá-los cumpriria a intenção original à letra.
-- **Concluir o exportador SAF-T (AO)** para cumprir o XSD 1.01_01 versionado em `Modules/Faturacao/resources/xsd/`; o XML actual permanece provisório e não é publicado sem validação.
+- **Staging HTTPS e CSP** — provisionar um ambiente representativo, exercitar os fluxos de todos os módulos, recolher e classificar relatórios CSP e só depois decidir a promoção gradual para `enforce`. A PR #281 já está integrada; staging continua pendente.
+- **Faturação/SAF-T** — concluir a estrutura `Payments`, confirmar as regras de FA/RC/AR/RG e alocações fiscais com documentação/homologação AGT. Não remover bloqueios fiscais por conveniência.
+- **Armazém** — decidir e concluir divergências, valorização, selecção de armazém em compras/vendas e devoluções (issue #100).
+- **Matriz de permissões** — a fase CORE-05/CORE-13 já avançou com catálogo e capacidades dos módulos; falta reconciliar delegação individual e critérios remanescentes da issue #67.
+- **Operação** — provisionar infraestrutura, domínio/TLS, backups restauráveis, workers/scheduler, monitorização e integrações reais conforme `docs/deploy-producao.md`.
+- **Integrações externas** — validar ProxyPay, e-mail, WhatsApp/SMS e serviços de áudio nos ambientes de homologação aplicáveis.
 
 ## Processos em segundo plano (obrigatórios em produção)
 
@@ -285,9 +292,11 @@ atraso do agendador não dá acesso gratuito; o job apenas atualiza estados e ge
 
 ### Webhook ProxyPay
 
-URL a configurar no painel: `https://SEU-DOMINIO/api/webhooks/proxypay?token=<PROXYPAY_WEBHOOK_TOKEN>`.
-Os pagamentos com valor inferior ao devido são rejeitados e ficam em `failed_jobs` para revisão manual
-(`php artisan queue:failed`).
+URL a configurar no painel da ProxyPay: `https://SEU-DOMINIO/api/webhooks/proxypay`.
+A aplicação valida o cabeçalho `X-Signature` como HMAC-SHA-256 dos bytes originais do corpo HTTP,
+usando `PROXYPAY_API_KEY` como segredo. Não adicionar token à query string. A fila processa a
+notificação de forma idempotente; eventos autenticados ficam guardados para reconciliação se o
+despacho do job falhar.
 
 <!-- integridade-fiscal -->
 ## Integridade fiscal da emissão

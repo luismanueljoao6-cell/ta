@@ -213,3 +213,15 @@ A escolha do armazém principal é o comportamento de compatibilidade para docum
 - A soma dos saldos por armazém corresponde à projeção legada após cada movimento.
 - Repetição idempotente não cria movimento duplicado.
 - Divergência entre os dois modelos bloqueia a migração antes de qualquer alteração de saldo.
+
+## Reconciliação de estado (2026-12-30)
+
+A arquitectura base de catálogo, stock, compras e contas a pagar foi integrada na PR #38 (commit `4aa579fa60b0c81a2b94727b48462bd135af751f`). Este plano já não é uma proposta dependente de uma PR futura: descreve a evolução do módulo após a base integrada.
+
+O estado actual documentado inclui ledger por armazém, projecção agregada legada, adaptador central e migração compatível. Permanecem lacunas operacionais explícitas:
+- falta fluxo formal para investigar e resolver faltas/danos depois da expedição, incluindo compensação/devolução;
+- falta transportar `armazem_id` explícito e snapshot nos documentos comerciais; até essa fase, os fluxos legados usam deterministicamente o armazém principal activo;
+- inventários com diferenças aguardam aprovação independente e não alteram saldos antes da aprovação;
+- a migração de saldos exige ensaio numa cópia da base e reconciliação integral; divergências bloqueiam deploy.
+
+A issue #100 mantém-se aberta para decisões de divergências, método de valorização e selecção de armazém nos fluxos comerciais. Não assumir FIFO/custo médio nem declarar ciclo completo do Armazém concluído.

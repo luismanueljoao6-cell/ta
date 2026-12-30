@@ -2,7 +2,7 @@
 
 Módulo de negócio para ateliers de costura/alfaiataria: fichas de medidas com
 histórico, pedidos de peça com fluxo de produção e provas, integração com o contrato público
-`FaturacaoGateway` do motor fiscal (sinal + fatura final), notificações automáticas
+`FaturacaoGateway` do motor fiscal (fatura final e recibo do saldo; sinal/FA bloqueado), notificações automáticas
 ao cliente, CRM/marketing básico, portal do cliente por link assinado e
 página pública com portfólio. Depende dos módulos **Core** e **Faturacao**.
 
@@ -35,9 +35,11 @@ disparam quando preencheres as credenciais em `.env` (ver `config/config.php`).
   responsável + prazos.
 - **Provas** (`Prova`) — agendamento de 1ª/2ª prova e entrega, lembrete
   automático (job horário) e reagendamento pedido pelo cliente.
-- **Faturação** (`PedidoFaturacaoService`) — sinal → Recibo sem fatura
-  associada; entrega → rascunho de Fatura (linha da peça + uma por
-  material); saldo final → Recibo ligado a essa fatura.
+- **Faturação** (`PedidoFaturacaoService`) — o registo de sinal está bloqueado;
+  após conclusão cria-se um rascunho de Fatura (linha da peça + uma por
+  material), cuja emissão é feita no módulo Faturação; depois da emissão,
+  o saldo pode ser recebido por Recibo ligado à fatura, desde que não exista
+  um sinal legado sem associação fiscal.
 - **Notificações** (`NotificadorClienteService` + `PedidoMudouEstado`) —
   mudança de estado, lembrete de prova, "pronto para retirada" com saldo.
 - **CRM/Marketing** (`Campanha`, `CrmService`) — aniversários automáticos
@@ -54,7 +56,7 @@ disparam quando preencheres as credenciais em `.env` (ver `config/config.php`).
 
 ## Decisões de arquitetura mais importantes
 
-- **O sinal comercial e o documento fiscal de adiantamento são conceitos diferentes.** O fluxo atual do Atelier regista o sinal num recibo interno sem fatura associada quando a comunicação AGT está desligada. Com a AGT ativa, esse caminho é recusado: o tratamento fiscal de adiantamentos exige um documento próprio (tipo `FA` na especificação AGT), não se deve substituir por um `RC` genérico. A integração de `FA` é um bloqueio conhecido a resolver no motor Faturação antes de ativar este fluxo em produção.
+- **O sinal comercial e o documento fiscal de adiantamento são conceitos diferentes.** O método `PedidoFaturacaoService::registarSinal()` está actualmente bloqueado em todos os ambientes e não cria recibo, mesmo com a comunicação AGT desligada. O adiantamento exige documento próprio (`FA`) e regularização/abatimento fiscal; não deve ser substituído por um `RC` genérico. O contrato central já expõe operações de FA e abatimento, mas a integração completa do fluxo Atelier continua por implementar e validar.
 - **O Atelier não implementa numeração nem assinatura fiscal.** `PedidoFaturacaoService` depende apenas de `FaturacaoGateway`; a fachada delega em `FaturaService` e `ReciboService`, preservando uma única implementação das regras fiscais.
 - **CRM não altera o model `Cliente` do Faturacao.** Aniversário e opt-in de
   marketing vivem em `atelier_clientes_crm`, uma tabela 1-para-1 só deste
@@ -146,7 +148,7 @@ Alterações feitas:
 
 Por fazer (precisa de decisão ou de alterações no módulo Faturacao):
 
-- Ligar o recibo do sinal à fatura final no SAF-T (AO) e rever o tratamento de IVA do adiantamento com o contabilista/AGT.
+- Implementar o fluxo fiscal de adiantamento (`FA`), a associação/abatimento na fatura final e a validação do tratamento de IVA com contabilista/AGT. Até lá, manter o registo de sinal bloqueado.
 - Fluxo de nota de crédito/devolução do sinal ao cancelar pedidos já faturados.
 - Exportação/eliminação de dados de um cliente a pedido (respeitando a retenção fiscal).
 - Confirmar com a APD as obrigações de notificação do tratamento de dados.
@@ -171,3 +173,9 @@ Por fazer (precisa de decisão ou de alterações no módulo Faturacao):
 ## Autorização (CORE-05)
 
 As rotas administrativas declaram permissões explícitas `atelier.*` no middleware `permission:`. O catálogo e o provisionamento aditivo vivem em `Support\\PapeisAtelier` e são registados no `TenantProvisionerRegistry`; não criam um segundo motor de autorização. O Administrador recebe o catálogo completo, a Secretária recebe as capacidades operacionais e a Costureira mantém apenas leitura/estado/fotos/medidas dos pedidos que lhe estão atribuídos. A autorização individual continua a ser revalidada nos FormRequests e controladores. O provisionamento é idempotente e preserva permissões personalizadas. Para empresas existentes, executar `php artisan core:provisionar-servicos` após a implantação.
+
+## Reconciliação documental (2026-12-30)
+
+A limitação de criação de utilizadores da equipa continua confirmada no código: a página `/atelier/equipa` atribui papéis a utilizadores já existentes da empresa; a vista informa que a criação/convite de novos membros ainda não está disponível no Core. Não remover esta pendência até existir fluxo Core de convite/criação e teste de isolamento multiempresa.
+
+Os canais WhatsApp/SMS permanecem dependentes de credenciais e fornecedor real; a implementação por si só não comprova entrega. A integração fiscal continua centralizada no `FaturacaoGateway`; os casos de sinal, cancelamento e notas de crédito devem respeitar os bloqueios AGT documentados no módulo Faturação.

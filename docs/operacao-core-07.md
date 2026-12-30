@@ -218,3 +218,7 @@ Os testes automatizados e os workflows CI aprovados validam o código nos
 ambientes de teste definidos. Não certificam a infraestrutura de produção,
 não executam um ensaio de migração no ambiente real, não validam fornecedores
 externos e não constituem certificação fiscal ou regulatória.
+
+## Nota de actualização documental (2026-12-30)
+
+As contagens de jobs pendentes/falhados e os detalhes do Codespace descritos no início deste documento são uma fotografia de diagnóstico anterior, não um valor actual garantido. Antes de activar workers, scheduler ou notificações num ambiente, repetir a consulta nesse ambiente e classificar os registos reais. A PR #281 não executa jobs nem provisiona staging. Os critérios de backups, storage privado, Outbox, destinatários de teste e supervisão continuam a ser critérios de aceitação, não resultados automaticamente satisfeitos pela CI.

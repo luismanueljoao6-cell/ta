@@ -29,3 +29,7 @@ arquitetura foi preservada.
 - A lacuna 2 permanece operacional: observar os avisos de `CORE_TENANT_ESCRITAS_SEM_CONTEXTO=avisar` em staging, corrigir todos os fluxos legítimos e só depois ativar `bloquear`. Não mudar o valor por omissão sem evidência dos logs.
 - Os testes do projeto e a concorrência real em MySQL são executados nos workflows CI. Isso não substitui a validação do ambiente de destino.
 - O comportamento em Octane não foi validado; Octane não está instalado no projeto.
+
+## Reconciliação operacional (2026-12-30)
+
+A PR #281 concluiu a integração de CSP com nonce e isolamento de política por módulo, mas não provisionou staging HTTPS nem mediu os avisos de escrita sem contexto. Assim, continuam válidos os dois critérios operacionais desta auditoria: observar `CORE_TENANT_ESCRITAS_SEM_CONTEXTO=avisar` em ambiente representativo e testar `bloquear` antes de alterar a configuração; e rever jobs, listeners, comandos e storage no ambiente de destino. Não transformar o estado de CI em evidência de isolamento operacional de produção.

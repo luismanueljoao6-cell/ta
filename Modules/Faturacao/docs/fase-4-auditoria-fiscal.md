@@ -39,3 +39,13 @@ Esta auditoria **não declara conformidade fiscal**. Só a validação/certifica
 | P2 | Nota de crédito não valida a quantidade por linha da fatura, só valor líquido por taxa e total | Boa prática | Mudança de regra com impacto nos fluxos do Atelier/Estúdio |
 | P2 | `FaturacaoEstudioService::registrarRecibo` aceita `float` em `$valor` (o `Dinheiro` recusa float) | Dinheiro | Módulo Estúdio — Fase 6 |
 | P2 | Saldo de uma fatura pode ficar −0,01 após créditos parciais sucessivos (consequência do ponto 2) | Arredondamento | Mostrar saldo negativo como crédito do cliente é decisão de interface (Fase 7/9) |
+
+## Reconciliação de estado (2026-12-30)
+
+Esta auditoria contém decisões fiscais e contabilísticas deliberadamente pendentes. Não transformar os pontos classificados como dependentes da AGT em implementação por suposição.
+
+A PR #237 integrou consolidação documental e roadmap, mas a PR #246 (centralização de saldos fiscais por linha) foi fechada sem merge. Por isso, não considerar esse desenho como entregue na main. A issue #247 permanece aberta para alocações fiscais por linha e esclarecimentos AGT.
+
+A correcção de arredondamento de notas de crédito parciais referida na tabela deve ser validada com testes de regressão para múltiplas notas sobre a mesma linha, taxas mistas, abatimentos e total residual. A sua existência não resolve automaticamente as decisões de abatimentos FA→FT, recibos, retenções, documentos impressos e PaymentMechanism.
+
+A homologação real, a aceitação dos documentos e a confirmação dos requisitos legais continuam por provar. Ver também `HOMOLOGACAO_AGT.md`, `SAFT_VALIDACAO.md` e a issue #247.

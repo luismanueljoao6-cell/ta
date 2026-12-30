@@ -71,3 +71,9 @@ Estado: **em curso** (passos 1 a 5 concluídos; contratos DTO/eventos e evoluç�
 ## Dados
 
 As alterações são aditivas. Não apagam empresas, utilizadores nem tokens existentes.
+
+## Reconciliação documental (2026-12-30)
+
+As fases de base Sanctum e emissão/gestão de tokens descritas acima foram integradas (PR #126 e PR #130). O fluxo de emissão exige palavra-passe e 2FA, calcula abilities no servidor a partir das permissões efectivas no tenant, limita a validade e permite listar/revogar tokens da própria conta. As sessões web por dispositivo são uma funcionalidade separada, integrada pela PR #113.
+
+Continuam pendentes os contratos DTO/eventos entre módulos e a política de descontinuação da rota legada. A identificação e revogação de tokens API por dispositivo/app também não deve ser confundida com a gestão de sessões web: a PR #130 não implementa essa associação. Não alargar endpoints sem Resource, autorização explícita, tenant, testes de isolamento e contrato versionado.

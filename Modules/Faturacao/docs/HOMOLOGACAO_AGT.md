@@ -114,3 +114,8 @@ Não activar estes regimes em produção com base apenas na configuração do te
 implementação exige confirmar a estrutura Schema 2, a menção obrigatória, a regra de
 apuramento/recebimentos e a aceitação real da AGT em HML.
 
+## Reconciliação de evidência (2026-12-30)
+
+A CI aprovada da PR #281 não executou homologação AGT nem os cenários fiscais deste checklist contra o serviço real. Os testes com `Http::fake` demonstram comportamento local sob respostas simuladas. Todos os itens assinalados para HML continuam por executar até existir evidência real, com data, ambiente, identificador do cenário, pedido/resposta redigidos sem segredos e resultado observado.
+
+Manter bloqueados os fluxos RC, FA/adiantamentos, regimes especiais e SAF-T `Payments` enquanto os respectivos contratos e mapeamentos não estiverem confirmados. Não usar uma execução bem-sucedida de CI como motivo para remover estes bloqueios.

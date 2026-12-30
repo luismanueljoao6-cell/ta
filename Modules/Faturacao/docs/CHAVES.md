@@ -67,3 +67,9 @@ php artisan faturacao:verificar-cadeia --empresa=3 --chave-publica=/cofre/500163
   na cadeia: não se alteram nem se reassinam.
 - **Perda:** sem a privada não se emite; com a pública arquivada continuam verificáveis os
   documentos antigos. Pede-se nova chave **[confirmar com a AGT]**.
+
+## Estado e limite de homologação (2026-12-30)
+
+O procedimento técnico de rotação descrito neste documento não prova que a AGT já tenha emitido, registado ou revogado chaves para a empresa. Os passos assinalados como dependentes de confirmação da AGT continuam pendentes até existir instrução formal e evidência HML.
+
+A rotação da `APP_KEY` da aplicação é independente da rotação da chave RSA fiscal por empresa. Não confundir os dois procedimentos. A validação local da cadeia de assinatura e a existência de chaves públicas arquivadas também não substituem a confirmação do estado da chave junto da AGT.

@@ -1,0 +1,731 @@
+# Documento-mestre — Âncora de auditoria e resolução do SaaS
+
+> **Estado:** documento de controlo vivo — não é declaração de conclusão.
+> **Data de consolidação:** 30/12/2026.
+> **Repositório:** `luismanueljoao6-cell/ta`.
+> **PR de trabalho:** #284 — documentação e reconciliação do estado do projecto.
+> **Base funcional de referência:** `main`, salvo quando uma secção identifica explicitamente uma branch/PR.
+> **Documento de evidência detalhada:** [`docs/estado-atual-projeto.md`](estado-atual-projeto.md).
+
+Este documento é a âncora central para continuar as auditorias, planear correcções e provar o encerramento de cada risco. Deve ser actualizado sempre que um item muda de estado, surge evidência nova ou é tomada uma decisão de produto/arquitectura. Não substituir o histórico detalhado nem apagar achados antigos: actualizar o estado e acrescentar a evidência nova.
+
+---
+
+## 1. Regras de governação desta âncora
+
+### 1.1 Estados permitidos
+
+| Estado | Significado |
+|---|---|
+| **Pendente** | O problema está identificado e ainda não foi corrigido ou decidido. |
+| **Em análise** | A investigação está activa; falta confirmar alcance, causa ou solução. |
+| **Bloqueado** | Não pode avançar sem decisão, fornecedor, ambiente, credencial ou dependência externa. |
+| **Em implementação** | Existe alteração funcional em curso, ainda sem prova final. |
+| **Implementado — por validar** | A alteração existe, mas faltam testes/evidências necessários. |
+| **Resolvido — verificado** | Critérios de aceitação cumpridos, testes relevantes passaram e evidência está ligada. |
+| **Aceite como risco** | Decisão explícita, responsável, impacto e revisão futura documentados. |
+| **Não aplicável** | Evidência demonstra que o item não se aplica; explicar porquê. |
+
+**Regra:** uma alteração de documentação, um commit, um teste localizado ou uma revisão estática não transforma, isoladamente, um item em “Resolvido — verificado”.
+
+### 1.2 Prioridades
+
+- **P0 — bloqueador crítico:** risco imediato de perda de dados, exposição grave, corrupção fiscal/financeira ou impossibilidade de operação segura. Tratar antes de disponibilização relevante.
+- **P1 — alto:** risco de segurança, isolamento, integridade, dinheiro, privacidade ou comportamento comercial incorrecto. Resolver antes de considerar o módulo/fluxo pronto.
+- **P2 — médio:** robustez, cobertura, operação, desempenho, manutenção e recuperação. Resolver antes do lançamento geral ou por plano aprovado.
+- **P3 — melhoria:** optimização e qualidade não bloqueadora, com impacto e prazo definidos.
+
+A prioridade é uma avaliação da auditoria estática, não uma classificação automática de vulnerabilidade explorável.
+
+### 1.3 Critérios mínimos para encerrar qualquer item
+
+Cada item só pode ser encerrado quando existir:
+1. causa e âmbito confirmados;
+2. decisão de produto/arquitectura, quando necessária;
+3. alteração funcional ou justificação documentada de não alteração;
+4. testes unitários/feature e negativos relevantes;
+5. testes de integração/concorrência quando o risco os exige;
+6. CI verde no commit que contém a correcção;
+7. validação MySQL real para integridade/concorrência quando aplicável;
+8. evidência de staging HTTPS para fluxos dependentes de ambiente;
+9. documentação, issue e matriz de riscos actualizadas;
+10. revisão de regressões nos módulos consumidores.
+
+Não declarar homologação AGT, produção, staging ou integração real com fornecedor sem prova do ambiente correspondente.
+
+### 1.4 Regras de execução
+
+- Preservar o que já funciona; não reescrever módulos por conveniência.
+- Não duplicar regras fiscais, financeiras ou de autorização.
+- Faturação continua a ser o núcleo fiscal/financeiro central.
+- Não alterar documentos fiscais emitidos; corrigir por documentos rectificativos segundo as regras aplicáveis.
+- Não fazer hard delete, limpeza de ficheiros, rotação de APP_KEY/chaves ou migrations destrutivas sem plano, backup, dry-run e validação.
+- Não integrar PR nem fechar issue apenas porque a documentação foi actualizada.
+- Não assumir que pesquisa sem resultados prova inexistência absoluta.
+- Distinguir sempre evidência estática, teste automatizado, teste concorrente real, staging e produção.
+
+---
+
+## 2. Visão de arquitectura e decisões de produto já registadas
+
+### 2.1 Módulos e fronteiras
+
+Módulos identificados: **Core, Faturação, Atelier, Estúdio de Música, Armazém e Subscrições**.
+
+- Core gere identidade, tenants, utilizadores, permissões, serviços, subscrições e mecanismos comuns.
+- Faturação é o núcleo fiscal/financeiro. Outros módulos devem consumir `FaturacaoGateway`/`FaturacaoGatewayService`, sem duplicar numeração, assinatura, regras fiscais, emissão ou saldo.
+- Atelier e Estúdio dependem de Faturação.
+- Armazém está tecnicamente associado a Faturação, mas não tem actualmente entrada própria no enum comercial de serviços.
+- Empresa é a raiz do tenant.
+- O superadministrador da plataforma é uma identidade global (`is_super_admin=true`, `empresa_id=null`), não uma empresa emissora nem um Administrador de tenant.
+
+### 2.2 Decisões confirmadas pelo proprietário do produto
+
+1. O Administrador da empresa deve poder adicionar/remover livremente os módulos/serviços pretendidos, em vez de ficar preso a pacotes fixos.
+2. A flexibilidade comercial não pode permitir acesso a módulos sem entitlement/contrato válido nem contornar pagamento.
+3. A facturação das próprias subscrições do SaaS deve ocorrer dentro do mesmo SaaS, pelo módulo central Faturação, não num sistema externo.
+4. Na factura da subscrição, a operadora do SaaS é a emissora e a empresa tenant é a compradora.
+5. Não existe ambiente de staging HTTPS disponível neste momento.
+6. A auditoria deve privilegiar análise, evidência e estabilização; não introduzir alterações funcionais sem escopo e autorização adequados.
+
+### 2.3 Decisões ainda necessárias
+
+- Armazém: incluído em Faturação ou módulo autónomo seleccionável/tarifável?
+- Tarifário modular, moeda, periodicidade, prorrata, activação imediata ou próximo ciclo, crédito/reembolso e data efectiva de remoção.
+- Dependências obrigatórias/opcionais e comportamento ao remover um módulo de que outro depende.
+- Acesso a portais por token após suspensão, cancelamento ou remoção do módulo.
+- Política de jobs já despachados quando o tenant/módulo é suspenso.
+- Identidade fiscal e configuração AGT da operadora SaaS.
+- Política de reembolsos, estornos, chargebacks e pagamentos parciais/excedentes.
+- Política de retenção, anonimização, eliminação e recuperação de dados.
+- Política de verificação de e-mail e 2FA obrigatório por papel.
+- Política de recuperação de tenant sem Administrador activo e de break-glass para superadministradores.
+- Política de encerramento comercial de tenant e liquidação de pagamentos/documentos.
+- Política de acesso de módulos durante período de tolerância e após expiração.
+
+---
+
+## 3. Inventário mestre de trabalho
+
+Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos começam como pendentes ou por validar**, excepto quando a linha declara explicitamente que a base existente já foi confirmada. A auditoria até agora é sobretudo estática; testes citados foram localizados no repositório, mas não necessariamente executados nesta ronda.
+
+### A. Entitlements, catálogo e ciclo de vida dos módulos
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| MOD-01 | P1 | Pendente | `Servico` enum só contempla Faturação, Atelier e Estúdio; não é catálogo dinâmico. Desenhar catálogo extensível administrável, compatibilidade, dependências, estado de adesão e entitlement. |
+| MOD-02 | P1 | Bloqueado por decisão | Definir se Armazém é parte incluída em Faturação ou módulo seleccionável e tarifável. Hoje o provider provisiona Armazém associado a Faturação, mas as rotas não têm middleware explícito de serviço. |
+| MOD-03 | P1 | Pendente | Armazém: adicionar enforcement explícito de entitlement em rotas/API/menu ou documentar e testar formalmente que é componente inseparável de Faturação. Permissões/menu não substituem autorização de serviço. |
+| MOD-04 | P1 | Pendente | `PagamentoService::confirmar()` reaplica serviços do snapshot antigo da subscrição/plano; pode desfazer módulos adicionados depois de iniciar pagamento/renovação. Separar acesso operacional de termos contratuais versionados. |
+| MOD-05 | P1 | Pendente | Criar modelo de contrato/versão imutável com módulos, dependências, preço, moeda, ciclo, limites, vigência, aceitação, actor e ligação ao pagamento. Evitar sobrescrever combinação actual com snapshot antigo. |
+| MOD-06 | P1 | Bloqueado por decisão | Definir cotação, preço por módulo, prorrata, activação, remoção, renovação, crédito e consentimento antes de implementar cobrança modular. |
+| MOD-07 | P1 | Pendente | Portal tokenizado do Estúdio valida token/expiração, mas não revalida serviço nem acesso da subscrição. Decidir validade de links após cancelamento e aplicar política coerente. |
+| MOD-08 | P1 | Pendente | Uniformizar enforcement em rotas, APIs, downloads, portais e jobs. Atelier/Estúdio/Faturação usam middleware explícito em rotas administrativas; não assumir que menu oculto protege URL. |
+| MOD-09 | P1 | Pendente | Definir política de jobs em voo após suspensão/desactivação: concluir, cancelar ou revalidar. Cobrir SAF-T, previews, campanhas, Outbox e mensagens legadas. |
+| MOD-10 | P2 | Pendente | Registar histórico append-only de adesões/desactivações/reactivações, com actor, motivo, datas efectivas e origem. `aderido_em` actual não fornece histórico completo. |
+| MOD-11 | P2 | Pendente | Matriz de permissões preservadas após desactivação/reactivação. Concessões individuais podem voltar a valer após reactivação/promoção sem nova aprovação; decidir revogar/suspender/reaprovar. |
+| MOD-12 | P2 | Pendente | Testes de ciclo de vida por módulo: rota web, API, menu, landing pública, portal token, download, job pendente e reactivação. |
+
+### B. Faturação das subscrições e identidade fiscal da plataforma
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| FISC-01 | P1 | Bloqueado por decisão | Definir identidade fiscal própria da operadora SaaS, separada de superadmin e tenant. Não foi localizada entidade emissora da plataforma no modelo actual. |
+| FISC-02 | P1 | Pendente | Desenhar contexto de emissão da operadora no Faturação central sem enfraquecer `BelongsToTenant` nem permitir ao tenant escolher o emissor. |
+| FISC-03 | P1 | Pendente | Criar ligação idempotente pagamento→documento fiscal, estado de emissão/erro, chave única e reconciliação. Hoje confirmar pagamento não chama `FaturacaoGateway` e Pagamento não tem ligação fiscal. |
+| FISC-04 | P1 | Pendente | Resolver incompatibilidade actual do gateway: emissor e cliente são exigidos no mesmo tenant; subscrição exige operadora emissora e tenant comprador. |
+| FISC-05 | P1 | Pendente | Definir séries AGT próprias da operadora, chaves documentais, arquivo de chave pública, SAF-T, autorização, storage e auditoria sem reutilizar série/chave do tenant. |
+| FISC-06 | P1 | Bloqueado por decisão externa | Confirmar enquadramento legal/AGT: tipo de documento, momento de exigibilidade, taxas, regime, identidade da operadora e tratamento de reembolsos. |
+| FISC-07 | P2 | Pendente | Criar dashboard financeiro da plataforma separado do dashboard tenant: cobranças gateway, pagamentos confirmados, documentos fiscais, liquidações, reembolsos e reconciliação. |
+| FISC-08 | P2 | Pendente | Definir acesso do superadmin à emissão/SAF-T da operadora. O fluxo normal SAF-T deriva tenant de `user.empresa_id`; superadmin sem empresa não é emissor. |
+| FISC-09 | P2 | Pendente | Garantir que falha fiscal após pagamento confirmado não apaga nem reverte o pagamento; processar por outbox/job e reconciliar pendências. |
+
+### C. Pagamentos, ProxyPay e ciclo financeiro
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| PAY-01 | P1 | Pendente | Implementar reconciliação independente com estado/liquidação real no fornecedor. A reconciliação actual trata inbox, referências e pendências, mas não consulta independentemente o estado real ProxyPay. |
+| PAY-02 | P1 | Pendente | Definir e implementar reembolso, estorno, chargeback e devolução parcial/total. DELETE de referência cancela referência, não devolve dinheiro liquidado. |
+| PAY-03 | P1 | Bloqueado por decisão | Definir tratamento de pagamentos parciais/excedentes. Serviço actual exige montante exacto; parcial e excedente são rejeitados, sem acumulação nem crédito. |
+| PAY-04 | P1 | Pendente | Tornar criação de referência remota recuperável/idempotente quando a referência é criada no fornecedor mas falha a gravação local. Há risco estático de referência remota órfã; não é incidente comprovado. |
+| PAY-05 | P1 | Pendente | Rever janela concorrente entre criação local, chamada externa e expiração de pagamento; revalidar estado antes de guardar referência externa. |
+| PAY-06 | P1 | Pendente | Acrescentar reconciliação/auditoria de pagamento confirmado sem subscrição activada e vice-versa, incluindo actor, justificação e prova. |
+| PAY-07 | P1 | Pendente | Fortalecer `subscricoes:reconciliar --resolver=ID`: resolução manual precisa de actor identificável, motivo, evidência e trilho auditável. |
+| PAY-08 | P2 | Pendente | Definir idempotência semântica de webhook: inbox actual deduplica hash do corpo bruto; JSON semanticamente igual com serialização diferente pode criar eventos distintos. |
+| PAY-09 | P2 | Pendente | Testar webhook com valor divergente, repetição semântica, falha de fila, confirmação concorrente, expiração e reactivação. |
+| PAY-10 | P2 | Pendente | Definir rotação de credenciais ProxyPay, segredo separado de webhook se suportado, cancelamento e reconciliação com fornecedor. |
+| PAY-11 | P2 | Pendente | Persistir imutabilidade dos campos financeiros de Pagamento após criação; fluxos normais não foram encontrados a alterá-los, mas o model permite fillable financeiro. |
+| PAY-12 | P2 | Pendente | Rever divergência entre estado de Subscrição e estado_subscricao de Empresa; unificar fonte de verdade e transições. |
+| PAY-13 | P2 | Pendente | Unificar cálculo de período de tolerância: TenantService começa tolerância a partir de agora, Empresa calcula a partir da expiração original. |
+| PAY-14 | P2 | Pendente | Cobrir concorrência real de confirmação, renovação, cancelamento e expiração em MySQL. |
+| PAY-15 | P2 | Pendente | Rever regra de emissão durante tolerância: documentação e código divergem para notas de crédito/débito; decisão fiscal/produto necessária. |
+
+### D. Segurança, multi-tenancy e integridade relacional
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| TEN-01 | P1 | Pendente | Completar inventário de FKs, pivots, polimórficas, onDelete e driver por tabela. Armazém/Core têm FKs compostas fortes; Atelier/Estúdio/Faturação inspeccionados dependem mais de FKs simples e validação de serviço. |
+| TEN-02 | P1 | Pendente | Testes negativos cross-tenant para Pedido→Cliente/Medida/Responsável/Fatura/Recibo; Sessão→Sala/Cliente/Projecto; Projecto→Cliente; Fatura→Série/Cliente/documento origem; pivots e anexos. |
+| TEN-03 | P1 | Pendente | Adicionar constraints compostas selectivas depois de detectar dados legados e validar impacto, sem quebrar histórico fiscal. |
+| TEN-04 | P1 | Pendente | Auditar todos os `withoutGlobalScopes()`, Query Builder, SQL raw, comandos e jobs; exigir empresa explícita e validar entidades secundárias. |
+| TEN-05 | P1 | Pendente | Verificar igualdade de empresa em evidências NC/ND e AGT submissions polimórficas. Algumas relações têm FK simples e a coerência depende da aplicação. |
+| TEN-06 | P1 | Pendente | Corrigir corrida em `UtilizadorController::alternarAtivo()`: revalidar hierarquia do alvo depois do lock/reload dentro da transacção. Corrida inferida estaticamente, não exploração demonstrada. |
+| TEN-07 | P1 | Pendente | Testar e decidir revogação de sessões web após desactivar utilizador; Sanctum é revogado, mas não há limpeza explícita de sessões nem rotação de remember_token neste fluxo. |
+| TEN-08 | P1 | Pendente | Criar processo seguro de recuperação de tenant sem Administrador activo, com verificação de titularidade, aprovação independente, notificação e auditoria imutável. |
+| TEN-09 | P1 | Pendente | Proteger superadmins: inventário, 2FA forte, revisão periódica, break-glass offline e testes de rotas de segurança sem empresa. |
+| TEN-10 | P2 | Pendente | Testar protecção do último Administrador em despromoção e concorrência; cobertura dedicada não foi localizada. |
+| TEN-11 | P2 | Pendente | Rever se convites/permissões delegadas devem expirar, ser suspensos após desactivação ou exigir reaprovação após promoção/reactivação. |
+| TEN-12 | P2 | Pendente | Rever diferenças MySQL/SQLite nas FKs RESTRICT/CASCADE e triggers; algumas alterações fiscais RESTRICT só são aplicadas em MySQL. |
+| TEN-13 | P2 | Pendente | Formalizar contrato de actor/capacidade para consumidores internos de FaturacaoGateway. Serviços validam tenant/invariantes, mas autorização por papel depende do caller. |
+| TEN-14 | P2 | Pendente | Confirmar constraints de idempotência/concorrência no check-out de sessão Estúdio; `cobrarSessao()` depende de lock do controlador. |
+
+### E. Fiscalidade, documentos e chaves
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| DOC-01 | P1 | Confirmado como controlo existente; manter | Facturas/recibos/notas emitidos têm triggers de imutabilidade; linhas fiscais e séries têm protecções adicionais. Não remover nem contornar. |
+| DOC-02 | P1 | Pendente | Confirmar paridade de imutabilidade em todos os drivers suportados e tabelas auxiliares; triggers observados em MySQL/SQLite, mas outras protecções FK podem diferir. |
+| DOC-03 | P1 | Pendente | Criar testes negativos de Fatura→Série/Cliente, NC/ND→origem/cliente e Recibo→Factura/Cliente de outra empresa. |
+| DOC-04 | P1 | Pendente | Inventariar chaves públicas históricas em falta. Não reconstruir chave histórica usando chave actual por suposição. |
+| DOC-05 | P1 | Bloqueado por validação AGT | Confirmar formalmente titularidade, provisionamento, comunicação, versão e revogação das chaves documentais (questão H10). |
+| DOC-06 | P2 | Pendente | `VerificarCadeiaFiscalCommand` usa chave actualmente instalada/override para documentos antigos; resolver chave pública por `chave_versao` para evitar falso inválido após rotação. |
+| DOC-07 | P2 | Pendente | Aplicar verificação de permissões de ficheiro à chave privada do software, como às chaves empresariais. |
+| DOC-08 | P2 | Pendente | Definir KMS/HSM ou plano de protecção, rotação e backup cifrado de chaves privadas; validar restauro. |
+| DOC-09 | P2 | Pendente | Definir FK/retensão/backup do arquivo histórico `faturacao_chaves_publicas`. |
+| DOC-10 | P2 | Pendente | Completar testes de retenção e integridade de AGT submissions, evidências e pivots em MySQL/SQLite. |
+| DOC-11 | P2 | Pendente | Definir retenção e anonimização de clientes sem quebrar documentos emitidos e obrigações fiscais. |
+| DOC-12 | P2 | Bloqueado por homologação | SAF-T Payments, FA, RC e regimes não homologados continuam bloqueados; não activar por conveniência. |
+
+### F. Ficheiros, armazenamento, backups e recuperação
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| OPS-01 | P1 | Pendente | Criar backup/restore automatizado, versionado, cifrado, off-site, com retenção, checksums, alertas e testes de restauro. Não foi encontrada prova de processo completo executável. |
+| OPS-02 | P1 | Pendente | Definir RPO/RTO, responsáveis, frequência, retenção, protecção contra ransomware e exercícios de recuperação. |
+| OPS-03 | P1 | Pendente | Testar restauro conjunto de BD, storage privado, chaves fiscais, APP_KEY, configuração e versão de código. |
+| OPS-04 | P1 | Pendente | Criar reconciliação BD↔filesystem e registo durável de falhas/retries para remoção de ficheiros. Hoje BD e filesystem não são atómicos. |
+| OPS-05 | P1 | Pendente | Inventariar fotos Atelier legadas potencialmente públicas; validar checksum/cópia privada antes de apagar origem. Migration histórica pode continuar após falhas. |
+| OPS-06 | P1 | Pendente | Definir storage partilhado/S3 testado para múltiplas instâncias; Atelier usa local apesar de S3 estar configurado. |
+| OPS-07 | P1 | Pendente | Proteger exportação CLI de dados pessoais Atelier: stdout contém contactos, mensagens e tentativas; definir operador, motivo, destino privado cifrado, permissões, retenção e eliminação verificável. |
+| OPS-08 | P1 | Pendente | Proteger APP_KEY como ponto de recuperação de dados cifrados; inventariar dados dependentes e testar APP_PREVIOUS_KEYS/rotação/rollback. Não rodar por rotina. |
+| OPS-09 | P2 | Pendente | Definir secret manager/Vault/KMS e acesso de runtime; actualmente configuração usa env/ficheiros, sem integração encontrada. |
+| OPS-10 | P2 | Pendente | Definir política de rotação/revogação de ProxyPay API/webhook secrets. |
+| OPS-11 | P2 | Pendente | Definir retenção de SAF-T, evidências, masters/previews de áudio, fotos e ficheiros temporários. |
+| OPS-12 | P2 | Pendente | Auditar falhas de cleanup após commit em Atelier, Estúdio e Faturação; criar reconciliação e relatório por tenant. |
+| OPS-13 | P2 | Pendente | Definir retenção de logs, Activitylog, Outbox e evidência mínima após expurgo de dados pessoais. |
+
+### G. Outbox, notificações, consentimento e privacidade
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| MSG-01 | P1 | Pendente | Migrar notificações gerais Estúdio e caminhos legados Atelier para Outbox central, com empresa/cliente/finalidade/consentimento/idempotência por canal. |
+| MSG-02 | P1 | Pendente | Corrigir risco de retry no job legado Estúdio: telefone pode ter sido aceite e e-mail falhar, repetindo telefone no retry. |
+| MSG-03 | P1 | Pendente | Definir política de revalidação de consentimento/contacto/serviço no momento do envio e após suspensão. Preservar comunicações legalmente obrigatórias. |
+| MSG-04 | P1 | Pendente | Persistir actor identificável, motivo e prova na resolução manual de notificações `unknown_result`; considerar dupla aprovação para requeue. |
+| MSG-05 | P2 | Pendente | Definir retenção/expurgo Outbox sem apagar evidência mínima; dados cifrados dependem de APP_KEY. |
+| MSG-06 | P2 | Pendente | Confirmar callbacks/IDs/consulta de estado de fornecedores; aceite pelo provider não significa entregue/lido. |
+| MSG-07 | P2 | Pendente | Migrar envio de convites Core para Outbox: falha SMTP após commit deixa convite válido sem mensagem; reenvio substitui convite. |
+| MSG-08 | P2 | Pendente | Testar revogação tardia de consentimento, módulo desactivado com job pendente, falha parcial de canal e callbacks duplicados. |
+| MSG-09 | P2 | Pendente | Rever transferência internacional de dados WhatsApp/SMS e autorização dos fornecedores reais. |
+| MSG-10 | P2 | Pendente | Rever eliminação de Outbox no comando de expurgo Atelier: distinguir payload pessoal de metadados mínimos de auditoria. |
+
+### H. Registo, convites, autenticação e continuidade
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| AUTH-01 | P1 | Pendente | Definir protecção anti-abuso de registo/trial além de throttle IP; decidir elegibilidade e limites de trial sem bloquear utilizadores legítimos. |
+| AUTH-02 | P1 | Bloqueado por decisão | Decidir verificação obrigatória de e-mail do primeiro Administrador. Hoje `CORE_EXIGIR_EMAIL_VERIFICADO` é false por omissão; validar entrega/reenvio antes de activar. |
+| AUTH-03 | P1 | Pendente | Migrar convites para Outbox e garantir entrega, reenvio idempotente e auditoria. |
+| AUTH-04 | P1 | Pendente | Testar integração real do RegistoEmpresaService: bootstrap, papel, permissões, dependências, rollback e falhas de envio. O teste localizado mocka o serviço. |
+| AUTH-05 | P1 | Pendente | Criar fluxo de recuperação de tenant sem Administrador, transferência de titularidade e substituição formal do Administrador principal. |
+| AUTH-06 | P1 | Pendente | Rever 2FA obrigatório para Administradores/Gestores e protecção de superadmins; não foi localizada imposição por papel. |
+| AUTH-07 | P2 | Pendente | Normalizar NIF consistentemente (trim/uppercase conforme regra oficial) e testar unicidade/case sensitivity em MySQL/SQLite. Não alterar formato sem confirmação AGT. |
+| AUTH-08 | P2 | Pendente | Testar sessões web após reset de palavra-passe, desactivação de utilizador e reposição de 2FA. |
+| AUTH-09 | P2 | Pendente | Rever diferenças temporais na recuperação de palavra-passe e enumeração de e-mail em registo/convites. |
+| AUTH-10 | P2 | Pendente | Persistir versão/texto/tempo/actor da aceitação dos termos com evidência durável. |
+| AUTH-11 | P2 | Pendente | Inventariar superadmins activos, eventos de criação/desactivação/recuperação e procedimento break-glass offline. |
+| AUTH-12 | P2 | Pendente | Definir retenção dos eventos de autenticação/2FA sem guardar tokens, códigos ou segredos. |
+
+### I. Quotas, relatórios e desempenho
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| SCALE-01 | P1 | Pendente | Paginação/autocomplete server-side para formulários que carregam catálogos completos (clientes/produtos/utilizadores). |
+| SCALE-02 | P1 | Pendente | Avaliar lock da linha Empresa no Armazém, que serializa movimentos de produtos diferentes dentro do tenant. Só alterar após testes concorrentes MySQL. |
+| SCALE-03 | P2 | Pendente | Substituir `whereDate` por intervalos timestamp em consultas de movimentos/relatórios quando EXPLAIN confirmar ganho. |
+| SCALE-04 | P2 | Pendente | Medir índices para consultas mensais por empresa/data de emissão; não adicionar índices sem EXPLAIN/volume. |
+| SCALE-05 | P2 | Pendente | Avaliar pesquisa `LIKE '%term%'`; considerar FULLTEXT/prefixo/índice especializado após medir. |
+| SCALE-06 | P2 | Pendente | Medir/cachear KPIs com chaves tenant-scoped e invalidação correcta. |
+| SCALE-07 | P2 | Pendente | Benchmark DB queue/cache vs Redis; Redis já suportado, mas defaults usam DB. Não mudar sem testar locks, persistência e retry. |
+| SCALE-08 | P2 | Pendente | Medir memória/tempo de SAF-T em memória e CSV; considerar geração assíncrona/chunking sem alterar ordem fiscal. |
+| SCALE-09 | P2 | Pendente | Criar dataset realista e testes de carga 10k/100k entidades, medir p50/p95/p99, CPU, memória, locks, deadlocks e filas. |
+| SCALE-10 | P2 | Pendente | Definir quotas acumuladas de storage e operações; existem limites por ficheiro mas não quota total por tenant. |
+| SCALE-11 | P2 | Pendente | Separar “facturado” de dinheiro recebido: KPI actual soma facturas emitidas, não recebimentos nem receita gateway. |
+| SCALE-12 | P2 | Pendente | Rever quotas de utilizadores/facturas e confirmar valores efectivamente persistidos, não apenas PlanosSeeder; convites pendentes reservam vagas. |
+
+### J. Observabilidade, operação e staging
+
+| ID | Prioridade | Estado | Achado / trabalho necessário |
+|---|---:|---|---|
+| OBS-01 | P1 | Pendente | Monitor externo independente para scheduler/worker; alertas no próprio scheduler não detectam scheduler parado. |
+| OBS-02 | P1 | Pendente | Provar entrega de alertas a responsável humano e processo de escalonamento. |
+| OBS-03 | P1 | Pendente | Criar staging HTTPS representativo com MySQL, filas, storage, e-mail e integrações de sandbox. Não existe actualmente. |
+| OBS-04 | P1 | Pendente | Validar CSP em staging com relatórios, resolver violações e só depois considerar Enforce global. Módulos não validados permanecem Report-Only. |
+| OBS-05 | P2 | Pendente | Health checks de DB, cache, storage, workers, ProxyPay e AGT; `/up` actual é básico. |
+| OBS-06 | P2 | Pendente | Métricas de filas: profundidade, idade da mais antiga, retries, duração, throughput e falhas. |
+| OBS-07 | P2 | Pendente | Alertar submissões AGT pendentes/rejeitadas envelhecidas e reconciliação de pagamentos. |
+| OBS-08 | P2 | Pendente | Rever logging: stack default single/debug, retenção, redacção de dados pessoais e correlação. |
+| OBS-09 | P2 | Pendente | Definir retenção de failed_jobs, Activitylog e evidência operacional. |
+| OBS-10 | P2 | Pendente | Validar configurações efectivas de produção: APP_DEBUG, cookies Secure, SESSION_ENCRYPT, HTTPS, CORS/CSP, storage e segredos. |
+
+---
+
+## 4. Controlos positivos já identificados — preservar e provar
+
+Estes pontos são bons fundamentos, mas continuam sujeitos a regressão e validação contínua:
+
+1. **Faturação:** emissão de factura usa transacção/lock, valida estado, recalcula, numera e assina; reemissão do mesmo documento é idempotente.
+2. **Concorrência de facturas:** existem testes MySQL com processos concorrentes para emissão simultânea e repetição da mesma factura; workflow CI prevê grupo `concorrencia-real`.
+3. **Imutabilidade fiscal:** triggers bloqueiam alterações/eliminação de documentos emitidos e linhas; séries impedem retrocesso do contador e eliminação quando usadas.
+4. **Abatimentos FA→FT:** validações de empresa, tipo, cliente, estado, saldo e idempotência; triggers protegem integridade e imutabilidade.
+5. **Armazém:** FKs compostas fortes para empresa e relações internas em transferências, recepções, inventários, saldos e movimentos.
+6. **Core permissões delegadas:** concessões tenant-scoped, limites por papel, actor/target sob lock e FKs compostas.
+7. **Outbox:** chave idempotente por tenant/chave/canal, lease/lock, recipient/payload cifrados e estado indeterminado sem retry automático cego.
+8. **Convites:** token aleatório, apenas hash persistido, uso único, expiração, papel/e-mail ligados ao convite e quotas reservadas.
+9. **2FA:** TOTP de uso único sob lock, códigos de recuperação de uso único, segredo cifrado e revalidação do utilizador.
+10. **SAF-T:** empresa derivada da sessão, filtros explícitos, pasta por tenant, validação de nome/metadata/XSD antes do download.
+11. **Armazém relatórios:** filtros explícitos por empresa em saldos, armazéns, produtos e movimentos.
+12. **Estúdio preview:** job transporta empresa e resolve a versão de áudio por empresa+ID.
+13. **Ciclo de vida tenant:** eliminação lógica bloqueia acesso, revoga tokens e sessões; restauro não recupera tokens/sessões antigos.
+14. **Soft delete:** clientes/produtos/fornecedores e algumas entidades Estúdio preservam referências históricas; armazéns são inactivados com bloqueios de operações pendentes.
+
+Não remover estes controlos para simplificar implementações. Qualquer alteração deve adicionar testes de regressão.
+
+---
+
+## 5. Plano de execução recomendado
+
+### Fase 0 — estabelecer linha de base e ambiente
+- Confirmar branch/base e estado da PR antes de qualquer alteração.
+- Garantir CI de documentação/dependências concluída.
+- Criar staging HTTPS representativo e backups restauráveis.
+- Inventariar dados legados inconsistentes antes de constraints ou limpeza.
+- Registar matriz de risco e responsáveis.
+
+### Fase 1 — fechar riscos P1 de isolamento e acesso
+- MOD-02/03/07/08/09; TEN-01 a TEN-06; FISC-02/04; OPS-04/05/06/07.
+- Começar por decisões de produto que bloqueiam o desenho.
+- Testes negativos cross-tenant e de desactivação em rotas/downloads/jobs.
+- Não tocar em documentos fiscais emitidos.
+
+### Fase 2 — fechar ciclo financeiro e fiscal das subscrições
+- FISC-01 a FISC-09; PAY-01 a PAY-07.
+- Identidade fiscal da operadora e fronteira emissor/comprador.
+- Contratos versionados, módulo livre e preço.
+- Ligação idempotente pagamento→documento e reconciliação.
+- Validar com contabilista/AGT e fornecedor antes de activar produção.
+
+### Fase 3 — continuidade, segurança e privacidade
+- AUTH-01 a AUTH-12; MSG-01 a MSG-10; TEN-07 a TEN-11.
+- Recuperação de tenant, 2FA, convites Outbox, exportação de dados, consentimento e retenção.
+- Evidência de actor e motivo para operações privilegiadas.
+
+### Fase 4 — fiabilidade operacional e recuperação
+- OPS-01 a OPS-13; OBS-01 a OBS-10.
+- Backups, restauro, monitor externo, storage partilhado, reconciliação de ficheiros e alertas.
+- Exercício de desastre com RPO/RTO medidos.
+
+### Fase 5 — desempenho e capacidade
+- SCALE-01 a SCALE-12.
+- Profiling, EXPLAIN/ANALYZE, testes de carga e concorrência.
+- Optimizar apenas com dados de medição e regressão.
+
+### Fase 6 — validação final e encerramento
+- Executar suite completa, MySQL concorrente, segurança, tenant A/B, staging e smoke tests.
+- Rever issues/PRs, documentação, changelog e matriz.
+- Só declarar pronto quando todos os P0/P1 estão resolvidos ou formalmente aceites, sem bloqueios fiscais/legais/operacionais ocultos.
+
+---
+
+## 6. Matriz mínima de evidência por tipo de correcção
+
+| Área | Evidência obrigatória |
+|---|---|
+| Multi-tenancy | Teste tenant A/B, tentativa de ID cruzado, serviço e query directa/constraint quando aplicável. |
+| FKs/migrations | Validação de dados existentes, migration fresh e upgrade, MySQL e SQLite, rollback quando seguro. |
+| Fiscal | Imutabilidade, numeração, assinatura, snapshot, SAF-T/XSD, chave histórica e reconciliação. |
+| Concorrência | Processos paralelos reais em MySQL descartável; não substituir por teste sequencial de colisão. |
+| Pagamentos | Webhook válido/inválido/repetido, confirmação concorrente, reconciliação fornecedor e prova de liquidação. |
+| Ficheiros | Upload/download autorizado, cross-tenant negado, checksum, falha de storage, retry e restauro. |
+| Notificações | Idempotência por canal, falha parcial, unknown result, consentimento no envio e callbacks. |
+| Autenticação | Sessões existentes, tokens, reset, 2FA, convite, utilizador desactivado e recuperação. |
+| Performance | Dataset realista, EXPLAIN, p95/p99, memória, locks, filas e regressão. |
+| Operação | Staging HTTPS, alertas entregues, backup restaurado e runbook executado. |
+
+---
+
+## 7. Registo de ambiente e limitações conhecidas
+
+- Não existe ambiente de staging HTTPS confirmado.
+- A auditoria descrita é predominantemente estática e baseada em leitura de código, migrations, rotas, serviços e localização de testes.
+- Testes mencionados como existentes foram localizados; não assumir que foram executados nesta ronda.
+- Não declarar ProxyPay real reconciliado/liquidado sem consulta independente ao fornecedor.
+- Não declarar AGT homologado/certificado sem evidência oficial.
+- Não declarar backup funcional sem restauro testado.
+- Não declarar ausência de importadores, bypasses ou testes apenas por pesquisa textual sem resultados.
+- A PR #284 é uma PR documental aberta e não deve ser confundida com integração em `main`.
+- O estado de CI deve ser verificado no commit exacto que se pretende integrar.
+
+---
+
+## 8. Histórico desta âncora
+
+| Data | Alteração |
+|---|---|
+| 30/12/2026 | Consolidação inicial dos achados das auditorias de arquitectura, Core, módulos, Faturação, Subscrições, pagamentos, segurança, multi-tenancy, dados, ficheiros, notificações, autenticação, desempenho, observabilidade, exportações e jobs. |
+
+### Regra de actualização
+
+Para cada alteração futura:
+1. actualizar o estado do ID existente;
+2. adicionar commit/PR/issue e ficheiros afectados;
+3. registar a decisão e a evidência;
+4. anotar testes executados e resultado exacto;
+5. actualizar dependências e riscos residuais;
+6. não apagar o histórico anterior.
+
+---
+
+## 9. Critério global de conclusão do projecto
+
+A auditoria só pode ser encerrada quando:
+- todos os P0 estão resolvidos;
+- todos os P1 estão resolvidos ou formalmente aceites com mitigação, responsável e prazo;
+- o catálogo modular e contrato comercial reflectem a decisão de módulos flexíveis;
+- a operadora SaaS consegue facturar legalmente através do Faturação central, com isolamento e reconciliação;
+- integridade multi-tenant é demonstrada em rotas, jobs, imports/exports, relações e base de dados;
+- documentos fiscais e chaves históricas são preservados;
+- pagamentos, reembolsos e reconciliação têm estados e provas coerentes;
+- backups e restauros são testados;
+- staging HTTPS e validação operacional existem;
+- CI, testes MySQL concorrentes e testes de integração relevantes passam;
+- documentação, issues, runbooks e decisões estão sincronizados com o código.
+
+**Este documento é a âncora de trabalho, não um certificado de prontidão.** O projecto deve continuar a partir dos IDs e prioridades aqui definidos, sem reabrir auditorias já concluídas sem uma razão concreta ou evidência nova.
+
+
+## 10. Nova auditoria — eliminação de dados, restauro e evidência operacional (30/12/2026)
+
+### Evidência confirmada
+- `CicloDeVidaEmpresaService` bloqueia a linha da empresa, é idempotente, faz soft delete e revoga tokens Sanctum e sessões web da tabela configurada quando o driver é database. Restauro apenas remove `deleted_at`; não reemite tokens/sessões antigos. Os testes `CicloDeVidaEmpresaTest` cobrem preservação de dados, idempotência, login/tenant bloqueados, isolamento entre empresas e login após restauro. Foram localizados, mas não executados nesta ronda.
+- O controlador da plataforma chama `PlatformAuditLogger` em eliminação/restauro feitos pela interface. O logger exige superadministrador autenticado e grava o actor. Os comandos CLI `core:empresa-eliminar` e `core:empresa-restaurar` chamam directamente o serviço e não usam esse logger; o serviço apenas escreve Log warning com empresa_id, sem actor, motivo ou evidência de aprovação. Existe, portanto, diferença de auditabilidade entre UI e CLI.
+- O restauro volta a permitir login dos utilizadores existentes e pode revalidar convites pendentes, segundo o fluxo documentado. Não foi encontrado checklist que verifique subscrição, pagamentos, módulos, pendências fiscais, jobs, storage e estado de contactos antes de reabrir a empresa.
+- O comando Atelier `atelier:eliminar-dados-cliente` bloqueia cliente, impede apagar enquanto Outbox está em processamento, remove registos numa transacção e apaga ficheiros depois do commit. O comando ignora o booleano devolvido por `Storage::delete()`; os discos local/public têm `throw=false` e `report=false`. Uma falha de remoção pode, assim, não lançar excepção e o comando ainda imprimir sucesso. Não existe registo durável de ficheiro pendente nem reconciliador localizado.
+- O comando aceita caminhos legados sob `atelier/pedidos/` além do prefixo privado por empresa. Bloqueia caminhos absolutos e traversal e preserva caminhos ainda referenciados, mas a regra legada é ampla; deve ser restringida por inventário/migração de ownership antes de limpeza automática.
+- Existem testes para o caminho de sucesso, isolamento cross-tenant, Outbox em processamento, remoção de notificações e preservação de cliente/pedido. Corrige-se a nota anterior: há testes dedicados localizados em `CorrecoesAuditoria2Test` e `DadosNotificacaoClienteTest`; não foi localizada cobertura de falha real do filesystem, retorno false, retry/reconciliação, checksum pós-delete ou actor/auditoria CLI. Não foram executados nesta ronda.
+- `atelier:exportar-dados-cliente` valida empresa+cliente e filtra as relações, mas escreve JSON completo em stdout com destinatário, payload, resposta/erros do fornecedor e histórico de tentativas. O uso em shell pode redireccionar para ficheiro sem controlo de destino, cifragem, retenção ou trilho de auditoria no comando. O risco é operacional/privacidade, não foi demonstrada exposição pública.
+
+### Novos itens para a matriz
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| DATA-01 | P1 | Pendente | Fazer `Storage::delete()` verificar resultado/lançar erro e persistir remoções pendentes; não declarar sucesso enquanto existirem ficheiros por apagar. |
+| DATA-02 | P1 | Pendente | Criar reconciliador BD↔filesystem com retries, checksum/ownership, relatório por empresa e alertas. |
+| DATA-03 | P1 | Pendente | Restringir caminhos legados Atelier por inventário e ownership comprovado; nunca remover ficheiro órfão só porque tem prefixo legado genérico. |
+| DATA-04 | P1 | Pendente | Criar auditoria actor/motivo para comandos CLI sensíveis (eliminação/restauro empresa, exportação/eliminação de dados); separar identidade de operador e execução automatizada. |
+| DATA-05 | P1 | Pendente | Criar checklist e preflight de restauro de tenant: estado comercial/pagamentos, convites, utilizadores, módulos, jobs, ficheiros, fiscalidade e comunicação aos responsáveis. |
+| DATA-06 | P1 | Pendente | Proteger exportação de dados pessoais Atelier: destino privado, permissões, cifragem, retenção, expurgo e auditoria; evitar payload sensível em stdout por omissão. |
+| DATA-07 | P2 | Pendente | Testar falha/retorno false de storage, retry, idempotência, ficheiro partilhado, legado, checksum e reconciliação. |
+| DATA-08 | P2 | Pendente | Testar diferença de comportamento entre sessão database e outros drivers de sessão no bloqueio de tenant eliminado. |
+| DATA-09 | P2 | Pendente | Definir se convites pendentes voltam a valer após restauro; exigir revalidação/expiração e notificação quando apropriado. |
+
+**Limite:** esta é revisão estática. Nenhum comando de eliminação/restauro/exportação foi executado contra dados reais; nenhum teste foi executado nesta etapa. Não houve alteração funcional.
+
+
+## 11. Auditoria — backup, restauro e recuperação de desastre (30/12/2026)
+
+### O que a documentação já exige
+- `docs/deploy-producao.md` exige backup consistente antes de migrations, backup de base de dados + ficheiros privados + ficheiros legados necessários, cifragem, cópia separada do ambiente de produção e teste de restauração completa, incluindo acesso a ficheiros.
+- O mesmo guia exige APP_KEY forte, persistente, protegida e com backup; não gerar por deploy. Valores cifrados dependem desta chave. Rotação não deve ser rotina e exige plano, backup, APP_PREVIOUS_KEYS e validação.
+- `docs/operacao-core-07.md` descreve um procedimento específico para fotos Atelier: backup BD/discos privado e legado; inventário prévio de IDs/empresa/caminhos/disco/checksum; validar namespaces e ausência de caminhos partilhados; migrar; verificar checksum de destino; limpeza apenas após simulação, aprovação e backup restaurável.
+- O guia operacional reconhece que `PedidoFoto` fixa disco local; configurar S3 genericamente não migra fotografias. Multi-instância exige volume privado partilhado ou alteração explícita testada.
+- O mesmo guia exige classificar jobs/Outbox antes de iniciar workers e não executar scheduler/recuperação como teste inicial em dados reais.
+- CI executa testes/migrations em ambientes descartáveis e workflow de E2E; isso não é backup, restauro nem prova de infraestrutura de produção.
+
+### O que não foi comprovado
+- Não foi localizada, na pesquisa estática dos workflows e scripts consultados, automação versionada de backup completo da BD e storage, política de retenção/rotação, cópia off-site, cifragem executada, checksum/manifesto, alerta de falha ou procedimento de restauro executável.
+- Não existe evidência de backup real criado, nem de exercício de restauro concluído com medição de RPO/RTO.
+- Não foi demonstrada consistência temporal entre snapshot da BD, storage privado/legado, ficheiros de chaves fiscais e configuração/segredos. Fazer cópias em momentos diferentes pode produzir referências a ficheiros ausentes ou ficheiros sem referência.
+- Não foi demonstrado teste de recuperação de APP_KEY e dados cifrados (Outbox, TOTP e outros casts), nem recuperação coordenada de APP_PREVIOUS_KEYS.
+- Não foi demonstrado backup/restauro das chaves privadas fiscais e da chave de software, nem correspondência pós-restauro entre chave privada, arquivo público histórico e documentos emitidos.
+- A configuração S3 disponível não comprova que esteja activa, que os dados estejam migrados ou que exista versionamento/replicação/retention lock.
+- O procedimento Atelier é documentação de execução; não há evidência de inventário ou checksum produzido no ambiente real.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| BAK-01 | P1 | Pendente | Inventariar todos os dados persistentes: BD, storage privado/legado, anexos, áudio, SAF-T, chaves privadas, arquivo público, APP_KEY, segredos, configurações, filas e logs necessários. |
+| BAK-02 | P1 | Pendente | Implementar backup consistente e automatizado BD+ficheiros, com manifesto/versão temporal e estratégia para congelar ou coordenar escritas. |
+| BAK-03 | P1 | Pendente | Cifrar backups em repouso e em trânsito, separar credenciais/chaves do ambiente de produção e restringir acesso. |
+| BAK-04 | P1 | Pendente | Definir cópia off-site, imutabilidade/anti-ransomware, retenção, rotação e eliminação verificável. |
+| BAK-05 | P1 | Pendente | Implementar verificação automática de integridade/checksum, alerta externo de falha e prova de sucesso por execução. |
+| BAK-06 | P1 | Pendente | Criar runbook de restauro isolado: ordem de BD, storage, chaves, APP_KEY, configuração, workers e scheduler; validar versão e consistência cruzada. |
+| BAK-07 | P1 | Pendente | Executar e registar teste de restauro integral, incluindo abrir ficheiros, descriptografar dados, validar assinatura fiscal histórica e login/tenant; medir RPO/RTO. |
+| BAK-08 | P1 | Pendente | Testar recuperação APP_KEY/APP_PREVIOUS_KEYS e dados cifrados antes de qualquer rotação; guardar cópias de chave separadas e protegidas. |
+| BAK-09 | P1 | Pendente | Testar backup/restauro de chaves fiscais privadas, chave software e arquivo público histórico; não misturar chaves de tenants nem da operadora. |
+| BAK-10 | P2 | Pendente | Definir política de backup/restauro de filas, Outbox, jobs pendentes e eventos ProxyPay/AGT; evitar reenvio externo duplicado após recuperação. |
+| BAK-11 | P2 | Pendente | Definir estratégia de snapshot/versão de storage S3 ou volume privado partilhado; validar multi-instância e recuperação de ficheiros Atelier/Estúdio/Faturação. |
+| BAK-12 | P2 | Pendente | Fazer exercícios periódicos de desastre, com relatório, responsáveis, falhas encontradas e correcções. |
+
+### Conclusão
+A documentação de deployment e CORE-07 já estabelece bons requisitos e um procedimento cuidadoso para fotos Atelier. A lacuna é de prova operacional: não há evidência de automação/backup real, cópia off-site, monitorização, restauro completo ou exercício medido. Não afirmar que o projecto tem backups funcionais até executar um restauro independente. Nenhum backup/restauro foi executado nesta auditoria; nenhuma alteração funcional foi feita.
+
+
+## 12. Auditoria — migrations, upgrade e rollback (30/12/2026)
+
+### Evidência encontrada
+- Existem migrations por módulo (Core, Faturação, Armazém, Atelier, Estúdio e Subscrições), com instalação base e evoluções incrementais.
+- `scripts/verificar-migracoes.sh` foi criado para MySQL e descreve instalação limpa, validação de triggers/FKs, rollback das migrations novas, reaplicação, upgrade a partir da `main` e, opcionalmente, upgrade com dump de dados.
+- O workflow `.github/workflows/ci.yml` executa suites em SQLite e MySQL 8.4 e concorrência real em MySQL. **Não chama** `scripts/verificar-migracoes.sh`; portanto, CI não prova o caminho upgrade da main, rollback e upgrade com dump.
+- `docs/homologacao-agt.md` identifica H8 como instalação/upgrade/rollback MySQL pendente; não assumir que a suite MySQL equivale a esses cenários.
+- Migrations de integridade Armazém/Faturação validam relações existentes e interrompem a execução quando encontram dados cruzados/divergentes. Isto é uma salvaguarda adequada: corrigir dados com relatório/auditoria, não contornar a validação.
+- A migração de ledger `2026_11_16_000001_unificar_saldo_legado_com_armazens` verifica conflitos antes de escrever e deixa `down()` sem reversão destrutiva. Contudo, carrega todos os saldos legados, recolhe saldos por empresa/produto em consultas repetidas e mantém arrays de seeds/conflitos/agregados em memória; não é paginada e pode ter custo N+1/alto consumo em tenants grandes.
+- A migração Atelier `2026_10_14_000002_atelier_mover_fotos_para_disco_privado` faz `writeStream`, verifica apenas se o destino existe e depois apaga a origem pública. Não verifica o retorno da escrita nem compara checksum antes de apagar. Um destino parcial que exista pode ser aceite; não há prova de que isso tenha causado perda, mas é risco de integridade em instalações novas.
+- Migrations posteriores de fotos (`2026_12_01_000001`) são mais seguras: preservam origem, validam SHA-256 e só alteram o caminho após validar a cópia. A limpeza é separada e manual.
+- Várias migrations têm `down()` intencionalmente vazio ou preservam FKs RESTRICT no rollback. Rollback não é estratégia universal; para alterações de dados irreversíveis deve existir procedimento forward-fix/restauro.
+- `scripts/verificar-migracoes.sh` começa por `php artisan migrate:fresh --force` na base indicada pelo `.env`. A mensagem avisa que deve ser descartável, mas o script não valida nome/ambiente nem exige uma confirmação adicional. **Executá-lo contra a base errada pode apagar todos os dados.** Não foi executado nesta auditoria.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| MIG-01 | P1 | Pendente | Tornar `verificar-migracoes.sh` fail-closed: exigir variável explícita de confirmação, bloquear APP_ENV=production, validar nome/host da BD e exigir allowlist de base descartável antes de qualquer `migrate:fresh`/`db:wipe`. |
+| MIG-02 | P1 | Pendente | Criar job MySQL dedicado que execute o script numa BD de serviço descartável, ou equivalente isolado; não ligar o script à BD de produção nem usar credenciais reais. |
+| MIG-03 | P1 | Pendente | Optimizar backfill do ledger Armazém: paginação/chunk, agregações SQL/índices e memória limitada; testar volume elevado, retomada e falha a meio. |
+| MIG-04 | P1 | Pendente | Corrigir migração Atelier 2026-10-14: confirmar stream/retorno, tamanho e SHA-256 do destino antes de apagar origem; preservar origem em falha e produzir relatório de órfãos. |
+| MIG-05 | P1 | Pendente | Documentar para cada migration não reversível a estratégia forward-fix/restauro e ponto seguro de paragem; não depender de `migrate:rollback` para dados irreversíveis. |
+| MIG-06 | P1 | Pendente | Definir cutover de upgrade: manutenção, bloquear escritas, parar/suspender workers e scheduler que alteram tabelas/ficheiros, backup, migrate, validação e reactivação controlada. |
+| MIG-07 | P1 | Pendente | Exercitar upgrade da main para branch em MySQL com dump anonimizado representativo; confirmar contagens, totais, FKs, triggers, checksums e documentos históricos. |
+| MIG-08 | P2 | Pendente | Acrescentar testes de migrations novas e rollback/reaplicação em MySQL/SQLite quando suportado, incluindo gatilhos recriados após ALTER TABLE. |
+| MIG-09 | P2 | Pendente | Fazer inventário de migrations que silenciosamente ignoram drivers não suportados; falhar explicitamente em drivers não homologados em vez de marcar migração como aplicada sem constraint. |
+| MIG-10 | P2 | Pendente | Definir política de schema changes de tabelas grandes (índices online, lock time, timeout, janela, compatibilidade expand/contract e deploy de código em duas fases). |
+| MIG-11 | P2 | Pendente | Rever o script de validação: contar migrations novas versus alteradas, verificar todas as constraints/triggers críticas e garantir que upgrade com dump anonimizado não altera dados históricos. |
+
+### Conclusão
+Há boas salvaguardas de integridade e um script especializado de verificação MySQL, mas esse script não corre no CI e tem risco destrutivo se apontado para a base errada. O backfill de stock não está dimensionado para grandes volumes e a primeira migração de fotos não confirma checksum antes de apagar a origem. Não foi executado qualquer script, migration, rollback, dump ou alteração de dados nesta auditoria. Nenhuma alteração funcional foi feita.
+
+
+## 13. Auditoria — integridade referencial entre módulos e tenants (30/12/2026)
+
+### Protecções positivas verificadas
+- Armazém: migrations 2026-11-17, 2026-11-18 e 2026-11-19 adicionam FKs compostas com `empresa_id` para transferências, armazéns origem/destino, produtos, linhas, receções, inventários, saldos e movimentos. Também validam dados existentes antes de aplicar constraints e bloqueiam a migration se encontrarem vínculos cruzados.
+- Armazém: receção parcial inclui `transferencia_id` na linha de receção e FK composta que obriga a receção e linha referenciada a pertencerem à mesma transferência e empresa.
+- Estúdio: migration 2026-11-17 adiciona triggers INSERT/UPDATE na pivot `projeto_musical_fatura`, validando que projeto e fatura pertencem à mesma empresa em SQLite e MySQL. A service `FaturacaoEstudioService::registrarRecibo` valida que a fatura pertence ao projeto e empresa antes de emitir e associar recibo.
+- Faturação: `CompraService::criarRascunho` procura fornecedor e produtos por `empresa_id`, activos e válidos; `receber` recarrega compra por empresa, bloqueia e volta a validar produtos; pagamento volta a carregar compra por empresa e usa chave idempotente única por empresa. `FaturaService` valida cliente contra empresa e `ValidacaoLinhas` valida linhas/produtos com empresa.
+- Atelier: FormRequests e serviços inspeccionados validam cliente/produto/responsável dentro da empresa em fluxos de criação; a relação de pedidos e documentos é tenant-scoped na aplicação.
+
+### Lacunas de defesa em profundidade
+- Compras: migration 2026-11-13 cria FKs independentes em `compras` (empresa/fornecedor), `compra_linhas` (empresa/compra/produto) e `compra_pagamentos` (empresa/compra). Não cria FKs compostas que garantam empresa igual entre pai e referência. Os serviços validados impedem os fluxos normais inspeccionados, mas escrita directa/novo caller pode criar linha ou pagamento cruzado.
+- Atelier: `atelier_pedidos` tem FK independente para `empresa_id` e `cliente_id`; `medida_id`, `responsavel_id`, `fatura_id` e recibos também são FKs individuais. Não há constraint composta visível que obrigue cada referência ao mesmo tenant. `atelier_pedido_materiais` liga só por `pedido_id`; herda tenant via pedido, mas não contém `empresa_id`.
+- Estúdio: `projetos_musicais` tem `empresa_id` e FK simples para cliente/utilizadores. `sessoes_estudio` tem `empresa_id` e FKs simples para sala, cliente, projeto e engenheiro. Os FormRequests/serviços validam no fluxo normal, mas a BD não força a igualdade de tenant para todas essas relações.
+- Estúdio: pivot `projeto_musical_fatura` tem triggers de mesma empresa; pivot `projeto_musical_recibo` só tem FKs simples e unicidade do par, sem `empresa_id` nem trigger de correspondência projeto↔recibo. O serviço actual emite o recibo a partir de fatura do mesmo projeto, mas outro caller/escrita directa não tem esta defesa DB.
+- Faturação: documento fiscal/cliente/serie/linhas continuam com várias FKs individuais; serviços validam tenant, mas a base não aplica uma constraint composta uniforme para cada associação. Evidência anterior: ausência de constraints compostas entre empresa do documento e cliente/série/documento de origem.
+- As pesquisas de testes identificaram cobertura de isolamento geral, compra com fornecedor de outra empresa e constraints fortes de abatimentos/Armazém; não foi localizada cobertura negativa completa para todas as combinações acima. Não concluir ausência absoluta de testes sem pesquisa adicional.
+- `CompraService` valida fornecedor e produto por empresa; teste `CompraFornecedorTest` inclui fornecedor de outra empresa recusado. Não é prova de que produto cruzado, linha/pagamento manipulados e todos os caminhos internos estejam cobertos.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| TEN-REL-01 | P1 | Pendente | Criar matriz completa de relações por módulo: pai, filho, tenant, referência, regra e protecção (serviço, request, FK composta/trigger). |
+| TEN-REL-02 | P1 | Pendente | Acrescentar constraints compostas nas compras: compra↔fornecedor, linha↔compra/produto e pagamento↔compra, após validar e reconciliar dados existentes. |
+| TEN-REL-03 | P1 | Pendente | Proteger Atelier pedidos: cliente, medida, responsável e documentos têm de pertencer à empresa do pedido; definir FKs/índices compostos ou triggers suportados. |
+| TEN-REL-04 | P1 | Pendente | Proteger Estúdio projectos/sessões: cliente, sala, utilizadores e projecto têm de corresponder ao tenant; validar e só depois adicionar constraints. |
+| TEN-REL-05 | P1 | Pendente | Proteger pivot `projeto_musical_recibo` com validação de empresa entre projeto e recibo, seguindo padrão de trigger/FK e incluindo SQLite/MySQL. |
+| TEN-REL-06 | P1 | Pendente | Rever todas as relações Faturação (documentos, linhas, cliente, série, origem e recibos) e uniformizar defesa DB sem quebrar imutabilidade/histórico. |
+| TEN-REL-07 | P2 | Pendente | Criar testes negativos por relação: duas empresas A/B, tentar associar cada entidade de B a pai de A por HTTP, serviço e escrita DB directa. |
+| TEN-REL-08 | P2 | Pendente | Verificar índices compostos e compatibilidade real MySQL/SQLite; constraints devem ser verificadas após upgrade e instalação limpa. |
+| TEN-REL-09 | P2 | Pendente | Definir política para integridade de actor/responsável: user_id tem de pertencer à empresa do registo, incluindo histórico e utilizadores desactivados. |
+
+### Conclusão
+Armazém apresenta a protecção de integridade referencial mais completa ao nível da BD. Faturação e serviços de negócio têm validações de tenant importantes, mas compras, Atelier e Estúdio ainda dependem em várias relações de validação aplicacional, sem constraint composta equivalente. Não foi demonstrada exploração nem corrupção em produção; são lacunas de defesa em profundidade e cobertura. Nenhum dado foi alterado e nenhum teste foi executado nesta etapa.
+
+
+## 14. Auditoria — consistência financeira e reconciliação de saldos (30/12/2026)
+
+### Compras a fornecedores
+- `CompraService::criarRascunho` calcula subtotal, IVA e total em cêntimos com `Dinheiro`; grava snapshots de descrição/preço/taxa por linha. Não movimenta stock enquanto rascunho.
+- `receber` bloqueia compra, exige estado rascunho, recarrega produtos da mesma empresa, cria entradas de stock com chave determinística `compra:{id}:linha:{id}` e marca compra recebida na mesma transacção. Repetição da recepção é bloqueada pelo estado; teste cobre não duplicar stock.
+- `registarPagamento` bloqueia compra, exige recebida, calcula saldo em cêntimos, rejeita zero/excesso, grava pagamento e actualiza `total_pago`/estado_pagamento na mesma transacção. Chave idempotente única por empresa; mesmo payload devolve existente, payload diferente é recusado. Testes cobrem parcial, total, repetição e excesso.
+- Cancelamento só aceita rascunho sem pagamentos; compra recebida não tem fluxo de devolução/estorno/cancelamento inspeccionado. Não foi demonstrada integração de pagamento de fornecedor com banco/gateway nem comprovativo de liquidação externa; registo é interno.
+- Risco de consistência: `compras.total`, `total_pago` e `estado_pagamento` são valores materializados; pagamentos são linhas separadas. Não foi localizado comando/rotina de reconciliação que recalcule total das linhas, soma dos pagamentos e estado e reporte divergências. Escrita directa/erro histórico pode deixar valores divergentes sem detecção automática.
+- A compra é módulo de compras/stock, não uma factura fiscal de fornecedor no motor de documentos emitidos. Não foi localizada ligação fiscal SAF-T/AGT para estas compras; não assumir que os pagamentos internos são recibos fiscais ou pagamentos bancários confirmados.
+
+### Faturação — facturas, recibos, notas e adiantamentos
+- `ReciboService::resumoDaFatura` relê a factura dentro da empresa e calcula recebido (recibos emitidos), creditado/debitado (notas emitidas) e abatido (adiantamentos) em cêntimos. Saldo = total factura + notas de débito − recibos − notas de crédito − abatimentos.
+- Emissão de recibo valida factura/cliente/empresa, bloqueia factura e não permite ultrapassar saldo; teste `EmissaoSegurancaTest` cobre pagamentos parciais e excesso. NC/ND usam locks e validam origem/cliente; abatimentos bloqueiam FA/FT por ordem de ID, mesmo cliente, valores disponíveis e idempotência.
+- `FluxoFiscalIntegradoTest` cobre ciclo FA recebida → abatimento → FT paga → NC parcial e verifica saldo final e pré-validação SAF-T. O próprio teste documenta que FA não pertence ao enum InvoiceType e o serializador SAF-T de Payments permanece bloqueado; não é prova de exportação fiscal completa.
+- Lacuna: não foi localizada rotina geral de reconciliação para verificar reciprocidade de todas as relações documento↔recibo↔nota↔abatimento, duplicados sem chave, recibos órfãos, soma de recibos vs saldo, ou consistência de série/hash após importação/restauro. As consultas de saldo são dinâmicas e reduzem risco de cache desactualizada, mas não substituem relatório de anomalias.
+- Recibos não têm chave de idempotência de negócio no contrato público `FaturacaoGateway::emitirRecibo`; locks e saldo evitam sobrepagamento, mas repetição após timeout pode criar um segundo recibo se ainda houver saldo. Gap já identificado anteriormente; exige chave por operação de recebimento e teste de retry.
+- Notas de crédito/débito e recibos emitidos são imutáveis; correcção não deve editar totais históricos. Qualquer divergência deve ser corrigida por documento/fluxo fiscal autorizado e auditável.
+
+### Stock — saldos por armazém e compatibilidade legada
+- `ArmazemStockService` usa `armazem_stock_movimentos` e `armazem_stock_saldos` como fonte operacional; dentro da transacção actualiza também `stock_saldos` como projecção agregada de compatibilidade. Entrada/saída/ajuste verificam tenant, produto, armazém, saldo não negativo e idempotência quando chave fornecida.
+- `StockService` legado encaminha operações para o armazém principal, calcula antes/depois do agregado e cria `stock_movimentos` legado na mesma transacção. O ajuste legado é saldo físico final do armazém principal, não total agregado.
+- Testes encontrados cobrem repetição idempotente, chave reutilizada com dados diferentes, agregação de saldos e integração de compra recebida; não foram executados nesta auditoria.
+- Lacuna: não foi localizada rotina/command que reconstrua `armazem_stock_saldos` a partir dos movimentos, compare `stock_saldos` com a soma dos saldos por armazém, nem compare os movimentos legados com os movimentos por armazém. As duas tabelas de saldos e os dois livros de movimentos podem divergir por dados antigos, importação, intervenção manual ou bug não transaccional.
+- A idempotência do stock só existe quando caller fornece chave. Compra recebida usa chave determinística; operações manuais podem omitir chave, pelo que retry HTTP/cliente pode duplicar entrada/saída se a primeira resposta se perder. Definir idempotência obrigatória para operações sujeitas a retry.
+- O serviço bloqueia a linha da Empresa para serializar operações de stock do tenant; protege integridade mas limita concorrência entre produtos. Alteração só após benchmark e teste MySQL real.
+
+### Subscrições e gateway
+- Pagamento de subscrição é registo operacional do gateway; não está automaticamente ligado a fatura/recibo do módulo central Faturação. A decisão do produto é emitir documento fiscal pelo operador SaaS através da Faturação central; arquitectura e relação idempotente continuam pendentes (ver secção específica de operador/plataforma).
+- Webhook e reconciliação local têm inbox/idempotência e verificação de montante; não há consulta independente completa ao estado do fornecedor nem reconciliação de liquidação/estorno. Não confundir pagamento confirmado no SaaS com settlement bancário confirmado.
+- Não foi localizado fluxo de reembolso/chargeback nem ligação a nota de crédito fiscal; cancelamento de referência ProxyPay não equivale a reembolso de valor liquidado.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| FIN-01 | P1 | Pendente | Criar comando de reconciliação de compras: soma linhas vs subtotal/IVA/total, soma pagamentos vs total_pago e estado, por empresa; apenas relatório inicialmente. |
+| FIN-02 | P1 | Pendente | Criar reconciliação de stock: saldos por armazém vs movimentos, soma por armazém vs stock_saldos e livro legado vs livro por armazém; tolerâncias e regras para saldos de abertura. |
+| FIN-03 | P1 | Pendente | Implementar chave idempotente para emissão de recibo por operação no Gateway/serviço, com payload hash e unicidade, para retries após timeout. |
+| FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
+| FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
+| FIN-06 | P1 | Pendente | Definir e implementar reconciliação ProxyPay independente: referência, estado remoto, montante, liquidação, cancelamento, estorno/reembolso e documento fiscal. |
+| FIN-07 | P2 | Pendente | Exigir idempotência em operações de stock com retry e testar perda de resposta/repetição para entradas, saídas e ajustes. |
+| FIN-08 | P2 | Pendente | Criar relatório de integridade fiscal: recibos/NC/ND/abatimentos órfãos, associação ao cliente/fatura, saldos negativos e séries/cadeias. |
+| FIN-09 | P2 | Pendente | Testar concorrência MySQL real em recibos, abatimentos, pagamentos de compra e check-out de sessão Estúdio. |
+| FIN-10 | P2 | Pendente | Definir processo de devolução a fornecedor e estorno de pagamento após compra recebida, com movimento de stock inverso auditado. |
+| FIN-11 | P2 | Pendente | Criar testes de falha entre gravação de movimentos/linhas e reconciliação pós-restauro/importação; não corrigir automaticamente antes de relatório e aprovação. |
+
+### Conclusão
+Há boa consistência transaccional nos fluxos inspeccionados: compras, pagamentos, movimentos de stock, recibos, notas e abatimentos usam locks/transacções e cálculos em cêntimos. Os principais riscos são falta de reconciliação periódica entre valores materializados e linhas/movimentos de origem, duplicação em retry de recibos/operações sem chave, ausência de devolução/estorno e SAF-T incompleto para FA/Payments. Não foi demonstrada divergência financeira real em produção. Nenhum teste, comando de reconciliação ou alteração de dados foi executado nesta etapa.
+
+
+## 15. Auditoria — dashboards, relatórios, filtros e apresentação de dados (30/12/2026)
+
+### Isolamento e origem dos dados
+- `TenantScope` é fail-closed: sem tenant e sem bypass explícito acrescenta `1=0`; com tenant filtra por `empresa_id`. `BelongsToTenant` instala a scope e também protege criação/alteração/eliminação. Isto explica porque consultas Eloquent em painéis e listagens inspeccionadas não repetem sempre `where empresa_id`.
+- `PainelController` só consulta KPIs quando existe Empresa associada; conta de plataforma sem empresa recebe valores indisponíveis e não agrega tenants. As queries Fatura/Pedido/Sessao usam models tenant-scoped.
+- `FaturaController::consultarFaturas` é partilhado por web e API, usa Eloquent tenant-scoped, pagina 20, inclui cliente/submissão AGT, aplica pesquisa e estado e limita utilizadores sem permissão DOCUMENTOS_VER a rascunhos. `FaturaResumoResource` não expõe hash, snapshot fiscal, NIF, contactos nem observações.
+- `SafTExportController` deriva empresa do utilizador autenticado, guarda/lista/descarrega em pasta por empresa, valida padrão de nome e metadata de estado validado/XSD. Período é validado antes do job.
+- Relatório Armazém usa explicitamente `empresa_id` nos saldos, armazéns, produtos e movimentos. Em queries com `withoutGlobalScopes()` (produtos) repõe filtro explícito de empresa. Export CSV usa mesmos filtros de saldo e streaming, com neutralização de fórmula de folha de cálculo.
+
+### Semântica dos indicadores
+- Painel Core chama o KPI `Faturado este mês` e soma `valor_total` de facturas emitidas no mês por `data_emissao`. Não é dinheiro recebido nem receita líquida após notas de crédito. A nomenclatura actual evita chamar-lhe recebido, mas deve ser explicitada na documentação/tooltip.
+- Painel Faturação separa documentos emitidos, total faturado e valor recebido em recibos no mês. São métricas brutas e independentes: total faturado não subtrai NC/ND; recebido conta recibos emitidos pela sua data de emissão, não necessariamente liquidação bancária reconciliada.
+- Rascunhos são contados separadamente; não entram em faturado. Painel Core lista até cinco faturas recentes de qualquer estado (com estado indicado) e até cinco pedidos em curso.
+- KPI Atelier conta pedidos cujo estado não é final; KPI Estúdio conta sessões agendadas/confirmadas/em curso com início nos próximos sete dias. Não são indicadores financeiros.
+- Stock Faturação mostra total de produtos controlados, abaixo do mínimo e sem stock, usando saldo agregado `stockSaldo`. A comparação `saldo <= stock_minimo` trata zero como abaixo do mínimo quando stock_minimo é zero/nulo; por isso `stock_baixo` pode incluir `sem_stock` e os dois indicadores não são categorias disjuntas.
+- Relatório Armazém compara saldo actual por armazém com mínimo configurado e mostra movimentos no intervalo escolhido. Exportação CSV exporta saldos filtrados, não movimentos.
+
+### Lacunas / inconsistências de apresentação
+- `ArmazemStockRelatorioController::index` calcula `totalAlertas` por empresa sem aplicar filtro `armazem_id` nem pesquisa; o cartão “Alertas de stock mínimo” permanece global mesmo quando a tabela está filtrada para um armazém/produto. Pode parecer divergência se o utilizador interpretar o cartão como subtotal dos resultados filtrados. Definir claramente global vs filtrado ou aplicar os filtros relevantes.
+- `FaturaController::validarFiltrosConsulta` só aceita pesquisa e estado; não oferece intervalo de datas na listagem web/API. O painel mensal tem intervalo próprio. Se a listagem precisar de análise por período, falta filtro validado de data_inicio/data_fim e testes de limites inclusivos.
+- Consultas de movimentos do Stock e Armazém usam `whereDate(created_at)`; pode reduzir utilização de índices normais. Gap de desempenho já registado em secção de performance; não é divergência funcional demonstrada.
+- Painel Core permite que conta sem Empresa passe na condição de apresentação `!$empresa` para o botão “Nova fatura”; o controller fornece KPIs vazios e a rota está protegida por tenant, pelo que não é fuga de dados, mas é uma acção visualmente disponível que não tem contexto de emissor e pode falhar ao abrir. Corrigir a regra de apresentação para exigir Empresa/tenant.
+- KPI de utilizadores usa a subscrição activa/pendente mais recente e o snapshot de limites; se não houver chave de limite, mostra apenas contagem e nota “Limite não definido”. Deve ser consistente com `LimitesPlanoService` e indicar quando limite vem de fallback do plano, não apenas do snapshot.
+- Faturas/recibos recentes são ordenados por ID, não por data de emissão; rascunhos sem emissão e documentos criados/alterados em sequência diferente podem surgir como “recentes” sem corresponder à data fiscal. Definir se “recentes” significa criação ou emissão e ordenar/rotular de acordo.
+- Não foram executados testes de interface, consultas SQL/EXPLAIN ou comparação de dados reais; não se conclui que existam valores incorrectos em produção.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| DASH-01 | P1 | Pendente | Corrigir botão “Nova fatura” no painel Core: só apresentar quando há Empresa/tenant e acesso efectivo ao serviço/rota. |
+| DASH-02 | P1 | Pendente | Definir glossário de KPIs: faturado bruto, recebido em recibos, saldo em dívida, NC/ND, abatimentos e liquidação de gateway; não misturar conceitos. |
+| DASH-03 | P1 | Pendente | Decidir se cartão de alertas Armazém é global ou filtrado; alinhar totalAlertas com filtros e indicar âmbito no título. |
+| DASH-04 | P2 | Pendente | Adicionar filtros de período à listagem de facturas se requisito confirmado, com datas inclusivas e testes de timezone/limites. |
+| DASH-05 | P2 | Pendente | Alinhar cálculo/nota do limite de utilizadores com LimitesPlanoService e snapshot/fallback real. |
+| DASH-06 | P2 | Pendente | Definir semântica de “recentes” e ordenar por created_at ou data_emissao conforme rótulo, distinguindo rascunhos. |
+| DASH-07 | P2 | Pendente | Rever KPIs stock_baixo/sem_stock para explicitar sobreposição ou tornar categorias disjuntas. |
+| DASH-08 | P2 | Pendente | Substituir whereDate por intervalos timestamp quando EXPLAIN MySQL confirmar ganho, preservando limites de data e timezone. |
+| DASH-09 | P2 | Pendente | Criar testes de contrato para dashboards/relatórios: tenant A vs B, permissões, filtros, estados, período, export CSV e agregados. |
+
+### Conclusão
+As queries principais inspeccionadas respeitam o isolamento de tenant por TenantScope ou filtro explícito; SAF-T e CSV usam pastas/queries por empresa. Os principais problemas encontrados são semântica e âmbito dos indicadores, cartão global de alertas que não acompanha filtros, botão de emissão apresentado a conta sem tenant e falta de alguns filtros/definições. Não foi demonstrada fuga entre tenants nem divergência de valores reais. Nenhum código funcional foi alterado e nenhum teste foi executado.
+
+
+## 16. Auditoria — continuidade dos fluxos operacionais e recuperação de submissões (30/12/2026)
+
+### Armazém — receção parcial de transferências
+- A página de transferências gera um UUID novo por transferência em cada renderização GET e injeta-o no formulário como `chave_idempotencia`.
+- O serviço persiste a chave e o payload da receção; repetição com a mesma chave/payload é idempotente e a mesma chave com payload diferente é rejeitada. Os testes existentes cobrem esses cenários.
+- Porém, após uma submissão aceite cuja resposta se perde (timeout/rede), o utilizador recarrega a página e recebe outro UUID. Se voltar a submeter a mesma quantidade parcial, o backend interpreta como uma nova receção válida, desde que ainda caiba no saldo expedido, podendo creditar stock novamente. É uma janela concreta de duplicação por repetição manual após resposta perdida; não é prova de incidente ocorrido.
+- A chave deve sobreviver à tentativa e à recarga: persistir tentativa/rascunho no servidor, gerar chave estável por formulário e manter o payload submetido até confirmação, ou expor recibo de operação consultável. A idempotência não deve depender de um UUID descartável por GET.
+- A criação de transferência chama `ArmazemTransferenciaService::criar()` sem capturar `DomainException`/`InvalidArgumentException`; regras de negócio que falhem após validação HTTP (ex.: armazém desativado entre validação e lock) podem resultar em erro 500 em vez de mensagem recuperável. Os métodos expedir/receber/parcial/cancelar já tratam `DomainException`. Adicionar tratamento consistente e log seguro.
+
+### Armazém — inventário
+- Fluxo explícito: abrir inventário, registar contagem de cada produto, submeter; sem divergências conclui sem movimento; com divergência aguarda aprovação. Movimentos dos produtos ficam bloqueados enquanto aguarda aprovação.
+- Aprovação/rejeição exige utilizador diferente de quem abriu, submeteu ou registou qualquer contagem, incluindo contagens anteriores reescritas; histórico de cada contagem é persistido. Aprovação gera movimentos auditáveis e rejeição regista motivo e liberta movimentos sem ajustar stock.
+- Testes existentes cobrem isolamento entre empresas, autoaprovação, recontagem, bloqueio de movimentos, rejeição e inventário sem divergências. Não foram executados nesta auditoria.
+- Não foi encontrada ação de reabrir inventário rejeitado; pode iniciar-se novo inventário após rejeição. Confirmar se é comportamento desejado e se a interface explica a necessidade de novo inventário.
+
+### Atelier — estados e faturação
+- Transições de pedido são explícitas e bloqueiam saltos inválidos. Entrega exige FT final emitida e saldo fiscal zero; cancelamento é bloqueado quando já existe FT emitida, exigindo regularização fiscal própria.
+- Cancelamento com sinal recebido não executa devolução automática: o utilizador recebe aviso para regularizar devolução/retenção com contabilidade. Isto é um processo manual deliberado/documentado, mas falta workflow com estado, valor, aprovação e evidência para fechar a tarefa sem sair do sistema.
+- O fluxo de sinal e pagamento final emite recibo através do gateway central; falhas conhecidas são apresentadas ao utilizador. Não foi provada cobertura de recuperação de falha de armazenamento de ficheiros durante criação inicial do pedido (as fotos são gravadas dentro da transação BD, mas filesystem não participa da transação).
+
+### Estúdio — agenda e check-out
+- Agendamento bloqueia a sala com lock, valida intervalo e conflito de sobreposição; salas diferentes podem agendar em paralelo.
+- Check-in só em sessão agendada/confirmada e dentro da antecedência configurada; check-out só em curso. Cancelamento de sessão em curso é recusado para não apagar horas usadas.
+- Check-out regista conclusão e tenta faturar numa transação separada. Se faturação falhar, a sessão continua concluída e a interface orienta o utilizador a usar «Faturar» depois; isto é uma recuperação explícita. A operação de faturação é serializada com lock da sessão.
+- O serviço de agenda e controladores foram inspeccionados; não foram executados testes de ponta a ponta de agenda/choque concorrente/check-in/out neste ciclo.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| FLOW-01 | P1 | Pendente | Tornar a chave idempotente da receção parcial estável entre submissão, timeout e recarga; impedir crédito duplicado por retry manual. |
+| FLOW-02 | P1 | Pendente | Teste HTTP que simula resposta perdida/reenvio da receção parcial, incluindo reload, comprovando um único crédito. |
+| FLOW-03 | P2 | Pendente | Tratar DomainException/InvalidArgumentException na criação de transferência e devolver mensagem recuperável, com log técnico sem dados sensíveis. |
+| FLOW-04 | P2 | Pendente | Confirmar UX/decisão para inventário rejeitado: abrir novo inventário, recontagem controlada ou reabrir com histórico. |
+| FLOW-05 | P1 | Pendente | Criar workflow interno de devolução/retenção de sinal em pedidos Atelier cancelados, com valor, motivo, aprovação, estado e evidência contabilística/fiscal. |
+| FLOW-06 | P2 | Pendente | Testes E2E dos fluxos completos: orçamento→fatura, pedido→sinal→fatura final→recibo→entrega, sessão→check-out→fatura, inventário→aprovação, transferência→receção parcial/final. |
+| FLOW-07 | P2 | Pendente | Testar falhas de filesystem no pedido Atelier e garantir compensação/reconciliação durável dos ficheiros. |
+
+### Conclusão
+Os fluxos de inventário, agenda e pedido têm regras de estado e várias salvaguardas; o check-out do Estúdio possui caminho explícito para faturar depois de falha. O principal risco funcional novo é a chave de idempotência da receção parcial de transferência ser regenerada a cada GET, permitindo que um retry manual após resposta perdida seja tratado como nova operação. Também há tratamento de exceções incompleto na criação de transferência e regularização manual de sinais em pedidos cancelados. Nenhuma alteração funcional ou execução de testes foi realizada.
+
+## UX — formulários, validação e recuperação de erros (30/12/2026)
+
+Revisão estática de PedidoController, GuardarPedidoRequest, views de criação Atelier/Faturação/transferências Armazém e controladores de recibos/sessões:
+- **Atelier — erro de validação invisível (UX-01, P1):** GuardarPedidoRequest valida campos e referências tenant-scoped; Laravel redirecciona com erros e input, mas pedidos/criar.blade.php não renderiza $errors nem @error. O utilizador pode voltar ao formulário sem saber que campo falhou. Os valores old() são parcialmente repostos, mas sem resumo nem associação visual do erro ao campo.
+- **Armazém — perda de linhas dinâmicas após validação (UX-02, P1):** a view de transferências cria linhas adicionais por template JavaScript; após falha de validação, o HTML volta a renderizar apenas a linha inicial e não repõe old('linhas'). O alerta mostra só o primeiro erro, sem apontar a linha/campo. Produtos/quantidades adicionados dinamicamente podem desaparecer após submissão inválida.
+- **Armazém — selecção antiga incompleta (UX-03, P2):** o select de origem usa old(), mas o select de destino e a primeira linha de produto não repõem explicitamente o valor antigo. A receção parcial também repõe inputs a zero após erro; deve preservar contexto sem tratar quantidades antigas como confirmação automática.
+- **Faturação — padrão melhor:** formulário de fatura mostra resumo de erros e preserva linhas iniciais; recibos mostram todos os erros e preservam valor/meio de pagamento. É referência para harmonizar Atelier/Armazém.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| UX-01 | P1 | Pendente | Mostrar erros gerais e por campo no formulário de criação de pedido Atelier, com aria-describedby, foco/âncora e preservação dos dados válidos; adicionar testes HTTP/Blade. |
+| UX-02 | P1 | Pendente | Reconstituir todas as linhas dinâmicas da transferência Armazém após validação, manter produto/quantidade e apresentar erros por linha; teste de submissão inválida. |
+| UX-03 | P2 | Pendente | Repor todos os selects/valores antigos no formulário de transferência e receção parcial, sem reutilizar quantidades antigas como confirmação automática. |
+
+### Limites
+Auditoria estática da main e views encontradas via GitHub; não houve browser, JavaScript real, submissões HTTP, testes ou alterações funcionais. Não foi verificado o comportamento visual em telemóvel nem a acessibilidade com leitor de ecrã.
+## UX — correspondência entre permissões e ações visíveis (30/12/2026)
+
+Revisão cruzada das views com as rotas e matrizes de papéis identificou acções visíveis sem capacidade correspondente. As rotas mantêm middleware de autorização, portanto os casos abaixo são bloqueios de UX/fluxo (403 ao submeter), não bypass de segurança:
+- **UX-04 — Atelier, agendamento de provas (P1):** `pedidos/mostrar.blade.php` apresenta sempre o formulário `atelier.provas.guardar`. A rota exige `atelier.provas.gerir`, mas `PapeisAtelier::PERMISSOES_COSTUREIRA` não inclui essa capacidade. Uma Costureira com acesso ao pedido pode preencher e submeter um formulário que será recusado pelo middleware.
+- **UX-05 — Armazém, inventários (P1):** a view mostra contagem, concluir e cancelar apenas com base no estado `em_contagem`; não verifica `armazem.inventarios.contar`, `.concluir` e `.cancelar`. As rotas exigem cada permissão separadamente. Utilizadores com `inventarios.ver` sem as capacidades operacionais veem botões que resultam em 403.
+- **UX-06 — Estúdio, lista de sessões (P1):** a rota GET da lista aceita qualquer uma das permissões do conjunto geral do Estúdio; o papel Engenheiro recebe `upload-audio` e `atualizar-estado-projeto`, logo pode abrir a lista. A view, porém, mostra check-in, check-out, cancelar e reagendar sem testar `gerir-sessoes`/`checkin-checkout`; esses POST/PUT/DELETE são protegidos e serão recusados ao Engenheiro.
+- **Padrão positivo:** no inventário, aprovar/rejeitar já são condicionados por `$podeAprovarInventario`/`$podeRejeitarInventario`; Faturação também usa `@can` para várias acções. Harmonizar as restantes views com o mesmo princípio, mantendo sempre a autorização no servidor.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| UX-04 | P1 | Pendente | Ocultar ou desactivar agendamento de provas quando o utilizador não tem `atelier.provas.gerir`; acrescentar testes de renderização e HTTP para Costureira/Secretária/Gestor. |
+| UX-05 | P1 | Pendente | Condicionar contagem/conclusão/cancelamento de inventário às permissões específicas e explicar falta de capacidade; testar perfis só de leitura e operacionais. |
+| UX-06 | P1 | Pendente | Condicionar cada ação da lista de sessões às permissões de sessão/check-in-out; testar Recepção, Engenheiro, Gestor e Administrador. |
+
+### Limites
+Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis da main. Não foram feitas submissões HTTP, testes, execução no browser ou alterações funcionais.
+
+## Auditoria — recuperação de erros e continuidade após falha
+
+### Evidência positiva
+- **Estúdio — conflito de agenda e estado inválido:** `SessaoEstudioController` captura `ConflitoAgendamentoException` e `InvalidArgumentException` em criação/reagendamento/check-in/check-out/cancelamento e devolve mensagem ao utilizador. `AgendamentoService` valida duração, ordem do intervalo, sala activa e sobreposição dentro de transacção com lock da sala. Não foi identificada falha de recuperação neste caminho estático.
+- **Estúdio — falha de faturação no check-out:** o check-out é persistido numa transacção separada da emissão. Se a emissão falhar por regra comercial/fiscal, a sessão permanece concluída e o controlador informa que a factura não foi emitida e pode ser tentada depois através de «Faturar». `FaturacaoEstudioService::cobrarSessao()` foi concebido para repetir sem duplicar a factura. É um padrão positivo de continuidade, embora não tenha sido executado teste E2E nesta auditoria.
+- **Faturação — faturas e recibos:** os controladores capturam excepções de domínio/validação, falhas de assinatura e falhas inesperadas; devolvem mensagens seguras e preservam `withInput()` nos formulários de recibo. A emissão de recibo valida saldo dentro do serviço com lock da factura, evitando sobrepagamento concorrente. Não foi encontrada uma necessidade de alterar estes fluxos com base nesta leitura.
+
+### Lacuna confirmada
+- **FLOW-03 — Armazém, criação de transferência (P2):** `ArmazemTransferenciaService::criar()` volta a validar sob lock os armazéns e produtos e pode lançar `DomainException`/`InvalidArgumentException` se um armazém/produto for desactivado ou mudar de estado entre a validação HTTP e a transacção. `ArmazemTransferenciaController::store()` não captura estas excepções, ao contrário de `expedir()`, `receber()`, `rececaoParcial()` e `cancelar()`. A condição concorrente pode resultar em resposta 500 em vez de mensagem recuperável. A validação de `linhas` vazias/duplicadas no serviço também pode lançar `ValidationException`, que deve manter o tratamento padrão de validação.
+- **Acção necessária:** capturar apenas as excepções de domínio esperadas no `store()`, devolver `back()->withInput()->with('erro', ...)` ou erros de validação estruturados, sem ocultar excepções inesperadas; acrescentar teste HTTP para armazém/produto desactivado entre validação e execução, e confirmar que nenhuma transferência parcial fica gravada.
+
+### Limites
+Revisão estática dos controladores/serviços em `main`. Não foram simuladas corridas, submetidos formulários, executados testes, nem alterado código funcional. As conclusões positivas não substituem teste concorrente real em MySQL.
