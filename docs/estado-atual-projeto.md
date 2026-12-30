@@ -45,7 +45,7 @@ Os workflows são evidência dos ambientes CI, não de staging/produção.
 | Atelier | Módulo implementado | Rever riscos residuais de jobs, entrega assíncrona, integrações e fluxo fiscal |
 | Estúdio de Música | Módulo implementado | Validar integrações, áudio/ffmpeg, interfaces e fluxos fiscais |
 | Produção | Guia de aceitação documentado | Infraestrutura, HTTPS, backups restauráveis, filas, scheduler, monitorização, e-mail e integrações |
-| Branch main | Estado actual não confirmado nesta revisão | Consultar regras de proteção com permissão administrativa e aplicar política adequada |
+| Branch main | **Sem proteção activa confirmada em 30/12/2026** (`protected: false`, `protection.enabled: false`; rulesets vazios) | Exigir PR, bloquear force-push/eliminação e definir checks obrigatórios após rever o impacto no fluxo do mantenedor |
 
 ## Issues reconciliadas
 
@@ -65,7 +65,7 @@ Os workflows são evidência dos ambientes CI, não de staging/produção.
 **Estado: manter aberta.** PRs antigas corrigiram vários jobs e listeners, mas a issue mantém trabalho sobre storage privado, revisão de bypasses restantes, workers persistentes e fiabilidade/idempotência de notificações. Revalidar cada ponto na main antes de fechar.
 
 ### #69 — proteção da main
-**Estado: por confirmar.** Os resultados protected:false são históricos e o endpoint detalhado não estava acessível nas consultas anteriores. Não declarar a branch desprotegida nem protegida sem leitura actual com permissões suficientes.
+**Estado: desprotegida na consulta actual de 30/12/2026; manter aberta.** A leitura `GET /repos/luismanueljoao6-cell/ta/branches/main` devolveu `protected: false`, `protection.enabled: false` e `required_status_checks.enforcement_level: off`; `GET /repos/luismanueljoao6-cell/ta/rulesets` devolveu lista vazia. Isto confirma que não há proteção activa visível nesta consulta. Nenhuma regra foi alterada. Configurar proteção exige decisão administrativa sobre PR obrigatória, bloqueio de force-push/eliminação, checks obrigatórios e compatibilidade com o fluxo do único mantenedor.
 
 ### #100 — ciclo operacional do Armazém
 **Estado: pendente de decisões e implementação.** Permanecem divergências, valorização, seleção de armazém em compras/vendas, devoluções e relatórios. Não escolher método contabilístico sem decisão funcional.
