@@ -5,6 +5,7 @@ namespace Modules\Core\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -783,4 +784,20 @@ class CabecalhosDeSegurancaTest extends TestCase
         $resposta->assertHeaderMissing('Content-Security-Policy-Report-Only');
         $this->assertStringContainsString('max-age=60', (string) $resposta->headers->get('Cache-Control'));
     }
+
+    public function test_endpoint_csp_limita_a_frequencia_de_relatorios_por_endereco_ip(): void
+    {
+        RateLimiter::clear('127.0.0.1');
+
+        try {
+            for ($tentativa = 0; $tentativa < 30; $tentativa++) {
+                $this->postJson('/api/csp-report', [])->assertNoContent();
+            }
+
+            $this->postJson('/api/csp-report', [])->assertStatus(429);
+        } finally {
+            RateLimiter::clear('127.0.0.1');
+        }
+    }
+
 }
