@@ -799,5 +799,4 @@ class CabecalhosDeSegurancaTest extends TestCase
             RateLimiter::clear('127.0.0.1');
         }
     }
-
 }
