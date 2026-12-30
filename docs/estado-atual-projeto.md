@@ -193,3 +193,8 @@ A revisão dos workers identificou mais dois casos que exigem uma política de d
 - O job legado `EnviarMensagemClienteJob` recebe telefone/e-mail/texto sem `empresa_id` nem serviço, e faz retries sem consultar o estado do tenant. É chamado por alguns métodos de `NotificacaoEstudioService`; mensagens já despachadas podem, portanto, continuar ou repetir depois da desactivação. A Outbox também não revalida serviço, conforme acima. Antes de alterar, inventariar usos activos do job legado e migrar para um contexto de notificação que transporte empresa/módulo e aplique a política decidida.
 
 Não foi encontrado provider/job de fila próprio no Armazém durante esta revisão; isso não prova ausência de processamento noutros serviços ou listeners. A conclusão continua limitada aos ficheiros e símbolos inspeccionados.
+
+
+### Cobertura de testes localizada — ciclo de vida dos serviços
+
+A pesquisa dos testes existentes encontrou cobertura do middleware genérico `ExigirServico` e de rotas não aderidas de Atelier/Estúdio em `Modules/Core/tests/Feature/ServicosAderidosTest.php`. `ServicosPublicosTest.php` cobre a recusa da landing pública do Atelier após remover o serviço e a recusa da landing do Estúdio sem adesão. Isto comprova parte da infraestrutura de controlo, mas não cobre as lacunas específicas encontradas: rotas/exportações do Armazém após remover Faturação; portal por token do Estúdio após desactivação; notificações pendentes na Outbox/legacy job; jobs de SAF-T já despachados. Não foi localizada cobertura específica desses cenários nas pesquisas efectuadas. Não se deve interpretar a ausência de resultados de pesquisa como prova absoluta de que não existe teste indirecto.
