@@ -147,3 +147,9 @@ A autorização deve verificar simultaneamente a permissão do utilizador e a at
 ## 10. Dependência de integração
 
 Este trabalho é inicialmente uma branch empilhada sobre o PR #38, porque o PR introduz o catálogo, as compras e o serviço de stock que serão extraídos. O PR #38 deve ser integrado primeiro; depois a base deste PR deve ser atualizada para `main` e os testes executados novamente. Nenhuma destas etapas autoriza alterações diretas à `main`.
+
+## Estado da arquitectura — reconciliação (2026-12-30)
+
+Este documento nasceu como proposta técnica empilhada sobre a PR #38. Essa dependência foi satisfeita: a PR #38 foi integrada na main pelo commit `4aa579fa60b0c81a2b94727b48462bd135af751f`. Assim, os parágrafos que descrevem a branch `feat/armazem-modulo-base`, o PR #38 como dependência futura e a integração como etapa ainda por executar são histórico, não o estado actual.
+
+O módulo evoluiu para ledger por armazém, adaptador central, projecção agregada e migração compatível. A documentação operacional actual e as lacunas restantes estão em `Modules/Armazem/docs/PLANO-STOCK-MULTIARMAZEM.md` e na issue #100. Permanecem necessários testes de migração em cópia da base, reconciliação de saldos, idempotência/concor­rência e decisões sobre armazém explícito nos documentos comerciais. Esta nota não declara a remoção completa do legado nem a conclusão funcional do módulo.
