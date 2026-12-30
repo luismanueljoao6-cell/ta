@@ -584,7 +584,7 @@ Armazém apresenta a protecção de integridade referencial mais completa ao ní
 |---|---:|---|---|
 | FIN-01 | P1 | Pendente | Criar comando de reconciliação de compras: soma linhas vs subtotal/IVA/total, soma pagamentos vs total_pago e estado, por empresa; apenas relatório inicialmente. |
 | FIN-02 | P1 | Pendente | Criar reconciliação de stock: saldos por armazém vs movimentos, soma por armazém vs stock_saldos e livro legado vs livro por armazém; tolerâncias e regras para saldos de abertura. |
-| FIN-03 | P1 | Pendente | Implementar chave idempotente para emissão de recibo por operação no Gateway/serviço, com payload hash e unicidade, para retries após timeout. |
+| FIN-03 | P1 | Pendente | Implementar idempotência obrigatória por intenção de recebimento no `ReciboService`, Gateway e formulário central; chave persistente, hash do payload, unicidade e retorno do recibo original após retry/timeout. Abrange Faturação e Estúdio; Atelier tem protecção local parcial. |
 | FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
 | FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
 | FIN-06 | P1 | Pendente | Implementar poller ProxyPay v2 com `GET /payments` e `DELETE /payments/{id}` após processamento durável; correlacionar `reference_id`/`custom_fields.pagamento_id`, validar montante e persistir evento. A v2 consultada não documenta `GET /references`; não assumir endpoints da v1. Liquidação bancária, reembolso/estorno e documento fiscal continuam por reconciliar. |
@@ -771,3 +771,28 @@ Fonte oficial consultada: https://developer.proxypay.co.ao/v2/
 - **P1 antes de produção:** existe uma capacidade oficial v2 para recuperar eventos que não chegaram pelo webhook, mas a aplicação ainda não a utiliza.
 - A documentação foi consultada; não foram usadas credenciais reais, não foi feita chamada ao sandbox e não há evidência de pagamento perdido em produção.
 - A fila v2 pode recuperar um pagamento efectuado mesmo quando a referência ficou órfã localmente, desde que o evento ainda esteja disponível e os `custom_fields` sejam preservados. Não resolve, por si só, referências órfãs que nunca foram pagas nem fornece consulta de estado da referência pela API v2 documentada.
+
+
+## FIN-03 — idempotência de recibos em todos os pontos de entrada (30/12/2026)
+
+### Evidência confirmada
+- `FaturacaoGateway::emitirRecibo()` não recebe chave de idempotência; `FaturacaoGatewayService` encaminha os argumentos directamente para `ReciboService::emitir()`.
+- `ReciboService::emitirTipo()` valida saldo sob lock da factura e emite documento fiscal dentro de transacção, mas não procura uma operação anterior por chave. A tabela/modelo `recibos` não guardam chave nem hash da intenção de recebimento e não existe constraint única correspondente.
+- O formulário central `Modules/Faturacao/resources/views/recibos/criar.blade.php` envia factura, valor, meio e mecanismo SAF-T, sem chave. `GuardarReciboRequest` também não a valida e `ReciboController::guardar()` chama directamente `ReciboService`.
+- O Estúdio tem formulário e rota para registar pagamentos parciais; a request não exige chave e `FaturacaoEstudioService::registrarRecibo()` chama o Gateway sem uma identidade persistente da operação.
+- O Atelier tem protecção parcial no pagamento final: bloqueia o pedido, verifica `recibo_saldo_final_id` e grava essa referência na mesma transacção. O teste `FaturacaoConcorrenciaTest` cobre a repetição com modelo desactualizado. Esta protecção específica não resolve o contrato geral nem os restantes chamadores.
+- Os testes de recibos cobrem pagamentos parciais, saldo, excesso e isolamento entre empresas, mas não foi localizado teste HTTP que simule resposta perdida depois do commit e reenvio da mesma intenção com saldo ainda disponível.
+
+### Cenário de risco
+Se uma emissão parcial for confirmada na BD e a resposta HTTP se perder, repetir a submissão com o mesmo valor/meio pode criar outro recibo válido quando ainda existir saldo. O lock da factura serializa as emissões e impede excesso, mas não identifica que a segunda chamada é repetição da primeira. Não há prova de incidente real; a lacuna é estrutural e demonstrada pelo contrato e pelos pontos de entrada.
+
+### Correcção central necessária
+1. Definir uma chave obrigatória e estável por intenção de recebimento, gerada e persistida antes da submissão; não gerar uma nova chave automaticamente a cada GET/reload.
+2. Calcular hash canónico incluindo empresa, cliente, tipo documental, factura (quando aplicável), valor em cêntimos, meio e mecanismo SAF-T.
+3. Persistir chave/hash com unicidade por empresa e operação dentro da mesma transacção da emissão fiscal.
+4. Repetição da mesma chave e payload devolve o recibo original; a mesma chave com payload diferente é rejeitada sem consumir numeração.
+5. Propagar o contrato a `FaturacaoGateway`, `FaturacaoGatewayService`, formulário central, Estúdio e outros chamadores; manter toda a lógica fiscal em Faturação.
+6. Testar retry HTTP após resposta perdida, chave reutilizada com payload alterado, duas chamadas concorrentes reais em MySQL, cadeia de hash/numeração e preservação de saldo. O teste deve provar um único recibo e um único movimento financeiro.
+
+### Limites
+A análise foi estática sobre contrato, serviço, modelo, migration, controlador, FormRequest, view e testes. Não foram executados testes nem emitidos recibos reais nesta ronda. A correcção não deve alterar documentos já emitidos nem tentar deduplicar retroactivamente sem evidência e política de reconciliação.
