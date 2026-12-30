@@ -502,3 +502,38 @@ A auditoria foi estática na branch documental. Não foram configurados serviço
 - Definir perfis de carga e metas de serviço antes de escolher Redis, read replicas, workers separados ou particionamento.
 
 Esta etapa foi uma auditoria estática de ficheiros e migrations na branch documental. Não foram executados `EXPLAIN`, benchmarks, testes de carga nem alterações funcionais; os riscos acima são candidatos a medição, não problemas de produção confirmados.
+
+## Nova auditoria — integridade dos dados, migrations e ciclo de vida da base de dados (30/12/2026)
+
+### Base de dados suportada e diferenças entre drivers
+
+A configuração Laravel disponibiliza SQLite, MySQL/MariaDB, PostgreSQL e SQL Server, mas o guia de produção define MySQL/MariaDB como destino suportado e exige utf8mb4, modo estrito e relógios sincronizados. O default de desenvolvimento é SQLite. A existência de configurações para outros drivers não constitui prova de compatibilidade integral: as migrations fiscais inspeccionadas contêm ramos específicos para MySQL e SQLite, e algumas alterações de FK (CASCADE→RESTRICT) só são aplicadas em MySQL. PostgreSQL e SQL Server não devem ser considerados suportados em produção sem uma matriz de migrations, triggers, locks e testes próprios.
+
+### Migrations e rollback
+
+O script scripts/verificar-migracoes.sh exige MySQL e executa migrate:fresh, verifica alguns triggers/FKs, tenta rollback do número de migrations novas face a origin/main, reaplica migrations e testa uma actualização da schema da main. O script declara expressamente que deve usar uma base descartável. O guia de operação bloqueia comandos destrutivos em produção, incluindo migrate:rollback.
+
+**Limites encontrados no próprio verificador:**
+- A protecção do script é a confirmação de que o driver é MySQL; não encontrei validação adicional do nome/identificador da base, nem confirmação interativa de que a base é descartável. Um .env apontado por engano a uma base real continua a ser risco operacional grave, porque migrate:fresh elimina tabelas.
+- A contagem de migrations novas usa o glob */database/migrations/*.php; não inclui migrations na raiz database/migrations/. Se existirem migrations novas fora das pastas de módulos, o número usado no rollback pode não representar todas as migrations adicionadas.
+- migrate:rollback --step=N reverte as últimas N migrations registadas, não selecciona migrations pelo nome nem garante, por si só, que só reverta ficheiros adicionados pela branch. A suposição de que todas as novas migrations são as últimas precisa de ser verificada contra a ordem efectiva e o batch.
+- O ensaio opcional com dump compara apenas contagens de facturas, recibos e linhas de factura antes/depois; não prova integridade de todas as tabelas, relações, hashes, anexos, sequências, estados ou conteúdo.
+- A verificação de triggers/FKs cobre uma lista fixa de nomes/tabelas; não é inventário completo de todas as constraints e triggers do projecto.
+
+Estes pontos não demonstram que uma migration concreta esteja errada, mas significam que o script não deve ser tratado como garantia universal de rollback seguro ou preservação integral de dados. Antes de usar, confirmar manualmente host/base de dados, snapshot restaurável, lista exacta de migrations novas e plano de rollback. Recomenda-se endurecer o verificador com allowlist explícita de bases descartáveis, detecção das migrations novas em todos os caminhos, validação de ordem/batch e comparação de integridade mais abrangente. Não executar migrate:fresh ou rollback contra dados reais.
+
+### Retenção, eliminação e crescimento
+
+- A empresa usa eliminação lógica (SoftDeletes) e o ciclo de vida Core documenta encerramento/restauro, preservando registos; documentos fiscais emitidos não usam SoftDeletes e têm protecções de imutabilidade.
+- As tabelas de negócio incluem políticas mistas de FK: algumas relações usam CASCADE para dados operacionais dependentes, outras RESTRICT para impedir remoção de entidades referenciadas. Nas tabelas fiscais centrais, a conversão de FKs da empresa para RESTRICT foi confirmada apenas no ramo MySQL de migrations já auditadas; SQLite mantém diferenças conhecidas. Não inferir que eliminar fisicamente uma empresa seja operação normal ou segura.
+- queue:prune-failed está agendado para remover jobs falhados com mais de 720 horas (30 dias), configurável; tokens Sanctum expirados e tokens de reset também têm limpeza agendada. O histórico de Activitylog não tem limpeza agendada, por decisão de retenção legal/fiscal ainda pendente.
+- Não foi demonstrada política executável e uniforme para retenção/expurgo de webhooks, pagamentos, submissões AGT, Outbox, sessões, cache, anexos e registos de auditoria. A retenção destes dados deve ser definida por categoria, finalidade, obrigação legal, prazo, anonimização/eliminação e necessidade de investigação.
+- A eliminação lógica da empresa não equivale a anonimização nem a expurgo dos dados pessoais. A política para clientes, utilizadores, convites, ficheiros e dados fiscais tem de preservar obrigações fiscais, cadeia de auditoria e direitos dos titulares; não apagar documentos fiscais para cumprir um pedido genérico de eliminação.
+
+### Conclusão e prioridade
+
+**P1 operacional:** reforçar a barreira contra execução acidental de migrate:fresh no script e documentar rollback real por migration/batch; manter backups restauráveis antes de alterações de schema.
+**P1 de governação:** aprovar matriz de retenção/eliminação por classe de dados, incluindo Activitylog, webhooks, pagamentos, Outbox, AGT, anexos e dados de tenant.
+**P2 técnico:** produzir matriz de compatibilidade por driver e rever migrations com efeitos irreversíveis/assimétricos; melhorar testes de upgrade com dados representativos e validação de relações/conteúdo, não apenas contagens.
+
+A auditoria foi estática, baseada no código e documentação da branch. Não foram executadas migrations, rollback, migrate:fresh, testes de base de dados ou ensaios de restauro nesta etapa. Não foram feitas alterações funcionais.
