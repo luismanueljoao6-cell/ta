@@ -174,7 +174,7 @@ Esta decisão altera a interpretação da constatação anterior: a capacidade d
 A leitura adicional de `SubscricaoService::gerarRenovacao()`, `criarPagamento()` e `PagamentoService::confirmar()` confirma o mecanismo exacto da divergência:
 
 - A renovação automática reutiliza a mesma linha de `Subscricao`; não cria uma nova subscrição nem actualiza o campo `servicos` com a selecção actual de `empresa_servicos`.
-- `criarPagamento()` calcula o valor a partir de `Subscricao::preco` por omissão (`subscricoes.renovacao_preco=contratado)); só usa o preço actual do plano se a configuração for `atual`. Não calcula preço com base nos módulos actualmente activos.
+- `criarPagamento()` calcula o valor a partir de `Subscricao::preco` por omissão (`subscricoes.renovacao_preco=contratado`); só usa o preço actual do plano se a configuração for `atual`. Não calcula preço com base nos módulos actualmente activos.
 - Ao confirmar qualquer pagamento dessa subscrição, `PagamentoService::confirmar()` volta a aplicar `Subscricao::servicos` (ou `Plano::servicos` quando o snapshot é nulo) à empresa. Assim, o problema também pode ocorrer numa renovação paga, não apenas numa nova compra ou mudança de plano.
 - O cancelamento/retoma da renovação automática altera apenas `renovacao_automatica` e `cancelada_em`; não sincroniza a lista de serviços.
 - A página pública dos planos contém a mensagem «Ao confirmar o pagamento, os serviços da empresa passam a ser os deste pacote», que descreve o comportamento de substituição do pacote na compra inicial, mas não explica a gestão flexível posterior.
