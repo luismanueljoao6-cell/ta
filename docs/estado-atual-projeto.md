@@ -1050,3 +1050,16 @@ A revisão das migrations e serviços confirma uma assimetria entre módulos. **
 Foram adicionados TEN-REL-01 a TEN-REL-09 à âncora: matriz de relações, constraints compostas em compras, Atelier e Estúdio, pivot de recibos, revisão global Faturação, testes negativos HTTP/serviço/DB, índices/compatibilidade e integridade dos actores.
 
 Nenhum dado foi alterado e nenhum teste foi executado nesta etapa.
+
+
+## Consistência financeira e reconciliação — auditoria de 30/12/2026
+
+Compras: `CompraService` calcula valores em cêntimos, recebe stock numa transacção com chave determinística por compra/linha e regista pagamentos parciais/total com lock, saldo máximo e idempotência por empresa. Os testes encontrados cobrem recepção única, pagamentos parciais/totais, repetição e excesso. Porém, `compras.total`, `total_pago` e `estado_pagamento` são valores materializados; não foi localizada rotina que os compare com a soma das linhas e pagamentos. Compra recebida não tem fluxo de devolução/estorno inspeccionado. O registo de pagamento é interno e não prova liquidação bancária. Também não foi encontrada ligação fiscal SAF-T/AGT destas compras.
+
+Faturação: `ReciboService::resumoDaFatura` calcula dinamicamente recebido, creditado, debitado e abatido em cêntimos; recibos bloqueiam sobrepagamento; NC/ND e abatimentos validam origem/cliente e usam locks. `FluxoFiscalIntegradoTest` verifica um ciclo FA/abatimento/FT/NC, mas explicita que FA e serializador SAF-T de Payments permanecem bloqueados. A emissão pública de recibo ainda não tem chave de idempotência de negócio; um retry após timeout pode gerar novo recibo se existir saldo disponível.
+
+Stock: `ArmazemStockService` actualiza movimentos/saldos por armazém e também `stock_saldos` como projecção agregada. `StockService` mantém movimento legado em paralelo com movimento por armazém. Os fluxos são transaccionais, mas não foi localizada rotina para comparar/reconstruir saldos a partir dos movimentos nem comparar os livros legado e actual. Operações sem chave idempotente podem duplicar após retry.
+
+Subscrições: pagamentos de gateway ainda não estão ligados a documento fiscal da Faturação central do operador SaaS. Não há reconciliação independente completa do estado remoto/liquidação nem fluxo de reembolso/chargeback; cancelar referência não é reembolsar valor liquidado.
+
+Itens FIN-01 a FIN-11 foram adicionados à âncora: reconciliação de compras, stock, recibos, fiscalidade de compras, pagamentos SaaS, ProxyPay, idempotência, testes concorrentes e devoluções/estornos. Nenhum teste, comando de reconciliação ou alteração de dados foi executado nesta etapa.
