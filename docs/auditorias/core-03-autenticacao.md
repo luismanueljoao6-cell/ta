@@ -170,3 +170,9 @@ A PR #281 acrescenta nonce CSP gerado antes da renderização Blade e aplicado a
 O endpoint `POST /api/csp-report` limita o corpo a 16 KB, aplica throttle de 30 pedidos por minuto, remove query strings e fragmentos dos campos de URL e não regista `script-sample`. A suite E2E Playwright valida nonces diferentes entre respostas, navegação autenticada pelos módulos preparados e envio real de uma violação `style-src` em Report-Only.
 
 **Validação pendente:** a CI passou, mas ainda não existe staging HTTPS com tráfego representativo. Não promover a CSP para `enforce` nos módulos até recolher e rever relatórios reais e repetir os fluxos funcionais em staging.
+
+## Reconciliação documental (2026-12-30)
+
+As observações anteriores sobre ausência de sessões activas por dispositivo são históricas e foram ultrapassadas pela PR #113, integrada na main. A gestão usa a tabela `sessions` do Laravel, lista sessões da própria conta, identifica a sessão actual e permite revogar uma sessão específica com reautenticação; não cria tabela paralela. A reposição administrativa de 2FA revoga sessões web do utilizador-alvo e tokens API (PR #111). A rotação de APP_KEY para códigos de recuperação foi tratada na PR #110.
+
+A secção CORE-03 anterior continua válida quanto às pendências que não foram substituídas: obrigatoriedade de 2FA por papel permanece decisão/implementação pendente; a validação CSP real continua dependente de staging HTTPS (PR #281 já integrada); e a exposição da existência de e-mails e o envio síncrono de convites devem ser tratados como riscos de produto/privacidade ainda não fechados. Esta nota não altera o histórico da auditoria inicial.
