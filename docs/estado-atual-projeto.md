@@ -1005,3 +1005,16 @@ Corrige-se a nota anterior sobre testes: foram localizados testes dedicados do c
 O comando `atelier:exportar-dados-cliente` valida empresa+cliente e filtra relações, mas escreve JSON integral em stdout, incluindo destinatários, conteúdo, respostas/erros de fornecedores e histórico de tentativas. Não oferece destino privado, cifragem, retenção ou registo de actor/motivo. Não foi demonstrada exposição pública; é risco operacional de privacidade e controlo de exportação.
 
 **Prioridades:** P1 para resultado de delete verificável e reconciliação durável; restrição de caminhos legados; auditoria de CLI; preflight de restauro; protecção da exportação pessoal. P2 para testes de falha do storage, drivers de sessão e política de convites após restauro. Nenhum comando destrutivo foi executado, nenhum teste foi executado e nenhum código funcional foi alterado nesta auditoria.
+
+
+## Backup, restauro e recuperação de desastre — auditoria de 30/12/2026
+
+A leitura de `docs/deploy-producao.md` confirmou que o guia exige backup consistente antes de migrations, backup conjunto da base de dados, ficheiros privados e ficheiros legados necessários, cifragem, cópia separada do ambiente de produção e teste de restauração completa incluindo acesso aos ficheiros. O guia exige APP_KEY forte, persistente e protegida, com backup; valores cifrados dependem dela. Rotação não deve ser rotina e requer plano, APP_PREVIOUS_KEYS e validação.
+
+`docs/operacao-core-07.md` tem procedimento específico para fotos Atelier: backup da BD e discos privado/legado, inventário de IDs/empresa/caminhos/disco/checksum, validação de namespaces e caminhos partilhados, migração, verificação de checksum e limpeza apenas depois de simulação, aprovação e backup restaurável. Confirma também que PedidoFoto fixa disco local; S3 genérico não migra fotografias. Multi-instância requer volume privado partilhado ou alteração explícita testada. Antes de workers/scheduler, jobs e Outbox devem ser classificados.
+
+**Limite de evidência:** estes são requisitos e procedimentos documentados, não prova de backup executado. Na pesquisa estática de workflows/scripts consultados não foi localizada automação versionada de backup integral BD+storage, retenção/rotação, cópia off-site, cifragem executada, manifesto/checksum, alerta de falha ou rotina de restauro. Não há evidência de cópia real nem de exercício de restauro com RPO/RTO medidos. Também não foi demonstrada consistência temporal BD+ficheiros+chaves fiscais+APP_KEY/configuração; nem teste de recuperação de APP_KEY/APP_PREVIOUS_KEYS, dados cifrados, chaves privadas fiscais e arquivo público histórico. S3 configurado não prova utilização, migração, versionamento ou replicação.
+
+Foram adicionados à âncora os itens BAK-01 a BAK-12: inventário de dados persistentes; backup consistente; cifragem e segregação de credenciais; off-site/anti-ransomware/retenção; integridade e alertas; runbook de restauro; teste integral com RPO/RTO; recuperação APP_KEY; recuperação de chaves fiscais; política para filas/Outbox/webhooks; storage multi-instância; exercícios periódicos.
+
+**Conclusão:** existem bons requisitos documentados, sobretudo para deployment e fotos Atelier, mas não existe prova operacional de backups funcionais ou restauro integral. Nenhum backup/restauro foi executado nesta auditoria; nenhum código funcional foi alterado.
