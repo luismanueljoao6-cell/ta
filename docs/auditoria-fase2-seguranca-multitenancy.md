@@ -245,3 +245,29 @@ Leitura estática de `SubscricaoService::iniciar()`, `descartarPreparacaoAbandon
 5. Cobrir com testes concorrentes MySQL/processos independentes: gateway lento além do timeout de preparação, segundo pedido simultâneo, job de reconciliação durante a chamada, resposta tardia, cancelamento remoto falhado e webhook recebido para referência invalidada.
 
 **Estado:** risco P2 documentado por leitura estática; código não alterado; nenhum teste executado nesta revisão. A duração/timeout real das chamadas ao gateway e a ocorrência em produção não foram verificados.
+
+
+
+#### Auditoria complementar — referência criada no fornecedor sem persistência local (30/12/2026)
+
+**P2 — recuperação incompleta de referências externas órfãs.**
+
+Leitura estática de `SubscricaoService::pedirReferenciaAoGateway()`, `ProxyPayGateway::gerarReferencia()` e `ReconciliarPagamentosCommand`:
+
+- A ProxyPay cria primeiro um identificador remoto em `POST /reference_ids` e regista depois a referência em `PUT /references/{id}`. A operação não recebe uma chave de idempotência local que permita repetir com segurança a criação do mesmo identificador.
+- Depois de o gateway devolver a referência, `pedirReferenciaAoGateway()` grava `referencia_externa` e `payload_bruto` no pagamento. Se essa gravação falhar, o método regista um evento crítico e expira o pagamento local.
+- O registo de erro conserva o ID do pagamento e a indicação de que existia uma referência, mas não conserva a referência externa nem uma tarefa durável com dados suficientes para cancelar/reconciliar essa referência.
+- A rotina `subscricoes:reconciliar` repete cancelamentos remotos apenas quando `cancelamento_remoto_pendente=true` e `referencia_externa` está preenchida. A detecção de pagamentos sem referência olha apenas para pagamentos ainda pendentes; o pagamento que foi expirado no catch deixa de entrar nesse detector.
+- Se o pedido HTTP ao fornecedor terminar por timeout depois de a ProxyPay ter criado a referência, mas antes de a aplicação receber a resposta, a aplicação também pode não conhecer o identificador remoto. A leitura não encontrou uma consulta independente ao fornecedor que permita procurar a referência por `pagamento_id`/custom field.
+
+**Impacto possível:** referência activa no fornecedor sem ligação recuperável à linha local; pode ficar pagável sem que a aplicação consiga associar automaticamente o pagamento ou cancelar a cobrança. A ocorrência em produção não foi comprovada.
+
+**Correcção recomendada — não implementada:**
+1. Criar uma operação de cobrança durável antes da chamada externa, com identificador interno imutável e estado explícito.
+2. Quando suportado pelo fornecedor, usar chave de idempotência/campo de correlação e guardar a resposta remota numa tabela de operações/outbox separada, sem depender de uma única gravação no registo de pagamento.
+3. Se a resposta remota chegar e a persistência principal falhar, manter uma tarefa de compensação durável que tente cancelar a referência e registe o resultado; não marcar a operação como definitivamente descartada.
+4. Definir reconciliação independente fornecedor→BD, pesquisando operações pelo identificador de correlação. Se a API não permitir essa pesquisa, documentar o procedimento operacional e alertar para referências órfãs.
+5. Adicionar testes de falha entre a criação remota e a persistência local, timeout depois de criação remota, falha de cancelamento e recuperação após reinício do worker.
+
+**Estado:** lacuna de recuperabilidade P2 identificada por leitura estática; código não alterado; nenhum teste executado nesta revisão. Não foi verificado se a conta/API ProxyPay disponibiliza endpoint de pesquisa por custom field ou mecanismo de idempotência.
+
