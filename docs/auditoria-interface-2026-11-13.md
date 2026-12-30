@@ -120,3 +120,11 @@ Na atualização da branch, o painel principal deixou de ser servido diretamente
 - Recibos: a lista expõe o estado emitido. O modelo de domínio confirma que o recibo é emitido diretamente e não possui fluxo de rascunho.
 - Os formulários usam GET, preservam os parâmetros na paginação e disponibilizam ação para limpar todos os filtros.
 - A validação final destes ajustes depende da CI executada sobre o commit mais recente e de verificação no browser; não se afirma validação visual concluída.
+
+## Reconciliação do estado do repositório (2026-12-30)
+
+O bloco “Estado do repositório observado” acima é uma fotografia de 13/11/2026 e está desactualizado quanto às PRs: PR #35 foi integrada (commit 484f57cc) e PR #36 foi integrada (commit bfde8eb8). As melhorias de proformas descritas como exclusivas de uma PR não integrada fazem agora parte da main. A PR #281 também está integrada e cobre CSP com nonce por resposta e isolamento por módulo; a validação visual/operacional de staging HTTPS continua pendente.
+
+A confirmação manual de pagamentos de Subscrições tem um comando operacional `php artisan subscricoes:confirmar-manual` com justificação e comprovativo auditáveis, mas continua sem ecrã web administrativo dedicado. Não confundir comando de suporte com interface.
+
+A matriz desta auditoria continua útil como inventário histórico de ecrãs e fluxos, mas não substitui a validação actual de rotas, menus, permissões nem a inspecção visual em browser. As áreas que dependem de fornecedor real (ProxyPay, WhatsApp/SMS, Twilio/ffmpeg) e de ambiente HTTPS continuam por validar. Atualizar a matriz após cada auditoria de browser; não marcar inspeção visual como concluída apenas por testes HTTP.
