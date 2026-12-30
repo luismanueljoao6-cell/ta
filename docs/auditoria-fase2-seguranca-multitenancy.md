@@ -338,3 +338,33 @@ Em contraste, o módulo Faturação disponibiliza uma API pública estável (`Fa
 7. Acrescentar testes para confirmação repetida, falha após confirmação financeira, recuperação da emissão e correspondência exacta entre pagamento e documento.
 
 **Estado:** ausência de integração encontrada por pesquisa estática no módulo Subscrições; enquadramento fiscal e procedimento externo não verificados. Código funcional não alterado; nenhum teste executado nesta revisão.
+
+
+
+#### Decisão de produto — facturação das subscrições no próprio SaaS
+
+Em 2026-12-30, foi confirmado pelo responsável do produto que as próprias subscrições do SaaS devem ser facturadas **dentro do mesmo SaaS**, usando o módulo central Faturação. Não se pretende depender de um sistema externo para essa emissão.
+
+A decisão fixa o destino funcional, mas não autoriza ainda a implementação: é necessário resolver a separação entre emitente da plataforma e adquirente tenant.
+
+**Auditoria da separação actual:**
+- `Core\Empresa` representa explicitamente uma empresa/inquilino da plataforma; guarda nome legal/comercial, NIF, registo comercial, regime fiscal e morada.
+- `Faturacao\Cliente` pertence a uma empresa através de `empresa_id`; os clientes fiscais de cada tenant são isolados por essa empresa.
+- `SnapshotFiscalDocumento` obtém o emitente a partir de `Empresa::findOrFail(documento.empresa_id)` e congela os dados fiscais dessa empresa. O adquirente é o `Cliente` da mesma empresa.
+- `FaturacaoGateway` recebe uma entidade `Empresa` e um `Cliente`; a emissão fiscal opera, portanto, no contexto de uma empresa emitente e dos seus clientes.
+- `Subscricao` e `Pagamento` usam `empresa_id` para identificar o tenant que compra/paga a subscrição. A confirmação activa a subscrição e actualiza o acesso desse tenant.
+- Na pesquisa estática efectuada não foi encontrada uma entidade/configuração explícita de empresa operadora central, nem uma ligação entre o pagamento de subscrição e um adquirente fiscal criado no cadastro de clientes da empresa emitente.
+
+**Conclusão arquitectural:** não se deve emitir a factura da subscrição usando a própria empresa tenant como emitente. Isso inverteria os papéis: o tenant é o adquirente do serviço SaaS, enquanto a entidade que explora/comercializa a plataforma é o emitente. Também não se deve criar clientes fiscais do operador dentro do cadastro de cada tenant, pois isso misturaria fronteiras de tenancy e dados fiscais.
+
+**Ponto de desenho ainda em aberto:** definir uma entidade de plataforma/operadora com identidade fiscal própria e acesso estritamente administrativo, ou um tenant reservado e formalmente identificado para esse fim, com salvaguardas que impeçam a sua utilização como tenant normal. A solução escolhida deve garantir:
+1. Um único emitente fiscal da operadora, com NIF, nome legal, regime, endereço e configuração fiscal próprios.
+2. Um adquirente `Cliente` por empresa tenant pagadora, guardado no contexto da empresa emitente da operadora e ligado de forma inequívoca ao `empresa_id` tenant de origem.
+3. Separação explícita entre `empresa_emitente_id` e `empresa_adquirente_id`/tenant facturado; não reutilizar o mesmo `empresa_id` para ambos.
+4. Isolamento de leitura/escrita: Administradores tenant não podem consultar nem alterar o cadastro fiscal central da operadora ou documentos de outros tenants.
+5. Snapshots fiscais imutáveis que preservem emitente e adquirente no momento da emissão.
+6. Ligação idempotente pagamento→documento fiscal, com estado de emissão e reconciliação; falha fiscal não deve desfazer o recebimento confirmado.
+7. Tratamento de alteração de NIF/nome do tenant, mudança de plano/módulos, renovações, pagamentos parciais, notas de crédito e reembolsos sem reescrever documentos históricos.
+8. Testes de isolamento cruzado, emissão repetida, concorrência, recuperação após falha e consistência dos dois IDs de empresa.
+
+**Estado:** decisão de produto confirmada; incompatibilidade de contexto identificada por leitura estática; desenho de entidade/plataforma e mapeamento fiscal ainda pendentes. Nenhum código funcional ou teste foi alterado/executado nesta etapa.
