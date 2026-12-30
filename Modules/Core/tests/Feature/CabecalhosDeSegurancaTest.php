@@ -21,7 +21,11 @@ class CabecalhosDeSegurancaTest extends TestCase
 
     public function test_as_paginas_web_levam_os_cabecalhos_basicos(): void
     {
-        $this->get('/login')
+        $this->withServerVariables([
+            'HTTPS' => 'off',
+            'SERVER_PORT' => '80',
+            'HTTP_X_FORWARDED_PROTO' => 'http',
+        ])->get('/login')
             ->assertOk()
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
