@@ -136,3 +136,18 @@ Foram pesquisados os pontos de escrita no código da branch `main` (commit de re
 #### Estado
 
 Não foi identificado, nos padrões e caminhos inspeccionados, um bypass directo de criação de utilizadores ou de emissão fiscal. A criação inicial do primeiro Administrador é uma excepção de bootstrap deliberada; a API de negócio identificada é de leitura. Permanecem por fechar os testes concorrentes de utilizadores, a confirmação comercial de que rascunhos não contam para quota e a revisão exaustiva de todos os pontos de escrita indirectos.
+
+
+### Auditoria de módulos incluídos no plano — divergência de entitlement (30/12/2026)
+
+**Constatação de código:** os planos guardam uma lista `servicos` (por exemplo, Faturação, Atelier e Estúdio). `PagamentoService::confirmar()` aplica essa lista à empresa depois de confirmar o pagamento, através de `Empresa::definirServicos()`. Porém, o endpoint autenticado `PUT /servicos`, servido por `ServicoController::atualizar()`, aceita qualquer combinação válida do enum `Servico` e chama `definirServicos()` sem comparar a lista pedida com os serviços da subscrição/plano activo.
+
+A autorização da rota exige a permissão `core.servicos.gerir` e a Policy confirma que o utilizador pertence à empresa; não existe, no controller nem no serviço chamado, verificação do entitlement comercial do plano. O middleware `ExigirServico` protege o acesso ao módulo com base em `empresa_servicos`, mas essa tabela pode ser alterada pelo endpoint acima.
+
+O teste `GerirServicosTest::test_administrador_acrescenta_um_servico()` confirma que um Administrador consegue acrescentar Atelier a uma empresa que tinha apenas Faturação. O teste não cria subscrição paga nem prova por si só exploração comercial em produção, mas demonstra que a rota permite a alteração sem validar um plano.
+
+**Risco:** se `Plano.servicos` e `Subscricao.servicos` representam os módulos pagos, um Administrador da empresa pode activar um módulo que não está incluído no pacote comprado. O próximo pagamento/renovação pode voltar a aplicar o snapshot de serviços do plano, mas isso não impede o acesso indevido entre pagamentos.
+
+**Classificação provisória: P1 — entitlement comercial potencialmente contornável.** É necessário confirmar a regra de produto: (A) módulos são estritamente determinados pelo plano pago, ou (B) o Administrador pode activar módulos livremente e a lista do plano serve apenas como pacote inicial/indicativo. Se for A, o endpoint deve validar a subscrição activa e os serviços contratados no próprio serviço de domínio, não apenas na interface; se for B, a documentação e o modelo comercial devem deixar explícito como é cobrada a activação adicional.
+
+**Não corrigido nesta revisão:** não alterei o endpoint nem bloqueei a activação, porque a regra comercial ainda não foi confirmada. Requer teste de regressão: empresa com plano só Faturação tenta activar Atelier/Estúdio; deve ser recusado se o entitlement for estrito. Também testar plano Completo, trial, subscrição expirada e renovação/mudança de plano.
