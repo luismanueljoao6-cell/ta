@@ -80,8 +80,7 @@ php artisan test                             # inclui os testes do módulo
 3. **Quitação** (`ProjetoMusical::financeiramenteQuitado()`): mede contra o **valor do pacote**, não só
    contra o faturado — o sinal/adiantamento continua bloqueado até existir FA/abatimento fiscal. Projetos
    por hora: quitado quando tudo o que já foi faturado está recebido. A audição é livre; só o **download** é bloqueado.
-4. **Recibos**: `registrarRecibo()` usa `FaturacaoGateway`, que encaminha para o serviço fiscal central. Não há ecrã
-   que o chame ainda — regista-se hoje por código/tinker.
+4. **Recibos**: `registrarRecibo()` usa `FaturacaoGateway`, que encaminha para o serviço fiscal central. Existe formulário na ficha do projecto (`resources/views/projetos/show.blade.php`), servido pela rota `estudiomusica.projetos.recibos` e protegido por `estudiomusica.emitir-cobranca`. A operação emite pelo Gateway central; a chave de idempotência de negócio ainda não faz parte do contrato e está registada como FIN-03 no plano mestre.
 5. **Jobs multi-empresa** usam `TenantManager::semTenant()` e passam sempre `empresa_id` explícito nos
    `create()` (o bypass desliga a atribuição automática).
 
