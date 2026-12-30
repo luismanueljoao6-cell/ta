@@ -307,3 +307,25 @@ reais. Não se pode afirmar quantos pagamentos estão sem recibo.
 e dos testes existentes em `main`. Não prova ausência de funcionalidades
 operadas fora da aplicação e não substitui ensaios com sandbox/credenciais reais
 da ProxyPay.
+
+
+## Integridade do preço e do período contratado (auditoria de 30/12/2026)
+
+A leitura de `SubscricaoService`, `PagamentoService`, dos modelos e dos testes confirmou os seguintes comportamentos:
+
+- **Compra inicial:** ao iniciar a subscrição, o sistema copia para a linha `subscricoes` o preço, a moeda, o período em dias, os limites e os serviços do plano. O pagamento é criado a partir desse snapshot, não de uma leitura posterior do plano.
+- **Valor congelado por pagamento:** `criarPagamento()` grava o valor e a moeda em `pagamentos`. Alterar o preço do plano depois de a referência ter sido criada não altera o pagamento pendente. `PacotesTest::test_alterar_o_preco_nao_muda_um_pagamento_ja_gerado` cobre este caso.
+- **Preço de renovação:** `SUBSCRICOES_RENOVACAO_PRECO=contratado` (valor por omissão no código e em `.env.example`) usa o preço guardado na subscrição; `atual` usa o preço corrente do plano. A segunda política exige comunicação prévia e transparente da alteração ao cliente, conforme comentário da configuração. O teste de renovação existente cobre a manutenção do preço contratado.
+- **Duração:** a confirmação usa `subscricoes.periodo_dias` (snapshot) e só recorre a `plano.periodo_dias` como fallback. O teste `SegurancaPagamentoTest::test_alterar_plano_nao_muda_termos_de_uma_compra_ja_iniciada` altera o plano de 30 para 60 dias depois da compra iniciada e verifica que o pagamento continua a activar 30 dias.
+- **Extensão antecipada:** se a subscrição da empresa ainda estiver activa e tiver data futura, os novos dias são somados à data de expiração existente; caso contrário, contam a partir de `now()`. A confirmação repetida do mesmo pagamento não volta a estender o período.
+- **Precisão monetária:** os valores são guardados em `DECIMAL(12,2)` e a comparação do valor recebido usa unidades menores, rejeitando notação científica, negativos e mais de duas casas decimais. A moeda é guardada por pagamento; o default do plano é AOA.
+
+### Limites e riscos que permanecem
+
+1. **Sem histórico de versões contratuais:** o snapshot actual está na própria linha de subscrição e não existe, na estrutura inspeccionada, histórico append-only de alterações de preço, duração, serviços, limites, autor, data de vigência e motivo. A subscrição actual não permite reconstruir todos os termos anteriores depois de uma futura alteração administrativa.
+2. **Política `atual` sem versão/aceitação persistida:** a configuração permite cobrar o preço corrente na renovação, mas não foi encontrada uma versão contratual nem prova persistida de que o cliente recebeu e aceitou a alteração antes da cobrança. Não activar esta política como prática comercial sem esse mecanismo.
+3. **Combinação livre de módulos ainda não é tarifário modular:** a confirmação aplica o snapshot `servicos` da subscrição à empresa. O fluxo inspeccionado cria subscrições a partir de um plano e não calcula preço por módulo, adições/remoções durante o ciclo, prorrata, data efectiva ou crédito. A selecção flexível de módulos decidida para o produto precisa de um contrato modular versionado e de regras comerciais próprias; não deve ser simulada alterando o snapshot de uma compra já paga.
+4. **Renovação e mudança de plano:** o código inspeccionado gera renovações para a subscrição existente e conserva os termos contratados, salvo a opção explícita `atual`. Não foi encontrada uma operação completa de mudança de plano com cotação, consentimento, acerto proporcional e vigência programada.
+5. **Sem histórico de preço de referência externa:** o valor local fica congelado, mas a validação com a ProxyPay real continua pendente; é necessário confirmar que o montante apresentado/cobrado pelo fornecedor corresponde ao valor persistido e que os eventos reais trazem o valor esperado.
+
+**Conclusão:** a cobrança base e a duração de uma compra iniciada estão protegidas contra alterações posteriores do plano, e a extensão/idempotência estão cobertas por testes existentes. O que falta não é corrigir uma divergência demonstrada nesse caminho; é desenhar histórico contratual, tarifário modular, alteração de preço com consentimento, prorrata e reconciliação real do montante com o gateway. Não foram alterados fluxos funcionais nesta auditoria.
