@@ -228,6 +228,7 @@ considerados antes de tratar o módulo como um sistema completo de pagamentos:
   representa uma devolução de fundos já liquidados. Não foi encontrado no módulo
   um fluxo de reembolso, estorno, chargeback ou reversão de pagamento confirmado,
   nem estados/entidades próprios para registar esses movimentos.
+- **Idempotência da inbox:** `webhook_eventos.chave_evento` é SHA-256 do identificador do gateway e do corpo HTTP bruto. Reenvios byte-a-byte são deduplicados; o mesmo conteúdo semântico com JSON serializado de forma diferente pode originar outro evento. A confirmação do pagamento continua protegida pelo lock/idempotência em `PagamentoService`, mas não existe deduplicação semântica por referência + tipo de evento. O teste `WebhookInboxTest` cobre reenvio do mesmo corpo, não esta variação de serialização.
 - **Reconciliação actual:** `subscricoes:reconciliar` reprocessa eventos
   recebidos/falhados, repete cancelamentos remotos pendentes e lista eventos
   rejeitados/ilegíveis, pagamentos sem referência, pagamentos confirmados com
