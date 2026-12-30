@@ -567,3 +567,48 @@ A eliminação normal é lógica; não foi localizado `forceDelete` no fluxo de 
 5. **P2 — cobertura:** acrescentar testes de encerramento com pagamentos/subscrições e documentos fiscais existentes, convites, anexos, jobs em fila, e verificar que o tenant não volta a receber notificações ou tarefas indevidas durante a eliminação.
 
 **Conclusão:** o mecanismo actual é uma suspensão lógica de acesso, não um encerramento integral de conta nem uma política de privacidade/retention. Preserva dados e revoga credenciais de sessão/API, mas não resolve sozinho obrigações financeiras, retenção, anonimização, portabilidade ou purga. Auditoria estática; sem alterações funcionais e sem execução de testes.
+
+
+## Nova auditoria — ficheiros privados, anexos, uploads e ciclo de vida do armazenamento (30/12/2026)
+
+### Configuração e fronteira público/privado
+
+`config/filesystems.php` define o disco `local` em `storage/app/private` (com `serve=true`), o disco `public` em `storage/app/public` e um disco S3 configurável. O link público `public/storage` aponta apenas para `storage/app/public`. Portanto, o disco `local` não é uma pasta publicada pelo symlink, mas `serve=true` significa que a aplicação pode servir ficheiros por rotas Laravel; a autorização de cada rota continua essencial. A configuração S3 existir não prova que os módulos guardem nele nem que a migração para S3 esteja concluída.
+
+### Atelier — fotografias dos pedidos e portfólio
+
+- Fotografias de pedidos são guardadas no disco `local`, em caminhos separados por `empresa_id`, e servidas pelo controlador próprio. Foi localizada migration de 14/10/2026 para mover fotografias históricas de `public` para `local`.
+- A migration percorre registos e, por ficheiro, tenta copiar stream para o disco privado; se o destino existir, apaga o original público. A falha é registada e não interrompe a migration, pelo que uma migration pode terminar com alguns ficheiros ainda públicos. No código inspeccionado, a cópia não compara checksum/tamanho antes de apagar a origem e o stream não está protegido por `finally`. Isto é uma lacuna de robustez da migração histórica, não prova de ficheiros actualmente perdidos.
+- Existe `atelier:fotos-legadas-limpar`, que por omissão só diagnostica. Com `--confirmar`, verifica referências, cópias privadas e checksums, coloca ficheiros sem referência em quarentena privada e só depois remove originais públicos. Exige backup e janela de manutenção na própria documentação do comando. Não foi executado.
+- `atelier:eliminar-dados-cliente` elimina dados específicos do Atelier (medidas, CRM/consentimento, fotos de pedidos, envios de campanhas e notificações), mantém cliente/pedidos/facturas/recibos e bloqueia novas notificações até reactivação explícita. Bloqueia a operação se encontrar notificações em processamento. A eliminação da BD e a remoção física dos ficheiros acontecem em fases diferentes; se a limpeza do disco falhar depois do commit, podem ficar ficheiros órfãos. Não há registo durável de cada falha de remoção nem rotina geral de reconciliação de órfãos identificada.
+- Fotografias do portfólio são intencionalmente públicas. A política de consentimento, direitos de imagem, remoção após retirada de consentimento e cache/CDN deve ser distinta da política das fotos privadas dos pedidos.
+
+### Estúdio de Música — masters e previews
+
+- Masters de áudio são guardados no disco `local`, sob `estudiomusica/versoes-audio/{empresa_id}`, com limite de upload de 50 MB e validação MIME baseada no conteúdo. O acesso do cliente passa pelo portal com token; o original só é disponibilizado para download depois de quitação e aceitação dos termos. Antes disso, é servida uma preview de menor qualidade.
+- A geração da preview usa ficheiro temporário, lock por versão e move para o destino final; isto reduz leituras parciais e geração concorrente. Os ficheiros temporários são removidos em falhas normais do processo.
+- Se a criação do registo de versão falhar, o controller tenta apagar o master. Não há transacção atómica entre filesystem e BD; uma falha no delete pode deixar ficheiro órfão. Também não foi encontrado no âmbito inspeccionado um processo completo de eliminação de masters e previews quando um projecto/faixa/cliente é apagado ou quando expira a retenção. A remoção deve preservar masters sujeitos a contrato, direitos de autor ou litígio.
+- O middleware de portal e a autorização por cliente protegem a associação do ficheiro ao projecto, mas mantém-se a lacuna já documentada de política de acesso do portal após desactivação do módulo/subscrição.
+
+### Faturação — evidências e SAF-T
+
+- Evidências de adquirente em notas de crédito são guardadas no disco `local`, com UUID, caminho por empresa/nota, MIME, tamanho e SHA-256. Download verifica a nota e a evidência no mesmo `empresa_id`, exige ficheiro existente e envia `private, no-store` e `nosniff`. A criação tenta apagar o ficheiro se a transacção da BD falhar.
+- Tal como noutros uploads, a BD e o filesystem não partilham transacção: se a compensação de delete falhar, pode sobrar ficheiro sem linha. Não foi localizada reconciliação automática de anexos órfãos nem teste abrangente de falha do disco, download cross-tenant e checksum após restauro.
+- SAF-T e respectivos metadados são escritos no disco `local`, por empresa, incluindo resultados rejeitados/diagnóstico. A geração guarda SHA-256 e tamanho no JSON de metadados. O download passa por rota autenticada e deriva o caminho a partir da empresa do utilizador. Não foi localizada política de expurgo/arquivo por prazo para SAF-T validado, rejeitado ou diagnóstico; estes ficheiros podem crescer e contêm informação fiscal sensível.
+
+### Operação, backup e recuperação
+
+- O armazenamento local em `storage/app/private` exige volume persistente, permissões restritas e backup coordenado com a base de dados. Um deployment multi-instância com discos locais separados pode fazer com que um ficheiro carregado numa instância não exista noutra; a documentação já exige armazenamento privado persistente, mas não há evidência de volume partilhado ou S3 operacional/testado.
+- Restaurar apenas a BD ou apenas os ficheiros pode quebrar referências: registos sem ficheiro, ficheiros sem registo, previews sem master e evidências sem documento. O plano de backup deve cobrir DB, `storage/app/private`, chaves fiscais e versão/configuração compatíveis, com manifesto/checksum e ensaio de restauro conjunto.
+- Não foram executados uploads, migração de ficheiros, limpeza legada, eliminação de dados, downloads, backups ou testes de restauro nesta auditoria.
+
+### Lacunas e prioridades
+
+1. **P1 — migração histórica Atelier:** criar inventário de fotos ainda públicas, validar cópia por checksum antes de apagar origem e registar falhas por ID/caminho de forma recuperável; executar a limpeza apenas após backup validado e janela aprovada.
+2. **P1 — armazenamento multi-instância:** decidir e testar volume partilhado ou S3 para todos os módulos; confirmar que `local` não é efémero em deploys/containers e que workers/HTTP partilham o mesmo armazenamento.
+3. **P1 — reconciliação:** implementar inventário periódico de referências BD↔filesystem para fotos, masters, previews, evidências e SAF-T; separar órfãos, ausências, checksum divergente e ficheiros temporários, sem apagar automaticamente antes de quarentena/revisão.
+4. **P1 — backup/restauro:** provar restauração conjunta de BD + ficheiros + chaves, com checksums e testes de acesso por tenant.
+5. **P2 — retenção:** definir prazos por classe (portfólio público, fotos de pedido, masters/previews, evidências fiscais, SAF-T validado/rejeitado e temporários), com bloqueio legal e auditoria de eliminação.
+6. **P2 — atomicidade:** adoptar padrão de staging/outbox para uploads e remoções, com estados pendentes, retries e reconciliação; não assumir que transacção SQL inclui operações de filesystem.
+
+**Conclusão:** existem boas protecções de acesso e caminhos privados por tenant, e já há ferramentas específicas de migração/limpeza no Atelier. Contudo, armazenamento, BD e backup não são uma unidade transaccional; falta evidência de reconciliação, retenção uniforme e restauro conjunto. Auditoria estática; nenhuma alteração funcional nem execução de comandos/testes.
