@@ -612,3 +612,54 @@ A eliminação normal é lógica; não foi localizado `forceDelete` no fluxo de 
 6. **P2 — atomicidade:** adoptar padrão de staging/outbox para uploads e remoções, com estados pendentes, retries e reconciliação; não assumir que transacção SQL inclui operações de filesystem.
 
 **Conclusão:** existem boas protecções de acesso e caminhos privados por tenant, e já há ferramentas específicas de migração/limpeza no Atelier. Contudo, armazenamento, BD e backup não são uma unidade transaccional; falta evidência de reconciliação, retenção uniforme e restauro conjunto. Auditoria estática; nenhuma alteração funcional nem execução de comandos/testes.
+
+
+## Nova auditoria — notificações, e-mail, WhatsApp, SMS e Outbox (30/12/2026)
+
+### Outbox central do Core
+
+- `notification_outbox` e `notification_attempts` são tabelas centrais; cada notificação pertence a uma empresa, a chave única é `(empresa_id, idempotency_key, channel)` e as tentativas têm FK composta que impede associação a uma Outbox de outra empresa.
+- `recipient` e `payload` são cifrados por casts Eloquent e ocultados no serializador; `provider_response` e metadata de tentativas são JSON não cifrado ao nível do modelo. O desenho dos canais inspeccionados evita gravar corpo bruto/contacto completo em logs, mas deve manter-se uma revisão dos metadados de fornecedores antes de os persistir.
+- Dispatcher exige tenant activo ou bypass explícito com `empresa_id`, rejeita ID diferente do tenant, valida canal, destinatário e chave idempotente. Repetição com mesma chave e dados diferentes é recusada.
+- Processor repõe contexto tenant, bloqueia a linha, usa lock token/lease, grava tentativa e não reenvia mensagens já aceites. Timeout/resultado indeterminado e worker interrompido passam a `unknown_result`, sem retry automático. Falhas definitivas e retries são classificados.
+- `notifications:recover` corre a cada minuto com `--min-age=60`, sem sobrepor execuções; reagenda pendentes paradas e transforma leases abandonados em resultado desconhecido. Existem comandos para listar/resolver desconhecidas e a resolução manual exige motivo e confirmação explícita do risco para `requeue`.
+- Lacuna de auditoria: `notifications:resolve-unknown` regista decisão/motivo/data em metadata e logs, mas não exige nem persiste identidade de operador (ID de utilizador/superadmin). A execução é por comando CLI; a responsabilidade operacional depende de controlo externo do acesso ao terminal. Recomenda-se registo de actor verificável e trilho de aprovação para reenvio.
+
+### Atelier
+
+- Existe caminho legado de notificação directa, fora da Outbox, e caminho moderno pela Outbox. O caminho Outbox valida cliente/empresa, bloqueio após eliminação de dados e consentimento de marketing novamente no momento do envio; chave idempotente e reconciliação de campanhas reduzem duplicações.
+- O caminho legado `NotificadorClienteService::notificar()` envia e-mail com `Notification::route()->notify()` e chama WhatsApp/SMS directamente. Campanhas têm fluxo próprio de envio síncrono e reconciliação. A coexistência dos dois caminhos significa que garantias de idempotência, observabilidade, consentimento e estado de entrega não são uniformes em todos os casos.
+- Os canais WhatsApp/SMS são implementações genéricas ainda não validadas contra fornecedor real; a documentação indica por omissão apenas mail. Transferência internacional é bloqueada sem autorização configurada. Falhas de canal são registadas sem número completo e sem corpo bruto de resposta.
+- `ConsentimentoNoEnvio` verifica consentimento para mensagens cujo payload identifica finalidade `marketing`; mensagens transaccionais não são bloqueadas por consentimento promocional, o que é correcto apenas se a finalidade e a base jurídica estiverem classificadas correctamente em cada chamada.
+
+### Estúdio de Música
+
+- Lembretes de sessão usam Outbox central, chave idempotente determinística por sessão/janela/destinatário/conteúdo e escolhem um canal de telefone autorizado, evitando fallback WhatsApp→SMS após timeout.
+- Outros avisos gerais usam ainda `EnviarMensagemClienteJob` legado. O job é cifrado na fila (`ShouldBeEncrypted`) e recebe telefone/e-mail/texto como escalares, mas não transporta `empresa_id`, cliente_id, finalidade, consentimento nem estado do módulo; não há verificação no `handle()` de que o Estúdio continua activo ou que o cliente ainda pode receber mensagens. Um job já despachado pode executar/repetir após desactivação ou alteração de contacto/consentimento. Isto é risco de ciclo de vida e governança, não evidência de envio indevido já ocorrido.
+- O job legado tenta WhatsApp, depois SMS se falhar, e e-mail sempre; resultado indeterminado impede fallback/retry de telefone, mas se e-mail falhar após telefone ter sido aceite, o retry do job pode tentar novamente telefone, pois não há estado por canal persistido. Isso pode duplicar o canal telefónico em cenário de falha parcial. A Outbox evita este desenho ao manter estado por notificação/canal.
+- `NotificacaoEstudioService::enviar()` devolve sucesso quando o job é enfileirado, não quando o fornecedor aceita/entrega; a própria documentação esclarece essa diferença. Não tratar dispatch como entrega.
+- Adaptadores Outbox do Estúdio verificam transferência internacional APD e consentimento promocional no momento do envio. O contrato legado WhatsApp/SMS devolve apenas booleano e não fornece ID do fornecedor, pelo que `accepted` significa apenas aceitação reportada pelo adaptador, não entrega confirmada.
+
+### Privacidade, retenção e entrega
+
+- Os canais e modelos escondem destinatário/payload de serialização comum e os dados principais da Outbox estão cifrados; ainda assim, fila, backups e APP_KEY tornam-se parte da superfície de recuperação. A rotação/perda da APP_KEY pode afectar a leitura de contactos e payloads históricos.
+- Não foi localizada política de retenção/expurgo para `notification_outbox` e `notification_attempts`. Guardam contactos cifrados, payloads, estados, IDs de fornecedor, timestamps e erros. A FK `empresa_id` usa cascadeOnDelete, pelo que um hard delete físico da empresa apaga histórico da Outbox e tentativas; a eliminação normal da empresa é soft delete. É necessária decisão sobre retenção fiscal/contratual, privacidade, auditoria e eliminação antes de purge físico.
+- Estados `accepted`, `delivered` e `read` distinguem aceitação pelo fornecedor de confirmação de entrega/leitura quando o canal suporta tais eventos. Não foi provada cobertura uniforme de webhooks de estado para todos os canais; em vários adaptadores só existe aceitação local e ausência de provider_message_id.
+- E-mail de convite Core é enviado directamente fora da Outbox depois da transacção; não beneficia da mesma idempotência/reconciliação. Isto não prova duplicação, mas a garantia central não cobre todos os e-mails do produto.
+
+### Testes localizados e lacunas
+
+- Foram localizados testes `NotificationProcessorTest`, `OutboxRecuperacaoAgendadaTest`, `OutboxResultadoDesconhecidoTest`, `ListarNotificacoesDesconhecidasTest`, `EstudioEmailOutboxChannelTest`, `NotificacaoEstudioServiceTest`, `CanaisTimeoutIndeterminadoTest` e testes de consentimento/reconciliação de campanhas.
+- Cobrem idempotência, isolamento tenant, lease, falha/resultado desconhecido, não reenviar aceite, consentimento e reconciliação. A existência dos testes não significa que tenham sido executados nesta auditoria.
+- Lacunas a confirmar/cobrir: falha parcial por canal no job legado do Estúdio (telefone aceite + e-mail falha), alteração/revogação de consentimento entre dispatch e execução em todos os fluxos promocionais, desactivação do módulo com jobs já enfileirados, expurgo/retensão da Outbox, actor de resolução manual, e callbacks/webhooks de entrega por fornecedor.
+
+### Prioridades
+
+1. **P1 — unificar envios:** migrar avisos gerais do Estúdio e fluxos legados do Atelier para Outbox central, com finalidade, cliente, empresa, consentimento, chave idempotente e estado por canal; retirar fallback que possa repetir canal aceite.
+2. **P1 — ciclo de vida:** decidir política para notificações já enfileiradas quando serviço/empresa é suspenso, cliente apagado ou contacto/consentimento alterado; revalidar contexto no momento do envio sem cancelar avisos legais/contratuais obrigatórios.
+3. **P1 — resolução manual:** guardar actor autenticado/identificável, motivo, evidência do fornecedor e aprovação adicional quando se escolhe `requeue` com risco de duplicação.
+4. **P2 — retenção:** definir prazos por categoria e anonimização/expurgo seguro de destinatários/payloads sem destruir evidência necessária; incluir backups e APP_KEY no procedimento.
+5. **P2 — entrega real:** confirmar quais fornecedores suportam callback de delivered/read, IDs de mensagem, idempotência e consulta de estado; não confundir `accepted` com entrega.
+6. **P2 — testes:** adicionar cenários de falha parcial, revogação tardia, jobs após desactivação e retenção/expurgo; executar em CI e staging antes de declarar concluído.
+
+**Conclusão:** a Outbox central já oferece bons mecanismos de isolamento, cifragem dos dados principais, idempotência, retries controlados e prevenção de duplicação em resultados indeterminados. Porém, coexistem caminhos legados fora da Outbox e faltam política de retenção e actor verificável para decisões manuais. Auditoria estática; nenhuma alteração funcional nem execução de testes ou envio real.
