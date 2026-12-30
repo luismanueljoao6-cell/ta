@@ -403,3 +403,35 @@ A revisão foi estática na branch documental. Não foram executados testes nem 
 - Manter a confirmação AGT H10 como bloqueio de homologação, sem declarar conformidade apenas porque JWS local e SAF-T passam na validação interna.
 
 A revisão foi estática na branch documental. Não foram alterados ficheiros funcionais nem executados testes.
+
+
+## Auditoria — segredos, APP_KEY, credenciais externas e recuperação (30/12/2026)
+
+### Controlos confirmados
+
+- `.env`, `.env.backup`, `.env.production`, `*.pem`, `*.key`, `storage/app/faturacao/` e `storage/keys/` estão no `.gitignore`. O `.env.example` não contém valores reais e identifica-se expressamente como configuração local/testes.
+- `config/app.php` usa AES-256-CBC e lê `APP_KEY`; suporta `APP_PREVIOUS_KEYS` para chaves anteriores. O guia de produção exige chave persistente, backup protegido e plano específico de rotação, alertando que valores cifrados dependem dela.
+- ProxyPay obtém a API key do ambiente/configuração, usa-a no cabeçalho Authorization e também como segredo HMAC-SHA256 do webhook. Os logs da integração omitem a resposta do fornecedor e não registam a chave. O endpoint exige assinatura de 64 hex e compara com `hash_equals` sobre o corpo HTTP original.
+- A configuração de filesystem disponibiliza discos local, public e S3. O disco local aponta para `storage/app/private`; o guia de produção exige persistência, privacidade e backup. O guia CORE-07 adverte que fotos do Atelier usam explicitamente o disco local, não migram automaticamente para S3 e precisam de volume partilhado/persistente em múltiplas instâncias.
+- `docs/deploy-producao.md` descreve backup consistente da base de dados, backup dos ficheiros privados/legados, cifra e cópia separada, teste de restauração e backup antes de migrations. O documento é checklist operacional, não mecanismo automático.
+
+### Lacunas / riscos
+
+1. **P1 operacional — recuperação não automatizada nem demonstrada.** Nas pesquisas de código e workflows não foi localizado mecanismo versionado de backup/restauro automatizado, política de retenção, verificação periódica de checksum, monitorização de sucesso/falha ou ensaio de recuperação integral. O guia define o que o operador deve fazer, mas não prova que exista execução agendada nem backup restaurável. Antes de produção, definir responsável, RPO/RTO, frequência, retenção, cifra, cópia off-site, imutabilidade contra ransomware, alertas e ensaios documentados de restauro DB + ficheiros + chaves.
+2. **P1 — APP_KEY é ponto único de recuperação para dados cifrados.** A configuração suporta `APP_PREVIOUS_KEYS`, mas não foi localizada automação/teste de rotação, inventário dos dados cifrados, plano de rollback ou ensaio de recuperação após perda/compromisso da chave. Não rodar a chave como operação normal nem gerar uma nova a cada deploy. Fazer backup seguro e testar o processo em ambiente isolado; verificar também sessões, cookies, tokens/segredos cifrados e dados que usem o Crypt Laravel.
+3. **P2 — ausência de cofre de segredos integrado demonstrado.** O projeto consome segredos via variáveis de ambiente e caminhos de ficheiro; não foi localizada integração com Vault/KMS/secret manager nem rotação automática. O isolamento real depende do ambiente de deployment e das permissões do host, ainda não existente/validado em staging.
+4. **P2 — ProxyPay usa a mesma API key para API e HMAC do webhook.** É coerente com a implementação documentada, mas não há segredo separado para webhook. A rotação exige coordenação com o painel/fornecedor e implantação sincronizada; não foi localizado procedimento de sobreposição de chaves, período de transição ou teste de rotação sem interrupção. Confirmar com ProxyPay se a mesma credencial é obrigatória e qual o processo oficial de renovação/revogação.
+5. **P2 — cópia de segurança de chaves fiscais deve acompanhar DB e ficheiros.** O arquivo de chaves públicas está na base de dados; chaves privadas empresariais e do software estão em ficheiros externos. Uma restauração só da DB ou só do volume deixa o sistema inconsistente e pode impedir validação/assinatura. O runbook deve inventariar e restaurar em conjunto DB, storage privado, chaves privadas, configuração/segredos e versão de código, sem colocar chaves privadas no Git ou nos logs.
+6. **P2 — armazenamento multi-instância.** O disco S3 existe na configuração genérica, mas as fotos privadas do Atelier usam explicitamente o disco local. A configuração `FILESYSTEM_DISK=s3` não migra esses dados. A arquitectura de volume persistente partilhado ou migração explícita para object storage tem de ser escolhida e testada antes de escalar para várias instâncias.
+7. **P2 — configuração de exemplo é insegura por desenho para produção.** `.env.example` usa local/SQLite, `APP_DEBUG=true`, `SESSION_ENCRYPT=false`, mail em log e ProxyPay sandbox. Está claramente rotulado como local/testes e o guia proíbe copiá-lo directamente para produção; o processo de deployment deve impor a checklist e verificar valores efectivos sem revelar segredos.
+
+### Acções recomendadas
+
+- Criar runbook operacional verificável de backup/restauro com RPO/RTO, responsáveis, retenção, cifra, cópia fora do ambiente, alertas e teste periódico de recuperação completa.
+- Acrescentar teste controlado de rotação/recuperação de `APP_KEY` com `APP_PREVIOUS_KEYS`, incluindo dados cifrados representativos e rollback; não executar rotação em produção sem plano aprovado.
+- Definir armazenamento de segredos por ambiente, controlo de acesso, auditoria e rotação coordenada; avaliar secret manager/KMS sem assumir que já existe.
+- Documentar rotação ProxyPay e verificar com fornecedor se API e webhook devem partilhar a mesma chave.
+- Garantir backups coerentes de DB, storage, chaves e configuração; restaurar em conjunto num ambiente isolado.
+- Decidir armazenamento privado multi-instância para Atelier antes de qualquer escala horizontal.
+
+A revisão foi estática, via GitHub. Não foram encontrados nem executados scripts de backup/restauro nesta auditoria; não foram alterados ficheiros funcionais.
