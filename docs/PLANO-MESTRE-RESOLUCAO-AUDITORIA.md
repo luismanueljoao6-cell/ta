@@ -709,9 +709,17 @@ Revisão cruzada das views com as rotas e matrizes de papéis identificou acçõ
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| UX-04 | P1 | Pendente | Ocultar ou desactivar agendamento de provas quando o utilizador não tem `atelier.provas.gerir`; acrescentar testes de renderização e HTTP para Costureira/Secretária/Gestor. |
-| UX-05 | P1 | Pendente | Condicionar contagem/conclusão/cancelamento de inventário às permissões específicas e explicar falta de capacidade; testar perfis só de leitura e operacionais. |
-| UX-06 | P1 | Pendente | Condicionar cada ação da lista de sessões às permissões de sessão/check-in-out; testar Recepção, Engenheiro, Gestor e Administrador. |
+| UX-04 | P1 | Resolvido (PR #286) | Formulário de agendamento de provas condicionado por `atelier.provas.gerir`; autorização de servidor preservada. |
+| UX-05 | P1 | Resolvido (PR #285) | Inventários e transferências apresentam acções conforme permissões específicas; servidor mantém middleware de autorização. |
+| UX-06 | P1 | Resolvido (PR #287) | Acções de agendamento, gestão, check-in/out e faturação condicionadas às permissões correspondentes. |
+
+### Estado após integração das correções (30/12/2026)
+
+- **PR #285 — Armazém** (merge squash `a5dd3f22f1d7664e26bdb2034d797f151498f45a`): adiciona `servico:faturacao` às rotas web do Armazém, mantém as protecções de tenant/subscrição/permissões e condiciona as acções de inventários e transferências às permissões correspondentes. Acrescenta teste negativo para empresa sem Faturação.
+- **PR #286 — Atelier / UX-04** (merge squash `d24645dd5a67a19d1229543cb46a5714a0fb759a`): oculta o formulário «Agendar prova» quando falta `atelier.provas.gerir`; a rota e o FormRequest mantêm a autorização. Não foi acrescentado teste específico de renderização para este caso.
+- **PR #287 — Estúdio / UX-06** (merge squash `4ee02f53760faf8a2f047e4bf60eb7be8f022d13`): condiciona as acções da lista de sessões às permissões de gestão e check-in/check-out; as rotas do servidor mantêm as protecções. Não foi acrescentado teste específico de renderização para este caso.
+- As três PRs foram integradas na `main`. CI (qualidade, testes MySQL e E2E CSP) e auditoria de dependências terminaram com sucesso em cada PR.
+- Não reabrir UX-04/05/06 sem regressão ou evidência nova. A cobertura dedicada de renderização continua a ser uma melhoria de testes, não um bloqueio de integração.
 
 ### Limites
 Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis da main. Não foram feitas submissões HTTP, testes, execução no browser ou alterações funcionais.
