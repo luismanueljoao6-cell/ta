@@ -47,3 +47,9 @@ O serviço `IdentificadorHistoricoSafT` usa serialização JSON de lista ordenad
 - Cada referência documental corresponde a exactamente um registo MasterFiles.
 - Colisões e snapshots incompletos causam bloqueio explícito.
 - Nenhum dado obrigatório é reconstruído silenciosamente a partir do cadastro actual.
+
+## Reconciliação de testes e validação (2026-12-30)
+
+A CI aprovada na PR #281 cobre os jobs indicados na execução dessa PR, incluindo MySQL/concorrência e E2E CSP. Não constitui prova de que o exportador SAF-T completo foi executado contra o XSD 1.01_01 nem de que a AGT aceitou um ficheiro.
+
+Mantêm-se os bloqueios deste documento: FA e regimes especiais não suportados, serialização completa de `Payments`, validação XML integral e homologação/aceitação AGT. Só alterar estes estados após anexar execução reproduzível do validador com o XSD versionado e evidência HML correspondente.
