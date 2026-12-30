@@ -93,6 +93,24 @@ consulta, reembolso ou estorno. Estes limites estão detalhados em
 mecanismos efectivamente disponíveis na conta ProxyPay e de definir a política
 financeira/contabilística; a inspecção estática não substitui ensaio real.
 
+## Integridade fiscal das subscrições (auditoria de 30/12/2026)
+
+O fluxo de confirmação de pagamentos activa/estende a subscrição, mas não
+chama o `FaturacaoGateway` nem cria/associa documento fiscal. O modelo
+`pagamentos` não contém ligação a factura/recibo nem chave fiscal de
+idempotência. O contrato actual de Faturação emite recibos para uma empresa
+emissora e cliente do mesmo tenant; não representa ainda a operadora SaaS
+como emissora e a empresa subscritora como compradora.
+
+Consequentemente, a aplicação não garante que cada pagamento confirmado tenha
+exactamente um documento fiscal, nem permite contar os casos reais sem consulta
+a dados de produção. A futura integração deve usar identidade fiscal própria
+da operadora, outbox/job idempotente, ligação única pagamento-documento e
+reconciliação de falhas/duplicações, sem deslocar regras fiscais para
+Subscrições. O desenho e os critérios estão em `Modules/Subscricoes/README.md`.
+A escolha do documento e o momento fiscal carecem de validação contabilística
+e AGT; não se declara homologação.
+
 ## Critérios para declarar o projecto concluído
 
 1. Código e documentação reconciliados; issues antigas fechadas ou actualizadas com evidência.
