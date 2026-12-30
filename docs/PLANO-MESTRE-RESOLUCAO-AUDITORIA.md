@@ -587,7 +587,7 @@ Armazém apresenta a protecção de integridade referencial mais completa ao ní
 | FIN-03 | P1 | Pendente | Implementar chave idempotente para emissão de recibo por operação no Gateway/serviço, com payload hash e unicidade, para retries após timeout. |
 | FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
 | FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
-| FIN-06 | P1 | Pendente | Definir e implementar reconciliação ProxyPay independente: referência, estado remoto, montante, liquidação, cancelamento, estorno/reembolso e documento fiscal. |
+| FIN-06 | P1 | Pendente | Implementar poller ProxyPay v2 com `GET /payments` e `DELETE /payments/{id}` após processamento durável; correlacionar `reference_id`/`custom_fields.pagamento_id`, validar montante e persistir evento. A v2 consultada não documenta `GET /references`; não assumir endpoints da v1. Liquidação bancária, reembolso/estorno e documento fiscal continuam por reconciliar. |
 | FIN-07 | P2 | Pendente | Exigir idempotência em operações de stock com retry e testar perda de resposta/repetição para entradas, saídas e ajustes. |
 | FIN-08 | P2 | Pendente | Criar relatório de integridade fiscal: recibos/NC/ND/abatimentos órfãos, associação ao cliente/fatura, saldos negativos e séries/cadeias. |
 | FIN-09 | P2 | Pendente | Testar concorrência MySQL real em recibos, abatimentos, pagamentos de compra e check-out de sessão Estúdio. |
@@ -738,3 +738,36 @@ Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis
 
 ### Limites
 Revisão estática dos controladores/serviços em `main`. Não foram simuladas corridas, submetidos formulários, executados testes, nem alterado código funcional. As conclusões positivas não substituem teste concorrente real em MySQL.
+
+
+## PAY-04 — recuperação de pagamentos via fila oficial ProxyPay v2 (30/12/2026)
+
+### Evidência na documentação do fornecedor
+Fonte oficial consultada: https://developer.proxypay.co.ao/v2/
+
+- A API v2 documenta `GET /payments`, que devolve até 100 eventos de pagamento ainda não reconhecidos pelo cliente. A fila é persistente.
+- Depois de processar o evento, a aplicação deve chamar `DELETE /payments/{id}` para o reconhecer e removê-lo da fila.
+- O webhook é apresentado como alternativa à consulta periódica. A ProxyPay avisa que o mesmo pagamento pode ser enviado mais de uma vez em situações como timeout.
+- `PUT /references/{id}` aceita `custom_fields`, e a documentação afirma que estes campos são copiados para o evento de pagamento.
+- A documentação v2 consultada lista criação/actualização e eliminação de referências, mas não lista operação `GET /references`. A documentação v1 tem endpoints de consulta de referências; não os tratar como parte do contrato v2 sem confirmação explícita do fornecedor.
+
+### Evidência no código actual
+- `ProxyPayGateway` implementa `POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}` e processamento de webhook.
+- A criação da referência já inclui `custom_fields.pagamento_id` e `custom_fields.empresa_id`, o que permite correlacionar um evento recuperado com o pagamento local.
+- `GatewayPagamentoInterface` não define consulta da fila de pagamentos nem reconhecimento de evento.
+- `ReconciliarPagamentosCommand` reprocessa a inbox local, repete cancelamentos e lista anomalias; não consulta `GET /payments` nem chama `DELETE /payments/{id}`.
+- A inbox local deduplica pelo hash do corpo bruto. Para a fila v2, o identificador numérico `id` do evento do fornecedor deve ser persistido com unicidade por gateway, para evitar depender apenas da serialização JSON.
+
+### Trabalho necessário
+1. Acrescentar ao contrato do gateway operações explícitas para listar eventos de pagamento e reconhecer um evento processado.
+2. Criar poller agendado e seguro contra concorrência, com paginação/tamanho máximo suportado e limites de tentativas.
+3. Persistir cada evento remoto antes de o reconhecer, com `gateway`, ID remoto único, referência, montante, data, payload e estado de processamento.
+4. Correlacionar por `reference_id` e `custom_fields.pagamento_id`; validar empresa, referência e valor com `PagamentoService`.
+5. Reutilizar o mesmo caminho de confirmação dos webhooks. Um evento repetido deve ser inofensivo; reconhecer apenas depois de confirmado ou colocado numa fila de revisão durável, conforme política definida.
+6. Não reconhecer silenciosamente eventos desconhecidos, com valor divergente ou sem referência local; mantê-los disponíveis para revisão e alertar.
+7. Manter a reconciliação de liquidação bancária, taxas, reembolsos/estornos e documento fiscal como fluxos distintos. A fila de eventos de pagamento não prova, por si só, liquidação líquida no banco nem reembolso.
+
+### Classificação e limites
+- **P1 antes de produção:** existe uma capacidade oficial v2 para recuperar eventos que não chegaram pelo webhook, mas a aplicação ainda não a utiliza.
+- A documentação foi consultada; não foram usadas credenciais reais, não foi feita chamada ao sandbox e não há evidência de pagamento perdido em produção.
+- A fila v2 pode recuperar um pagamento efectuado mesmo quando a referência ficou órfã localmente, desde que o evento ainda esteja disponível e os `custom_fields` sejam preservados. Não resolve, por si só, referências órfãs que nunca foram pagas nem fornece consulta de estado da referência pela API v2 documentada.
