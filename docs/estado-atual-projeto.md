@@ -254,3 +254,33 @@ A revisão estática de `FaturaService`, `ReciboService`, `NotaCreditoDebitoServ
 4. Não alterar a lógica fiscal nem adicionar autorização genérica ao gateway antes de fechar a matriz de chamadores e os requisitos de operações internas.
 
 Esta secção resulta de leitura estática de ficheiros e pesquisas de símbolos na branch de documentação. Não foram executados testes nem alterado código funcional. A cobertura e os chamadores encontrados não constituem ainda inventário exaustivo.
+
+
+## Auditoria de escritas directas e imutabilidade dos documentos (30/12/2026)
+
+Pesquisa estática de símbolos de criação e consulta no repositório encontrou:
+
+- `Fatura::create()` no serviço central `FaturaService`; a pesquisa exacta não encontrou outro ponto de criação em código de aplicação.
+- `Recibo::create()` no `ReciboService`; restantes ocorrências relevantes encontradas são consultas, exportação/validação SAF-T e testes.
+- `NotaCreditoDebito::create()` no `NotaCreditoDebitoService`; consultas adicionais aparecem em exportação/validação e testes.
+- A pesquisa não encontrou criação directa de `Pagamento` fora de `SubscricaoService` no código de aplicação pesquisado; há factories/fixtures em testes. `CompraPagamento::create()` está encapsulado em `CompraService`.
+- A pesquisa de símbolos não substitui análise AST nem garante que não existam aliases, query builder, SQL directo ou métodos dinâmicos; os resultados são evidência de concentração, não prova absoluta de ausência.
+
+### Imutabilidade na base de dados
+
+A migration `2026_03_01_000009_criar_triggers_imutabilidade.php` cria triggers para `faturas`, `notas_credito_debito` e `recibos`. Quando o estado antigo já é o estado final (emitida/emitido), os triggers bloqueiam UPDATE e DELETE ao nível da base de dados. A própria migration explica que a trait Eloquent não intercepta operações em massa; os triggers fecham esse caminho em MySQL e SQLite. Outros drivers não recebem esta segunda camada na migration actual.
+
+Consequências:
+- O documento fiscal emitido não pode ser corrigido por update/delete normal nem por update em massa; a correcção tem de seguir o fluxo fiscal próprio (NC/ND ou outro processo autorizado).
+- Rascunhos continuam mutáveis até à emissão, conforme o ciclo de vida previsto.
+- A protecção por trigger cobre estas três tabelas, não todos os registos auxiliares relacionados (linhas, evidências, anexos, submissões AGT). É necessário confirmar se a integridade dos filhos está protegida por relações, serviços e regras de retenção; não assumir que os triggers dos documentos bloqueiam automaticamente alterações em tabelas auxiliares.
+
+### Pontos que permanecem por verificar
+
+1. Fazer pesquisa orientada por AST/SQL para identificar escritas indirectas em tabelas fiscais e auxiliares, incluindo `DB::table()->update/delete`, `upsert`, `forceFill`, SQL raw e listeners.
+2. Confirmar em cada driver suportado que a migration cria triggers equivalentes; hoje a própria migration só implementa MySQL e SQLite.
+3. Verificar se as operações administrativas de rejeição/correcção AGT alteram apenas rascunhos ou estados permitidos e não tentam reescrever documentos emitidos.
+4. Inventariar constraints e integridade referencial das tabelas filhas e confirmar o comportamento de exclusão/arquivamento.
+5. Executar testes de integração em MySQL para UPDATE/DELETE em massa de cada tipo documental e para os fluxos legítimos de emissão/correcção. A leitura estática desta etapa não executou testes.
+
+Nenhum código funcional foi alterado nesta etapa.
