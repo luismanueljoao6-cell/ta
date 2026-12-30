@@ -101,9 +101,10 @@ return [
     |
     | cabecalhos — cabeçalhos de segurança básicos em todas as respostas web.
     | csp_modo — off, report-only ou enforce. O Core e a página pública inicio
-    | seguem o modo global. Faturação, Armazém, Atelier, Estúdio de Música e
-    | Subscrições permanecem em Report-Only até validação própria no browser,
-    | mesmo quando o modo global é enforce. Monitorizar os relatórios CSP.
+    | seguem o modo global. Todas as restantes rotas web HTML ficam em
+    | Report-Only, incluindo módulos existentes e futuros, mesmo quando o modo
+    | global é enforce. A opção off desliga a CSP em todas as rotas.
+    | Monitorizar os relatórios CSP antes de promover qualquer rota para enforce.
     |
     */
     'seguranca' => [
