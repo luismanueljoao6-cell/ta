@@ -1035,3 +1035,18 @@ Algumas migrations são intencionalmente irreversíveis (`down()` vazio ou FKs R
 Foram adicionados à âncora MIG-01 a MIG-11: proteger o script destrutivo, executar validação MySQL em CI isolada, optimizar backfill de stock, validar checksum da migração antiga de fotos, definir forward-fix, controlar workers/escritas durante cutover, testar upgrade com dump anonimizado, testar triggers/rollback, falhar em drivers não suportados, planear schema changes grandes e reforçar a própria cobertura do script.
 
 **Conclusão:** não declarar upgrades/rollback comprovados apenas porque os testes MySQL passam. Nenhum script, migration, rollback, dump ou alteração de dados foi executado nesta auditoria; nenhum código funcional foi alterado.
+
+
+## Integridade referencial entre módulos e tenants — auditoria de 30/12/2026
+
+A revisão das migrations e serviços confirma uma assimetria entre módulos. **Armazém** tem protecções fortes ao nível da base de dados: FKs compostas por `empresa_id` ligam armazéns, produtos, transferências, receções, inventários, saldos e movimentos; as migrations validam os dados antigos antes de aplicar constraints e abortam se detectarem cruzamentos. A receção parcial também obriga a que a linha pertença à mesma transferência da receção.
+
+**Estúdio** protege a pivot projeto↔fatura com triggers INSERT/UPDATE em MySQL e SQLite. `FaturacaoEstudioService::registrarRecibo` valida que a fatura está associada ao projecto e pertence à mesma empresa antes de emitir/associar recibo.
+
+**Faturação** valida fornecedor e produto por empresa ao criar compras, recarrega compra por empresa ao receber/pagar, e valida cliente/linhas por tenant na criação de faturas. Existe teste de fornecedor de outra empresa recusado. Porém, as migrations de compras usam FKs individuais e não constraints compostas que liguem empresa do pai à empresa da referência.
+
+**Lacunas identificadas:** `compra_linhas` e `compra_pagamentos` não garantem ao nível DB que compra/produto e compra/pagamento pertencem à mesma empresa; `atelier_pedidos` liga empresa, cliente, medida, responsável e documentos por FKs individuais; projectos/sessões Estúdio ligam empresa a cliente, sala, projecto e utilizadores por FKs individuais; a pivot `projeto_musical_recibo` não tem a protecção de mesma empresa equivalente à pivot de faturas. Os fluxos normais inspeccionados aplicam validações, mas uma escrita directa ou novo caller pode contornar essas validações aplicacionais. Não há prova de exploração ou corrupção em produção.
+
+Foram adicionados TEN-REL-01 a TEN-REL-09 à âncora: matriz de relações, constraints compostas em compras, Atelier e Estúdio, pivot de recibos, revisão global Faturação, testes negativos HTTP/serviço/DB, índices/compatibilidade e integridade dos actores.
+
+Nenhum dado foi alterado e nenhum teste foi executado nesta etapa.
