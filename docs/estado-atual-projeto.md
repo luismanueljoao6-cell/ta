@@ -41,7 +41,7 @@ Os workflows são evidência dos ambientes CI, não de staging/produção.
 | Tenancy em jobs/storage | Correções de contexto integradas em PRs anteriores | Rever jobs/listeners/comandos restantes, storage privado, retries/idempotência e worker persistente |
 | Faturação / AGT | Núcleo implementado com bloqueios de segurança fiscal | Fechar alocações, FA/RC/AR/RG e SAF-T Payments com especificação/homologação; certificação externa |
 | Armazém | Base operacional existente | Divergências, método de valorização, armazém por documento, devoluções e relatórios |
-| Subscrições | Fluxos implementados e testados | Homologar ProxyPay e validar webhooks/reconciliação com fornecedor real |
+| Subscrições | Ciclo base, confirmação idempotente e inbox/reprocessamento de webhooks implementados | Homologar ProxyPay; pagamentos parciais, excedentes, reembolsos/chargebacks e reconciliação independente com o fornecedor não estão implementados; definir política financeira e testar liquidações reais |
 | Atelier | Módulo implementado | Rever riscos residuais de jobs, entrega assíncrona, integrações e fluxo fiscal |
 | Estúdio de Música | Módulo implementado | Validar integrações, áudio/ffmpeg, interfaces e fluxos fiscais |
 | Produção | Guia de aceitação documentado | Infraestrutura, HTTPS, backups restauráveis, filas, scheduler, monitorização, e-mail e integrações |
@@ -75,6 +75,23 @@ Os workflows são evidência dos ambientes CI, não de staging/produção.
 
 ### #79 — reporte bimestral / regra dos 60 dias
 **Estado: bloqueado por clarificação operacional AGT.** Não inferir comunicação bem-sucedida a partir da idade de uma submissão pendente. Exigir especificação do evento de sucesso, reporte e comprovativo.
+
+## Limites financeiros das Subscrições (auditoria de 30/12/2026)
+
+A revisão do código em `main` confirmou que a confirmação exige correspondência
+exacta do montante. Valores inferiores e superiores são rejeitados; não existe
+acumulação parcial nem crédito automático de excedentes. O webhook divergente
+fica rejeitado para revisão manual. O cancelamento ProxyPay usa
+`DELETE /references/{id}` e não é um reembolso de fundos liquidados.
+
+Não foi encontrado fluxo próprio de reembolso, estorno, chargeback ou reversão,
+nem consulta independente do estado do fornecedor para localizar pagamentos
+sem webhook. A reconciliação actual trabalha com a inbox local, repete
+cancelamentos pendentes e lista anomalias. A interface de gateway não normaliza
+consulta, reembolso ou estorno. Estes limites estão detalhados em
+`Modules/Subscricoes/README.md`. A confirmação final depende de validar os
+mecanismos efectivamente disponíveis na conta ProxyPay e de definir a política
+financeira/contabilística; a inspecção estática não substitui ensaio real.
 
 ## Critérios para declarar o projecto concluído
 
