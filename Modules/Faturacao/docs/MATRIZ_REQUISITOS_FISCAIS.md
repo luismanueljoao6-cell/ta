@@ -84,3 +84,8 @@ assinado, elemento SAF-T e teste, e só então marcar ✅.
 | Versão para impressão com o layout fiscal | ⛔ por validar contra a lei | — |
 | Recibos de adiantamento | ⛔ a AGT ainda não os suporta aqui | — |
 
+## Reconciliação de estado (2026-12-30)
+
+A matriz é um inventário de requisitos e evidência local, não um certificado de conformidade. A implementação de campos, snapshots e testes não altera os estados que dependem de confirmação legal ou HML. Em particular, manter como parciais/pendentes os mapeamentos de isenção e menções, data/local da operação, descontos e distribuição fiscal, regimes especiais, layout fiscal de impressão e recibos de adiantamento. O bloco `Payments` e os períodos com recibos permanecem bloqueados até validação XSD integral e homologação.
+
+Os workflows da PR #281 passaram nos testes indicados no respectivo CI, mas não são evidência de execução integral desta matriz nem de aceitação AGT.
