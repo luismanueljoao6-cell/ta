@@ -271,3 +271,43 @@ Leitura estática de `SubscricaoService::pedirReferenciaAoGateway()`, `ProxyPayG
 
 **Estado:** lacuna de recuperabilidade P2 identificada por leitura estática; código não alterado; nenhum teste executado nesta revisão. Não foi verificado se a conta/API ProxyPay disponibiliza endpoint de pesquisa por custom field ou mecanismo de idempotência.
 
+
+
+
+#### Auditoria complementar — integridade do registo financeiro e reembolsos (30/12/2026)
+
+**Salvaguardas confirmadas por leitura estática:**
+- A migration de `pagamentos` define `referencia_externa` como única (nullable), associa pagamento a empresa e subscrição, guarda `valor` em DECIMAL(12,2), moeda de três caracteres, estado, payload, expiração, confirmação e operador.
+- `PagamentoService::confirmar()` valida o valor recebido em unidades menores (sem comparação float), bloqueia o pagamento, subscrição e empresa, e devolve sem nova extensão se o pagamento já estiver confirmado.
+- A migration de `webhook_eventos` define `chave_evento` SHA-256 única, com gateway, referência, valor, corpo bruto, estado e contadores. O controller/inbox persiste o evento antes de o processamento assíncrono.
+- A chave de webhook deduplica reenvios com o mesmo gateway e corpo bruto. Alterações semânticas no corpo podem originar eventos distintos, mas a confirmação do pagamento continua protegida pelo lock e pelo estado confirmado.
+- A criação do pagamento guarda valor/moeda e o payload da referência; não foi encontrado, nas pesquisas de escrita efectuadas, um fluxo normal que altere o valor de um pagamento depois de criado.
+
+**P2 — ausência de trilho de reembolso/estorno identificado:**
+- A pesquisa estática do módulo Subscrições (serviços, comandos, modelos, gateway e rotas pesquisadas) não identificou entidade/estado de reembolso, operação de estorno total/parcial, registo de motivo/operador, nem reconciliação do resultado de um reembolso com o fornecedor.
+- A ProxyPayGateway implementa criação e cancelamento de referências, mas não foi encontrado método de reembolso de pagamento liquidado. Cancelar uma referência ainda pagável não equivale a devolver fundos já recebidos.
+- Não foi identificado mecanismo de ajuste da subscrição ou do saldo contratual após um reembolso.
+- Isto é uma lacuna funcional/documental da pesquisa efectuada, não prova de que não exista procedimento externo/manual fora do repositório.
+
+**Recomendação — não implementada:**
+1. Definir a política comercial/legal de reembolso e os casos em que a devolução é permitida.
+2. Criar registo imutável de reembolso ligado ao pagamento original, com montante, moeda, motivo, operador, timestamps, estado e referência do fornecedor.
+3. Distinguir claramente cancelamento de referência, pagamento liquidado, reembolso solicitado, reembolso confirmado e reembolso falhado.
+4. Não apagar nem alterar o pagamento original para simular uma devolução; manter eventos financeiros separados e auditáveis.
+5. Se o fornecedor não suportar reembolso por API, permitir registo manual com comprovativo e reconciliação independente.
+6. Definir como o reembolso afecta a subscrição (sem alteração, crédito futuro, redução de período ou encerramento), sem inferir automaticamente uma regra.
+7. Cobrir reembolsos parciais, duplicados, falhados, confirmação tardia e concorrência com renovação.
+
+**Ponto de endurecimento P2 — imutabilidade financeira não imposta no modelo:**
+- `Pagamento::$fillable` inclui `valor`, `moeda`, `empresa_id`, `subscricao_id` e `gateway`; o modelo não apresenta mutators/guards que impeçam alterações depois da criação.
+- Nas pesquisas de referências efectuadas, o fluxo normal de criação define esses dados e a confirmação apenas altera estado, timestamps, operador e payload. Não foi encontrado caminho normal que altere valor/moeda após a criação.
+- Ainda assim, a imutabilidade depende da disciplina dos chamadores e não de uma regra central do modelo/BD. Um futuro controller, comando ou serviço pode alterar dados contratuais de um pagamento existente sem deixar histórico específico da alteração.
+- Recomenda-se separar dados de criação imutáveis dos campos de ciclo de vida, restringir actualizações a métodos de domínio e registar correcções por lançamentos/eventos compensatórios, nunca por edição silenciosa do montante original.
+
+**Cobertura e limites desta verificação:**
+- Não foi executada suite de testes nesta revisão.
+- A pesquisa de código não é prova formal de inexistência de funcionalidades externas ou procedimentos manuais.
+- A API ProxyPay consultada no código não foi testada contra credenciais/conta real; não se confirmou se a conta disponibiliza endpoint de reembolso ou consulta independente de operações.
+- Os valores persistidos na base de dados de staging/produção e a existência de alterações manuais não foram verificados.
+
+**Estado:** salvaguardas de confirmação e deduplicação documentadas; lacuna de reembolso e ausência de imutabilidade estrutural documentadas como riscos a tratar. Código funcional não alterado.
