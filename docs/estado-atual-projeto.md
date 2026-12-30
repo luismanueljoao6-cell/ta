@@ -923,3 +923,42 @@ Não foi localizado fluxo normal de eliminação física de utilizador, saída v
 6. **P2 — matriz de ciclo de vida:** documentar para cada entidade se é apagada, soft-deleted, inactivada, imutável ou arquivada, e que acontece a anexos, pivots, jobs e documentos relacionados.
 
 **Conclusão:** foram encontrados bons controlos em documentos fiscais emitidos, soft deletes de entidades de referência, inactivação de armazéns com operações pendentes e eliminação selectiva do Atelier. As lacunas principais são a não atomicidade BD/ficheiros, recuperação pouco uniforme, retenção de evidência de notificações e a necessidade de reforçar/testar relações compostas entre tenants. Nenhuma alteração funcional foi feita; testes não executados.
+
+
+
+## Nova auditoria — integridade relacional e referências entre tenants
+
+### Protecções fortes já existentes
+
+- Trait BelongsToTenant aplica TenantScope, força empresa_id do tenant no create, impede alteração do tenant original em update e verifica propriedade no delete. Em bypass/console sem tenant, o comportamento de escrita depende de core.tenant.escritas_sem_contexto (permitir/avisar/bloquear); por isso os caminhos internos têm de usar bypass explícito e filtros por empresa.
+- Armazém tem protecção de base de dados mais completa: FKs compostas empresa+ID ligam transferências a armazéns, linhas a transferência e produto, recepções a transferência, linhas de recepção a recepção/linha, inventários a armazém, linhas a inventário/produto, contagens à linha do mesmo inventário, e saldos/movimentos/mínimos a armazém e produto da mesma empresa.
+- Migrations do Armazém executam validação de dados preexistentes antes de criar as constraints. Testes ArmazemTransferenciaTenantIntegridadeTest, ArmazemTransferenciaRececaoIntegridadeTest e ArmazemStockTenantIntegridadeTest tentam inserir associações inválidas directamente na BD e esperam rejeição por FK. Testes localizados, não executados.
+- Core concessões de permissões usa FK composta (empresa_id, utilizador_id) para destinatário, concedente e revogador, impedindo associação cross-tenant. Esta protecção foi introduzida em migration específica e tem testes de integridade.
+
+### Relações inter-módulo com FK simples
+
+- atelier_pedidos tem empresa_id e FKs individuais para clientes, atelier_medidas, users, recibos e faturas. Não foi encontrada FK composta a exigir que cliente/medida/responsável/documentos tenham a mesma empresa do pedido. Os serviços e FormRequests inspeccionados validam referências no tenant em fluxos normais, mas a BD isoladamente não garante essa igualdade.
+- atelier_clientes_crm tem FK simples para empresa e cliente; cliente_id é unique global, mas não existe constraint composta empresa+cliente. O model tem BelongsToTenant; o comando de exportação/eliminação filtra ambos os IDs. A consistência depende da aplicação.
+- projetos_musicais tem empresa_id e FK simples para Cliente, Produtor e Engenheiro. sessoes_estudio tem FK simples para empresa, Sala, Cliente, Projecto e Engenheiro. Não foram encontradas FKs compostas que garantam correspondência de empresa entre sessão, sala, cliente e projecto. O serviço/controladores inspeccionados validam tenant em caminhos normais, mas não há garantia relacional completa contra escrita directa ou novo caller interno.
+- faturas tem FKs individuais para empresa, série e cliente; a unique (serie_id, numero_sequencial) protege numeração, mas não força que série e cliente pertençam à mesma empresa da factura. Os serviços centrais verificam empresa/cliente e série nos fluxos auditados; a base de dados não oferece a mesma defesa composta identificada no Armazém.
+- Relações de Estúdio com Faturas/Recibos usam pivots próprios (projeto_musical_fatura, projeto_musical_recibo). Não foi encontrada prova de FK composta que imponha que ambos os lados pertençam à mesma empresa. FaturacaoEstudioService valida invoice/project/company antes de associar e emitir; faltam constraints/testes negativos equivalentes ao Armazém.
+- Modelos sem empresa_id como FaturaLinha, CampanhaEnvio e MarcadorAudio declaram pertencer exclusivamente ao pai. Essa opção é válida se as FKs e os caminhos de escrita garantirem a cadeia de propriedade. Para pivots e filhos, é importante validar não só a empresa mas também que o pai secundário pertence ao mesmo agregado/transferência/projecto.
+
+### Riscos concretos e interpretação
+
+1. A diferença principal é defesa em profundidade: Armazém e concessões Core impedem directamente na BD várias associações cross-tenant; Atelier, Estúdio e algumas relações Faturação dependem mais de validação em serviços. Isto não demonstra vulnerabilidade HTTP nos fluxos actuais, mas deixa maior risco para escrita directa, jobs, importações, comandos e futuros consumidores.
+2. Uma FK simples confirma que o registo referenciado existe, não que pertence à mesma empresa. Global scopes não são aplicados a SQL directo, withoutGlobalScopes(), Query Builder, migrations ou relações carregadas sem contexto.
+3. Soft delete não resolve propriedade: um cliente eliminado logicamente pode continuar ligado a histórico, o que é intencional; mas o acesso e a edição têm de distinguir histórico de entidade activa.
+4. FKs com cascade em empresa_id podem remover filhos num hard delete de Empresa; algumas FKs fiscais foram endurecidas para RESTRICT apenas em MySQL, conforme auditoria anterior. Não executar hard delete nem alterar cascades sem matriz de retenção e compatibilidade por driver.
+5. As migrations de Atelier/Estúdio/Faturação foram encontradas com constraints individuais; a pesquisa por FKs compostas nestes módulos não devolveu resultados. Isto é uma conclusão do código pesquisado, não prova de ausência em todas as migrations posteriores ou triggers.
+
+### Recomendações
+
+1. P1 — inventário completo de relações: gerar matriz tabela-filho → tabela-pai com colunas FK, empresa_id, acção onDelete, driver e validação de serviço. Cobrir migrations históricas e posteriores, não apenas migration inicial.
+2. P1 — testes negativos cross-tenant: inserir directamente registos com cliente, produto, série, utilizador, sala, projecto, factura/recibo e pivot de outra empresa; exigir rejeição pela BD onde se introduzir constraint e pelo serviço onde não for tecnicamente possível.
+3. P1 — constraints compostas selectivas: priorizar relações estáveis e críticas (Atelier Pedido→Cliente/Medida/Fatura/Recibo; Estúdio Sessão→Sala/Cliente/Projecto; Projecto→Cliente; Fatura→Série/Cliente; pivots Projeto↔Fatura/Recibo). Antes de migration, validar dados existentes e planear índices únicos (empresa_id,id); evitar alterar tabelas fiscais emitidas sem revisão de compatibilidade.
+4. P1 — validar ownership nos serviços e jobs: nunca confiar apenas no ID recebido; resolver cada entidade por empresa_id e validar pais secundários no mesmo agregado. Em jobs, guardar empresa e IDs, revalidar relação antes de executar.
+5. P2 — compatibilidade SQLite/MySQL: confirmar que constraints/triggers equivalentes são aplicadas em ambos os drivers usados em testes e produção; migrations com comportamento diferente devem declarar essa diferença e ter verificação explícita.
+6. P2 — monitorização de dados legados: antes de activar constraints, executar consultas de detecção e produzir relatório por tabela/IDs sem expor dados pessoais; corrigir manualmente com trilho de auditoria, nunca reatribuir automaticamente empresa.
+
+Conclusão: isolamento por scope e validação de serviços está presente, e Armazém/Core demonstram um padrão forte de FKs compostas. Nas relações Atelier/Estúdio/Faturação inspeccionadas, há FKs simples que não garantem correspondência de empresa na própria BD. Prioridade é fechar a diferença com inventário, testes negativos e constraints compostas selectivas, sem alterar documentos fiscais históricos. Nenhuma alteração funcional foi feita; testes não executados.
