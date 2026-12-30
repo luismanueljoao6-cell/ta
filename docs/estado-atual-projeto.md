@@ -886,3 +886,40 @@ Não foi localizado fluxo normal de eliminação física de utilizador, saída v
 6. **P2 — retenção e expurgo:** definir retenção por categoria (fiscal, operacional, áudio, imagens, notificações), legal hold, exportação do cliente e eliminação autorizada. A simples desactivação não deve apagar dados.
 
 **Conclusão:** a operação de desactivar/reactivar é não destrutiva para as linhas de adesão e dados de negócio e tem testes básicos. O problema remanescente é a ausência de um histórico formal de entitlement e a semântica não uniforme de operações em curso, links e downloads. Não foi alterado código funcional nem executada a suite.
+
+
+## Nova auditoria — ciclo de vida dos registos, arquivamento, eliminação e referências
+
+### Padrões de retenção encontrados
+
+- `Cliente`, `Produto` e `Fornecedor` do módulo Faturação usam `SoftDeletes` e `BelongsToTenant`. A eliminação normal é lógica e mantém a linha para referências históricas. `ProjetoMusical` e `SalaEstudio` também usam soft delete. A reactivação de registos soft-deleted depende de fluxos explícitos de restore; não foi localizado um fluxo geral de recuperação para todas estas entidades.
+- `FaturaService` permite editar apenas rascunhos, sob lock e validação do tenant; a emissão torna o documento imutável. A eliminação remove apenas rascunhos e respectivas linhas. Testes `RascunhoFaturaTest` cobrem edição, recusa de edição/eliminação de emitidas e remoção de rascunho. Não foi executada a suite.
+- Faturas emitidas preservam referências a produtos mesmo quando estes são soft-deleted: a emissão usa `Produto::withTrashed()` ao processar stock. Em `ProjetoMusical`, a relação com Cliente usa `withTrashed()` para manter legibilidade histórica de projectos/sessões após eliminação lógica do cliente. Isto é uma boa separação entre catálogo activo e histórico fiscal/operacional.
+- `Pedido` do Atelier não usa SoftDeletes; a documentação do model descreve-o como registo operacional editável e mantém referências a fatura/recibos. A eliminação de dados pessoais do Atelier não elimina o pedido nem documentos fiscais.
+- Armazéns são inactivados, não apagados, por `ArmazemService::alternarEstado()`. O serviço impede inactivar o armazém principal e bloqueia a inactivação quando há transferências em trânsito/parcialmente recebidas ou inventários em curso/a aguardar aprovação. A reactivação muda `ativo` para true. Não foi identificado neste fluxo um purge de histórico de movimentos/transferências.
+
+### Eliminação selectiva de dados do cliente Atelier
+
+- `atelier:eliminar-dados-cliente {empresa} {cliente}` é um comando operacional irreversível e explicitamente tenant-scoped. Mantém cliente, pedidos, faturas e recibos por retenção fiscal; elimina medidas, CRM/consentimento, fotos de pedidos, envios de campanhas e registos de Outbox associados.
+- O comando bloqueia a linha do cliente, serializa com emissão de Outbox, bloqueia se notificações estiverem em processamento, cria bloqueio durável de notificações e valida prefixo/caminho antes de remover ficheiros. Mantém fotos ainda referenciadas por outros registos.
+- A transacção da base de dados e a eliminação física dos ficheiros não são atómicas: os ficheiros são apagados depois do commit. Se a remoção no disco falhar, podem ficar órfãos; não foi localizado registo durável de falha nem reconciliador específico deste comando. A saída de consola é a evidência operacional imediata.
+- O comando remove notificações Outbox seleccionadas, o que apaga também o histórico operacional dessas notificações. A política de retenção deve distinguir conteúdo pessoal a expurgar de metadados mínimos necessários para prova/auditoria. Não foi localizado teste dedicado para este comando; esta ausência na pesquisa não prova inexistência de cobertura indirecta.
+- A reactivação de notificações exige comando separado `atelier:notificacoes-cliente-reativar` (pesquisa encontrou `ReativarNotificacoesClienteCommand`), pelo que o bloqueio é intencionalmente persistente até acção explícita.
+
+### Isolamento e referências entre módulos
+
+- Os models de negócio usam `BelongsToTenant` nos pontos inspeccionados; os serviços centrais usam consultas sem scopes apenas quando adicionam filtro explícito por `empresa_id` e/ou ID da entidade. Exemplo: FaturaService relê a fatura por empresa e ID sob lock; Pedido calcula saldo fiscal carregando a fatura com empresa correspondente e delega o saldo ao FaturaçãoGateway.
+- Atelier Pedido referencia Cliente/Produto e documentos Faturação; Estúdio ProjetoMusical referencia Cliente/Produto, Faturas e Recibos e delega saldos ao FaturaçãoGateway. O modelo mantém as relações fiscais como referências, não replica o cálculo fiscal. O comportamento de Cliente soft-deleted foi explicitamente tratado em ProjetoMusical; outras relações podem continuar a usar o scope normal e exigir avaliação por ecrã/fluxo.
+- A existência de FKs individuais não prova que todas as relações entre tabelas forcem a igualdade de `empresa_id` na base de dados. As validações dos serviços protegem os fluxos inspeccionados, mas faltam testes negativos completos para cada combinação de referências cruzadas (cliente, produto, série, documento fonte, armazém, utilizador e ficheiro). Não se conclui que exista exploração HTTP; é uma lacuna de defesa em profundidade.
+- Armazém mantém validações explícitas de tenant e estados para operações de inactivação; a pesquisa não foi uma auditoria exaustiva de todas as rotas e escritas directas de todos os módulos.
+
+### Riscos e prioridades
+
+1. **P1 — eliminação de ficheiros após commit:** adicionar fila/outbox de limpeza ou registo persistente de cada caminho e estado, com retries e reconciliação; evitar que falhas de storage deixem órfãos invisíveis. Aplicar também a uploads de Estúdio e evidências Faturação.
+2. **P1 — integridade de referências cross-tenant:** inventariar FKs/pivots de Atelier↔Faturação, Estúdio↔Faturação e Armazém; validar empresa em cada serviço e, onde viável, adicionar constraints compostas/triggers. Criar testes negativos para referências de outra empresa.
+3. **P1 — documentos fiscais:** manter a regra de que apenas rascunhos podem ser apagados; documentos emitidos corrigem-se por documentos rectificativos. Não introduzir cascade/purge sobre documentos emitidos, linhas, séries ou snapshots.
+4. **P2 — recuperação de soft deletes:** definir quem pode restaurar Cliente/Produto/Fornecedor/Projecto/Sala, verificar colisões de códigos e estado comercial, e registar actor/motivo. Testar que relações históricas permanecem legíveis.
+5. **P2 — expurgo de dados pessoais:** rever comando Atelier com política de retenção de auditoria Outbox, prova de consentimento e notificações; persistir resultado/falhas de remoção física e oferecer relatório de conclusão por empresa/cliente.
+6. **P2 — matriz de ciclo de vida:** documentar para cada entidade se é apagada, soft-deleted, inactivada, imutável ou arquivada, e que acontece a anexos, pivots, jobs e documentos relacionados.
+
+**Conclusão:** foram encontrados bons controlos em documentos fiscais emitidos, soft deletes de entidades de referência, inactivação de armazéns com operações pendentes e eliminação selectiva do Atelier. As lacunas principais são a não atomicidade BD/ficheiros, recuperação pouco uniforme, retenção de evidência de notificações e a necessidade de reforçar/testar relações compostas entre tenants. Nenhuma alteração funcional foi feita; testes não executados.
