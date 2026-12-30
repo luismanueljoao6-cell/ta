@@ -207,3 +207,48 @@ automática ter sido cancelada (a via automática continua a recusá-lo).
 A confirmação manual de pagamentos **não é apenas um método interno sem interface operacional**: existe o comando de consola `php artisan subscricoes:confirmar-manual`, documentado em “Operações de suporte”, com operador, valor, comprovativo e justificação obrigatórios e registo de auditoria. A limitação continua a ser a ausência de uma interface web administrativa dedicada; não afirmar que existe um ecrã de confirmação manual.
 
 A integração ProxyPay permanece por validar com credenciais reais/sandbox do fornecedor. Os testes automatizados e a reconciliação de webhooks não substituem a confirmação do fluxo real de referência, webhook e liquidação.
+
+
+## Limites financeiros identificados na auditoria (2026-12-30)
+
+A revisão do código integrado em `main` identificou limites que devem ser
+considerados antes de tratar o módulo como um sistema completo de pagamentos:
+
+- **Correspondência exacta do montante:** `PagamentoService::validarValorRecebido()`
+  compara o valor recebido com o valor devido em unidades menores (duas casas
+  decimais). Um valor inferior ou superior lança `DomainException`; não existe
+  acumulação de pagamentos parciais, tolerância de diferença ou crédito automático
+  de excedente.
+- **Tratamento de divergências no webhook:** o job
+  `ProcessarPagamentoConfirmadoJob` marca o evento como `rejeitado` quando uma
+  regra de negócio falha e regista que é necessária revisão manual. O pagamento
+  não é confirmado por esse caminho. A inbox preserva o evento para investigação.
+- **Cancelamento não é reembolso:** `ProxyPayGateway::cancelarReferencia()`
+  executa `DELETE /references/{id}`. O método trata a referência externa, não
+  representa uma devolução de fundos já liquidados. Não foi encontrado no módulo
+  um fluxo de reembolso, estorno, chargeback ou reversão de pagamento confirmado,
+  nem estados/entidades próprios para registar esses movimentos.
+- **Reconciliação actual:** `subscricoes:reconciliar` reprocessa eventos
+  recebidos/falhados, repete cancelamentos remotos pendentes e lista eventos
+  rejeitados/ilegíveis, pagamentos sem referência, pagamentos confirmados com
+  subscrição pendente e referências por cancelar. Não consulta de forma
+  independente o estado financeiro do fornecedor para descobrir pagamentos sem
+  webhook, nem reconcilia liquidações, reembolsos ou chargebacks com o saldo
+  bancário/ProxyPay.
+- **Contrato do gateway:** `GatewayPagamentoInterface` define criação de
+  referência e validação/interpretação de webhook, mas não define operações
+  normalizadas de consulta de estado, cancelamento, reembolso ou estorno. O
+  cancelamento é actualmente chamado por capacidade opcional (`method_exists`).
+
+**Trabalho necessário antes de produção:** definir com o fornecedor e com a
+contabilidade a política para pagamentos parciais/excedentes, devoluções,
+chargebacks, taxas e diferenças de liquidação; confirmar quais os endpoints e
+eventos realmente disponíveis na conta ProxyPay; desenhar registos financeiros
+imutáveis e reconciliação auditável; e acrescentar testes de integração e
+concorrência. Não tratar uma referência apagada como dinheiro devolvido, nem
+marcar um pagamento como reembolsado sem confirmação/evidência externa.
+
+**Limite da evidência:** esta conclusão resulta da inspecção estática do código
+e dos testes existentes em `main`. Não prova ausência de funcionalidades
+operadas fora da aplicação e não substitui ensaios com sandbox/credenciais reais
+da ProxyPay.
