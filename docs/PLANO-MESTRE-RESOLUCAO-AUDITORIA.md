@@ -715,3 +715,17 @@ Revisão cruzada das views com as rotas e matrizes de papéis identificou acçõ
 
 ### Limites
 Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis da main. Não foram feitas submissões HTTP, testes, execução no browser ou alterações funcionais.
+
+## Auditoria — recuperação de erros e continuidade após falha
+
+### Evidência positiva
+- **Estúdio — conflito de agenda e estado inválido:** `SessaoEstudioController` captura `ConflitoAgendamentoException` e `InvalidArgumentException` em criação/reagendamento/check-in/check-out/cancelamento e devolve mensagem ao utilizador. `AgendamentoService` valida duração, ordem do intervalo, sala activa e sobreposição dentro de transacção com lock da sala. Não foi identificada falha de recuperação neste caminho estático.
+- **Estúdio — falha de faturação no check-out:** o check-out é persistido numa transacção separada da emissão. Se a emissão falhar por regra comercial/fiscal, a sessão permanece concluída e o controlador informa que a factura não foi emitida e pode ser tentada depois através de «Faturar». `FaturacaoEstudioService::cobrarSessao()` foi concebido para repetir sem duplicar a factura. É um padrão positivo de continuidade, embora não tenha sido executado teste E2E nesta auditoria.
+- **Faturação — faturas e recibos:** os controladores capturam excepções de domínio/validação, falhas de assinatura e falhas inesperadas; devolvem mensagens seguras e preservam `withInput()` nos formulários de recibo. A emissão de recibo valida saldo dentro do serviço com lock da factura, evitando sobrepagamento concorrente. Não foi encontrada uma necessidade de alterar estes fluxos com base nesta leitura.
+
+### Lacuna confirmada
+- **FLOW-03 — Armazém, criação de transferência (P2):** `ArmazemTransferenciaService::criar()` volta a validar sob lock os armazéns e produtos e pode lançar `DomainException`/`InvalidArgumentException` se um armazém/produto for desactivado ou mudar de estado entre a validação HTTP e a transacção. `ArmazemTransferenciaController::store()` não captura estas excepções, ao contrário de `expedir()`, `receber()`, `rececaoParcial()` e `cancelar()`. A condição concorrente pode resultar em resposta 500 em vez de mensagem recuperável. A validação de `linhas` vazias/duplicadas no serviço também pode lançar `ValidationException`, que deve manter o tratamento padrão de validação.
+- **Acção necessária:** capturar apenas as excepções de domínio esperadas no `store()`, devolver `back()->withInput()->with('erro', ...)` ou erros de validação estruturados, sem ocultar excepções inesperadas; acrescentar teste HTTP para armazém/produto desactivado entre validação e execução, e confirmar que nenhuma transferência parcial fica gravada.
+
+### Limites
+Revisão estática dos controladores/serviços em `main`. Não foram simuladas corridas, submetidos formulários, executados testes, nem alterado código funcional. As conclusões positivas não substituem teste concorrente real em MySQL.
