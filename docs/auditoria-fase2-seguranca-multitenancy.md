@@ -531,3 +531,40 @@ A pesquisa estática encontrou no SAF-T uma fronteira explícita por empresa e a
 7. Não expor o `semTenant()` de processamento como padrão de consulta. Criar repositórios/serviços de plataforma com consultas explícitas, campos mínimos, paginação, auditoria e testes negativos de isolamento.
 
 **Estado:** dashboard tenant verificado; conta superadmin não agrega dados dos tenants e não apresenta métricas da operadora; rotas web de subscrição são tenant-scoped; relatório de stock do Armazém mantém filtro de empresa; não foi localizado painel global de pagamentos/receita. Nenhum código funcional alterado e nenhum teste executado nesta etapa.
+
+
+#### Auditoria do ciclo de confirmação e futura emissão fiscal da operadora (30/12/2026)
+
+**Fluxo confirmado no código**
+
+1. O webhook ProxyPay autenticado é persistido em `WebhookEvento`; o job `ProcessarPagamentoConfirmadoJob` transporta apenas o ID do evento e relê referência/valor/payload da inbox.
+2. O job valida gateway, referência e valor e localiza o `Pagamento` pela referência dentro de `TenantManager::semTenant()`.
+3. `PagamentoService::confirmar()` reabre o pagamento sob lock, rejeita estados incompatíveis, valida o montante em unidades menores, bloqueia pagamento/subscrição/empresa, marca o pagamento confirmado, activa a subscrição e actualiza serviços. A notificação por e-mail ocorre depois do commit.
+4. A confirmação manual documentada usa o mesmo serviço, com operador, valor, comprovativo e justificação verificados pelo comando operacional.
+
+**Lacuna fiscal e de integração**
+
+- O fluxo termina com activação da subscrição e notificação. Não foi encontrada chamada a `FaturacaoGateway` em `Modules/Subscricoes`, nem criação de factura/recibo, nem relação persistida entre `Pagamento` e `Fatura`/`Recibo`.
+- A fachada `FaturacaoGateway` existente exige `Empresa` emitente e `Cliente` do mesmo `empresa_id`; `FaturaService` aplica ainda o contexto/limites do emitente. Portanto, não suporta actualmente o caso plataforma-operadora como emitente e tenant como adquirente. Não se deve contornar isto com `withoutGlobalScopes()` genérico nem atribuir a factura à empresa cliente.
+- O `Pagamento` contém `empresa_id` do tenant, `subscricao_id`, gateway, referência, valor, moeda, estado e datas, mas a migração consultada não define `fatura_id`, `recibo_id`, chave de idempotência fiscal nem estado de emissão fiscal. A confirmação financeira e a emissão fiscal são hoje fluxos separados.
+- O serviço faz a confirmação transaccional e depois envia e-mail. Uma emissão fiscal externa ao mesmo commit não deve ser adicionada directamente no meio da transacção de confirmação: falhas do motor fiscal poderiam reverter a activação após dinheiro recebido, ou deixar documento emitido sem ligação recuperável. É necessário um mecanismo durável pós-commit/outbox e reconciliação.
+
+**Desenho recomendado, ainda não implementado**
+
+1. Registar a confirmação do pagamento como facto imutável e, na mesma transacção, criar uma intenção/outbox fiscal com chave única por pagamento e finalidade (por exemplo, documento inicial/recibo), estado e número de tentativas.
+2. Um job idempotente consome a outbox e chama um novo contrato de integração da Faturação para contexto de operadora. O contrato deve receber identificadores explícitos de emitente-operadora e adquirente-tenant, valor/moeda, descrição/linhas, meio de pagamento e referência externa; a Faturação continua a ser a única responsável por impostos, séries, snapshots, assinatura e emissão.
+3. Persistir ligação única entre pagamento e documento fiscal e permitir recuperar por chave de idempotência após timeout. Antes de repetir, consultar a ligação/documento já criado; nunca emitir uma segunda factura/recibo por reenvio do job.
+4. Separar estados: pagamento confirmado, documento fiscal pendente, emitido, falhado/requer revisão e anulado/regularizado. Falha fiscal não deve apagar nem desconfirmar o pagamento; deve gerar alerta e caminho de recuperação auditado.
+5. Definir com contabilista e enquadramento AGT se a operação exige factura, factura-recibo, recibo ou outro documento, quando se considera o facto tributável, e como tratar reembolsos, pagamentos parciais, estornos e taxas do gateway. Não inferir o tipo documental apenas pelo webhook.
+6. A identidade fiscal da operadora deve possuir NIF, regime, endereço, estabelecimento, série AGT, chave documental e arquivo SAF-T próprios; o superadmin é apenas identidade de autorização, não emitente fiscal.
+
+**Critérios de aceitação futuros**
+
+- Repetição de webhook/job não cria documentos duplicados.
+- Falha depois de confirmar o pagamento é recuperável sem perder activação nem emitir duplicado.
+- Duas confirmações concorrentes do mesmo pagamento geram uma única intenção fiscal e um único documento.
+- Pagamento do tenant A nunca fica associado ao documento de B; tenant não consegue consultar documentos da operadora ou de outro tenant.
+- Operador consegue reconciliar pagamento sem documento, documento sem confirmação, valor divergente, reembolso/estorno e referência desconhecida, com trilho de auditoria.
+- Testes de integração usam MySQL e simulam timeout entre emissão e persistência da ligação.
+
+**Estado:** webhook/inbox e confirmação idempotente existentes; emissão fiscal automática e associação pagamento-documento não implementadas; contrato actual da Faturação não suporta separação emitente-operadora/adquirente-tenant. Nenhum código funcional alterado e nenhum teste executado nesta etapa.
