@@ -199,3 +199,26 @@ A leitura adicional de `SubscricaoService::gerarRenovacao()`, `criarPagamento()`
 - Por isso, não se deve corrigir a divergência simplesmente substituindo o snapshot histórico pelo estado actual da empresa. A solução deve preservar os termos originais da compra e registar alterações posteriores como adendas/versões contratuais, com efeito temporal e preço definidos. A confirmação de um pagamento deve referir-se à versão contratual associada àquela cobrança.
 
 **Implicação arquitectural:** manter a fotografia histórica da compra e criar um registo versionado de alterações de módulos é mais seguro do que reutilizar `Subscricao::servicos` como se fosse simultaneamente histórico imutável e configuração dinâmica. Esta é uma recomendação de desenho, ainda não implementada.
+
+#### Auditoria complementar — reconciliação, expiração e confirmação manual (30/12/2026)
+
+**Salvaguardas confirmadas por leitura estática:**
+- `PagamentoService::confirmar()` relê o pagamento com `lockForUpdate()`, valida o estado, validade da referência e valor recebido; a transacção bloqueia também a subscrição e a empresa antes de estender o período.
+- Webhook automático não confirma estados `expirado`/`falhado`; esses casos exigem reconciliação manual.
+- A confirmação manual por comando exige superadministrador global activo, valor exacto, referência de comprovativo e justificação com pelo menos 15 caracteres. Regista sucesso e recusa no activity log, e tenta resolver os eventos de webhook da mesma referência.
+- Cancelar renovação bloqueia a subscrição, desliga a renovação e invalida pagamentos pendentes; falhas de cancelamento no fornecedor ficam sinalizadas para repetição pela reconciliação.
+- A geração de renovação verifica sob lock estado activo, validade e renovação automática, reutiliza referências pendentes válidas e revalida depois da chamada externa ao gateway.
+- A rotina diária expira referências vencidas, cancela subscrições pendentes sem pagamento vivo, termina trials, suspende subscrições vencidas e expira períodos de tolerância. Recarrega subscrições/empresas sob lock antes de suspender ou expirar; não cancela uma subscrição pendente se encontrar pagamento confirmado.
+
+**Lacuna de autorização na fronteira do serviço — P2 (endurecimento):**
+- `PagamentoService::confirmar()` é um método público e aceita qualquer instância `User` não nula como `$confirmadoPor`. A presença desse parâmetro activa a excepção de reconciliação manual para pagamentos `expirado`/`falhado`; o método não verifica, por si próprio, se o utilizador é superadministrador global activo.
+- A verificação existe em `ConfirmarPagamentoManualCommand::handle()`, que actualmente é o único ponto de produção encontrado a chamar o serviço com um operador. A pesquisa de referências encontrou também o Job de webhook (que passa `null`) e testes. Não foi identificado endpoint HTTP de confirmação manual.
+- Portanto, não há evidência de um bypass HTTP actualmente explorável. Contudo, a autorização depende do chamador e pode ser contornada por um futuro controller/job/integração que passe um utilizador comum. A regra de superadministrador deve ser imposta no próprio serviço ou através de um comando/serviço de domínio dedicado, sem confiar apenas no controller/CLI. A confirmação de webhook deve continuar a usar a via automática e não receber identidade de utilizador.
+- Testes necessários: utilizador comum inactivo/activo não consegue reconciliar; superadministrador inactivo não consegue; superadministrador activo consegue apenas com valor/comprovativo/justificação válidos; webhook não pode usar a via manual.
+
+**Cobertura identificada (existência, não execução nesta revisão):**
+- `FluxoPagamentoTest`, `SegurancaPagamentoTest`, `ConfirmacaoManualTest` e testes do Job cobrem idempotência, valor exacto, webhook atrasado, cancelamento de renovação, confirmação manual e preservação de subscrição com pagamento confirmado.
+- Não foi comprovada nesta etapa uma suite concorrente real MySQL para corrida entre expiração diária, confirmação manual e webhook, nem uma prova de ponta a ponta com o gateway real.
+- O scheduler está configurado para executar a rotina diária às 02:00 com `withoutOverlapping()`; isto não substitui a protecção por locks na BD nem prova que o scheduler/worker estejam operacionais no ambiente de destino.
+
+**Estado:** salvaguardas existentes e lacuna P2 documentadas. Nenhum código foi alterado e nenhum teste foi executado nesta revisão.
