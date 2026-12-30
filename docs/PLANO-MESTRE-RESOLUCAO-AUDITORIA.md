@@ -680,3 +680,21 @@ As queries principais inspeccionadas respeitam o isolamento de tenant por Tenant
 
 ### Conclusão
 Os fluxos de inventário, agenda e pedido têm regras de estado e várias salvaguardas; o check-out do Estúdio possui caminho explícito para faturar depois de falha. O principal risco funcional novo é a chave de idempotência da receção parcial de transferência ser regenerada a cada GET, permitindo que um retry manual após resposta perdida seja tratado como nova operação. Também há tratamento de exceções incompleto na criação de transferência e regularização manual de sinais em pedidos cancelados. Nenhuma alteração funcional ou execução de testes foi realizada.
+
+## UX — formulários, validação e recuperação de erros (30/12/2026)
+
+Revisão estática de PedidoController, GuardarPedidoRequest, views de criação Atelier/Faturação/transferências Armazém e controladores de recibos/sessões:
+- **Atelier — erro de validação invisível (UX-01, P1):** GuardarPedidoRequest valida campos e referências tenant-scoped; Laravel redirecciona com erros e input, mas pedidos/criar.blade.php não renderiza $errors nem @error. O utilizador pode voltar ao formulário sem saber que campo falhou. Os valores old() são parcialmente repostos, mas sem resumo nem associação visual do erro ao campo.
+- **Armazém — perda de linhas dinâmicas após validação (UX-02, P1):** a view de transferências cria linhas adicionais por template JavaScript; após falha de validação, o HTML volta a renderizar apenas a linha inicial e não repõe old('linhas'). O alerta mostra só o primeiro erro, sem apontar a linha/campo. Produtos/quantidades adicionados dinamicamente podem desaparecer após submissão inválida.
+- **Armazém — selecção antiga incompleta (UX-03, P2):** o select de origem usa old(), mas o select de destino e a primeira linha de produto não repõem explicitamente o valor antigo. A receção parcial também repõe inputs a zero após erro; deve preservar contexto sem tratar quantidades antigas como confirmação automática.
+- **Faturação — padrão melhor:** formulário de fatura mostra resumo de erros e preserva linhas iniciais; recibos mostram todos os erros e preservam valor/meio de pagamento. É referência para harmonizar Atelier/Armazém.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| UX-01 | P1 | Pendente | Mostrar erros gerais e por campo no formulário de criação de pedido Atelier, com aria-describedby, foco/âncora e preservação dos dados válidos; adicionar testes HTTP/Blade. |
+| UX-02 | P1 | Pendente | Reconstituir todas as linhas dinâmicas da transferência Armazém após validação, manter produto/quantidade e apresentar erros por linha; teste de submissão inválida. |
+| UX-03 | P2 | Pendente | Repor todos os selects/valores antigos no formulário de transferência e receção parcial, sem reutilizar quantidades antigas como confirmação automática. |
+
+### Limites
+Auditoria estática da main e views encontradas via GitHub; não houve browser, JavaScript real, submissões HTTP, testes ou alterações funcionais. Não foi verificado o comportamento visual em telemóvel nem a acessibilidade com leitor de ecrã.
