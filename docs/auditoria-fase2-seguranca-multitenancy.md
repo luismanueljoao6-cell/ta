@@ -368,3 +368,31 @@ A decisão fixa o destino funcional, mas não autoriza ainda a implementação: 
 8. Testes de isolamento cruzado, emissão repetida, concorrência, recuperação após falha e consistência dos dois IDs de empresa.
 
 **Estado:** decisão de produto confirmada; incompatibilidade de contexto identificada por leitura estática; desenho de entidade/plataforma e mapeamento fiscal ainda pendentes. Nenhum código funcional ou teste foi alterado/executado nesta etapa.
+
+
+#### Auditoria complementar — identidade fiscal da operadora e fronteira com superadministradores (30/12/2026)
+
+**Resultado da leitura estática de `main`:**
+
+- `RegistoEmpresaService::registar()` cria uma nova linha em `empresas`, cria o primeiro `User` com esse `empresa_id`, provisiona o papel `Administrador` e activa os serviços escolhidos. O fluxo é o registo de um tenant cliente; não cria uma empresa central da plataforma.
+- `Empresa` documenta-se como o topo da hierarquia de tenancy e guarda os dados legais/fiscais do próprio tenant (`nome_legal`, `nif`, `regime_fiscal`, morada, etc.). A migration de `empresas` torna o NIF único e mantém estado de subscrição/configurações por empresa.
+- `User::ehSuperAdminDaPlataforma()` exige simultaneamente `is_super_admin=true` e `empresa_id=null`. O campo não é mass assignable, deliberadamente, para evitar escalada por atribuição em massa. O superadministrador é, portanto, uma identidade de autorização global sem empresa associada; não é uma entidade legal nem pode servir, por si só, de emitente fiscal.
+- `GestaoEmpresasPlataformaController` permite ao superadministrador listar, eliminar logicamente e restaurar tenants, com auditoria. Não configura uma entidade emitente central.
+- `Faturacao\\Cliente` usa `BelongsToTenant`; os clientes fiscais pertencem ao tenant que os gere. A migration de `faturas` guarda `empresa_id` (emitente) e `cliente_id` (adquirente). `SnapshotFiscalDocumento` carrega a `Empresa` pelo `empresa_id` do documento e resolve o `Cliente` no mesmo `empresa_id`; o snapshot congela os dados do emitente e adquirente dentro desse contexto.
+- A pesquisa por nomes/termos de configuração como `empresa_operadora`, `plataforma` e identidade fiscal central não encontrou um registo/configuração fiscal específico da operadora. Esta é uma conclusão limitada à pesquisa estática e aos ficheiros inspeccionados, não uma prova absoluta de inexistência em todos os sistemas externos ou segredos de ambiente.
+
+**Implicação:** criar apenas um utilizador superadministrador não resolve a emissão fiscal. Também não é seguro usar um tenant cliente como emitente nem criar/consultar clientes da operadora dentro dos cadastros fiscais dos tenants. O modelo actual associa emitente e adquirente ao mesmo `empresa_id`; a venda da subscrição exige representar duas empresas distintas: a operadora emitente e o tenant comprador.
+
+**Direcção arquitectural recomendada para desenho (não implementada):**
+
+1. Preferir uma identidade fiscal de operadora/plataforma explícita, separada do `User` superadministrador e dos tenants clientes. Deve conter NIF, nome legal, morada, regime e configuração fiscal próprios, com gestão apenas por capacidade administrativa de plataforma.
+2. Avaliar formalmente se o motor Faturação pode suportar um contexto de emissão da operadora sem relaxar globalmente `BelongsToTenant`. Não introduzir excepções genéricas de `withoutGlobalScopes()` para os utilizadores tenant.
+3. Guardar o tenant comprador como adquirente fiscal sob o contexto da operadora, mantendo uma referência imutável e inequívoca ao `empresa_id` de origem. A relação não deve transformar o tenant comprador num emitente nem permitir acesso cruzado ao cadastro central.
+4. Separar no modelo de cobrança os identificadores do emitente e do tenant facturado; o `empresa_id` actual de `Pagamento`/`Subscricao` identifica o tenant comprador e não deve ser reinterpretado como empresa emitente.
+5. Definir uma fronteira de autorização própria para documentos da operadora: superadministrador activo, auditoria de todas as operações e negação explícita a administradores tenant.
+6. Preservar snapshots fiscais e históricos. Mudanças posteriores no NIF/nome do tenant ou da operadora não podem reescrever documentos já emitidos.
+7. Só depois do desenho aprovado, implementar a ligação idempotente entre pagamento confirmado e documento fiscal via `FaturacaoGateway`, com recuperação de falhas e testes de isolamento entre operadora e tenants.
+
+**Decisão pendente:** escolher entre entidade de plataforma dedicada ou tenant reservado formalmente protegido. A leitura actual favorece uma entidade de operadora explícita porque evita fingir que a plataforma é um cliente normal e evita conceder ao tenant reservado um ciclo de subscrição comercial. A decisão deve considerar o impacto no motor fiscal, nas séries, nos relatórios e no SAF-T antes de qualquer migração.
+
+**Estado:** superadministrador global existe; identidade fiscal central da operadora não foi localizada; o modelo actual de Faturação está centrado num único `empresa_id` para emitente e adquirente. Auditoria estática concluída para os ficheiros indicados. Nenhum código funcional foi alterado e nenhum teste foi executado nesta etapa.
