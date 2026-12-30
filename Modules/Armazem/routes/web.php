@@ -7,7 +7,7 @@ use Modules\Armazem\Http\Controllers\ArmazemStockExportacaoController;
 use Modules\Armazem\Http\Controllers\ArmazemStockRelatorioController;
 use Modules\Armazem\Http\Controllers\ArmazemTransferenciaController;
 
-Route::middleware(['auth', 'tenant', 'subscricao.ativa'])
+Route::middleware(['auth', 'tenant', 'subscricao.ativa', 'servico:faturacao'])
     ->prefix('armazem')
     ->name('armazem.')
     ->group(function (): void {

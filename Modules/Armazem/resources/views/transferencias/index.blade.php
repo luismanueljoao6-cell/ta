@@ -9,7 +9,9 @@
                 <h1 class="text-2xl font-semibold text-slate-900 dark:text-zinc-50">Transferências</h1>
                 <p class="mt-1 text-sm text-slate-500 dark:text-zinc-400">Move produtos entre armazéns com registo de expedição, trânsito e receção.</p>
             </div>
-            <a href="{{ route('armazem.index') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Gerir armazéns</a>
+            @can('armazem.ver')
+                <a href="{{ route('armazem.index') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Gerir armazéns</a>
+            @endcan
         </div>
 
         @if (session('sucesso'))
@@ -22,6 +24,7 @@
             <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">{{ $errors->first() }}</div>
         @endif
 
+        @can('armazem.transferencias.criar')
         <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <h2 class="font-semibold text-slate-900 dark:text-zinc-100">Nova transferência</h2>
             <form method="POST" action="{{ route('armazem.transferencias.store') }}" class="mt-4 space-y-4" data-armazem-transferencia>
@@ -84,6 +87,7 @@
                 <button class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">Guardar rascunho</button>
             </form>
         </section>
+        @endcan
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <div class="border-b border-slate-100 px-5 py-4 dark:border-zinc-800">
@@ -108,8 +112,12 @@
                                 <td class="px-4 py-4">
                                     <div class="flex flex-wrap gap-2">
                                         @if ($transferencia->estado === 'rascunho')
-                                            <form method="POST" action="{{ route('armazem.transferencias.expedir', $transferencia) }}">@csrf<button class="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Expedir</button></form>
-                                            <form method="POST" action="{{ route('armazem.transferencias.cancelar', $transferencia) }}">@csrf<button class="rounded-md border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600">Cancelar</button></form>
+                                            @can('armazem.transferencias.expedir')
+                                                <form method="POST" action="{{ route('armazem.transferencias.expedir', $transferencia) }}">@csrf<button class="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white">Expedir</button></form>
+                                            @endcan
+                                            @can('armazem.transferencias.cancelar')
+                                                <form method="POST" action="{{ route('armazem.transferencias.cancelar', $transferencia) }}">@csrf<button class="rounded-md border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600">Cancelar</button></form>
+                                            @endcan
                                         @elseif (in_array($transferencia->estado, ['em_transito', 'parcialmente_recebida'], true))
                                             <span class="text-xs text-slate-500">Usa o formulário de receção abaixo.</span>
                                         @else
@@ -143,6 +151,7 @@
                                                     </div>
                                                 </div>
                                             @endif
+                                            @can('armazem.transferencias.receber')
                                             <form method="POST" action="{{ route('armazem.transferencias.recepcao-parcial', $transferencia) }}" class="mt-4 space-y-3">
                                                 @csrf
                                                 <input type="hidden" name="chave_idempotencia" value="{{ $chavesRececao[$transferencia->id] }}">
@@ -176,6 +185,9 @@
                                                     </div>
                                                 </div>
                                             </form>
+                                            @else
+                                                <p class="mt-3 text-xs text-slate-500 dark:text-zinc-400">Não tens permissão para registar a receção desta transferência.</p>
+                                            @endcan
                                         </details>
                                     </td>
                                 </tr>

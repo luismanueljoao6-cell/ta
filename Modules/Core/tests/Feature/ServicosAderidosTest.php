@@ -186,6 +186,16 @@ class ServicosAderidosTest extends TestCase
             ->assertRedirect(route('core.painel'));
     }
 
+    public function test_rotas_do_armazem_bloqueiam_empresa_sem_faturacao(): void
+    {
+        [, $utilizador] = $this->empresaComUtilizador('500000014', []);
+
+        $this->actingAs($utilizador)
+            ->get(route('armazem.inventarios.index'))
+            ->assertRedirect(route('core.painel'))
+            ->assertSessionHas('erro');
+    }
+
     public function test_painel_so_mostra_os_servicos_aderidos(): void
     {
         [, $utilizador] = $this->empresaComUtilizador('500000009', ['faturacao']);
