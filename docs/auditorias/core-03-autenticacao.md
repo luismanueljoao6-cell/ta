@@ -161,3 +161,12 @@ A descrição anterior desta secção registava o estado antes da migração dos
 - A opção explícita CORE_CSP_MODO=off continua a desligar a política, incluindo nestes módulos.
 - A cobertura HTTP confirma os cabeçalhos em cada prefixo de rota e a preservação do modo off.
 - Esta expansão não equivale a aprovação dos relatórios reais: é necessário exercitar os fluxos em browser, recolher violações, corrigir origens/recursos legítimos e repetir a validação antes de promover qualquer módulo para enforce.
+
+
+## Atualização (2026-12-30) — nonce por resposta e isolamento por módulo
+
+A PR #281 acrescenta nonce CSP gerado antes da renderização Blade e aplicado aos scripts autorizados do layout. A política só é enviada em respostas HTML; cada HTML com nonce recebe `Cache-Control: private, no-store`. O Core e a página pública seguem `CORE_CSP_MODO`; todas as restantes rotas web HTML, incluindo rotas sem classificação e módulos futuros, ficam em `Report-Only` até auditoria própria. O modo explícito `off` continua a desligar a CSP em todas as rotas.
+
+O endpoint `POST /api/csp-report` limita o corpo a 16 KB, aplica throttle de 30 pedidos por minuto, remove query strings e fragmentos dos campos de URL e não regista `script-sample`. A suite E2E Playwright valida nonces diferentes entre respostas, navegação autenticada pelos módulos preparados e envio real de uma violação `style-src` em Report-Only.
+
+**Validação pendente:** a CI passou, mas ainda não existe staging HTTPS com tráfego representativo. Não promover a CSP para `enforce` nos módulos até recolher e rever relatórios reais e repetir os fluxos funcionais em staging.

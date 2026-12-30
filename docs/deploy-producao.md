@@ -83,6 +83,16 @@ O procedimento de ativação controlada, fotos privadas e jobs pendentes está d
       Nunca usar `*` em produção.
 - [ ] Manter os cabeçalhos de segurança ativos. Não promover CSP de `Report-Only` para
       `enforce` sem rever relatórios reais e testar os fluxos de cada módulo no browser.
+- [ ] Durante a observação em staging, executar fluxos reais de cada módulo com contas
+      de teste e recolher os relatórios CSP no log da aplicação. O endpoint regista o evento
+      como `Violação de Content Security Policy reportada pelo browser.`; consultar apenas
+      o canal de logs autorizado (por exemplo, `storage/logs/laravel.log`, se esse for o
+      destino configurado). Agrupar por `effective-directive`/`violated-directive`,
+      `blocked-uri` e página, identificar recursos legítimos e corrigir a origem no código
+      ou na política com a menor permissão possível. Não copiar payloads completos para
+      tickets nem expor tokens, query strings, dados de clientes ou logs publicamente.
+      Registar período, fluxos exercitados, ocorrências e decisão; ausência de relatórios
+      só é evidência se os fluxos tiverem sido exercitados e a receção do endpoint confirmada.
 - [ ] Manter `CORE_TENANT_ESCRITAS_SEM_CONTEXTO=avisar` durante a observação em staging.
       Rever todos os avisos e corrigir fluxos legítimos com contexto/bypass explícito antes
       de definir `bloquear`. Não mudar esta política sem evidência dos logs.
