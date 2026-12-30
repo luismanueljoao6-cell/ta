@@ -262,7 +262,7 @@ A Faturação, por sua vez, calcula o saldo como total + notas de débito − re
 
 ### Contrato de valor também inconsistente
 
-`FaturacaoEstudioService::registrarRecibo()` aceita `float` no parâmetro `$valor`, mas o contrato `FaturacaoGateway::emitirRecibo()` aceita apenas `string|int`. Um chamador que forneça float pode chegar a uma incompatibilidade de tipo em runtime. O contrato monetário do projecto deve ser decimal textual ou cêntimos inteiros, sem float.
+`FaturacaoEstudioService::registrarRecibo()` já foi actualizado para aceitar `string|int|null`, alinhado com `FaturacaoGateway::emitirRecibo()`. O risco de incompatibilidade por `float` descrito nesta secção está resolvido no código actual. Manter esta nota como histórico da auditoria, não como pendência activa; a pesquisa de chamadores e testes deve continuar a garantir que não entram floats no contrato monetário.
 
 ### Correcção obrigatória
 
@@ -270,7 +270,7 @@ A Faturação, por sua vez, calcula o saldo como total + notas de débito − re
 2. Para saldos agregados do projecto, criar uma operação de consulta no gateway que devolva os resumos dos documentos autorizados do mesmo cliente/empresa, ou compor os resumos centrais no serviço de aplicação do Estúdio sem consultar directamente tabelas fiscais.
 3. Incluir notas de débito, notas de crédito, recibos e abatimentos em todos os estados financeiros apresentados e nas regras de libertação de entregáveis.
 4. Fazer o Atelier calcular o pagamento final pelo saldo central actual da FT, não pelo campo histórico `valor_sinal`.
-5. Remover `float` das assinaturas de valores monetários e normalizar entradas com `Dinheiro`.
+5. **Concluído no serviço de recibos do Estúdio:** remover `float` da assinatura de `registrarRecibo()` e alinhar com `string|int|null`; manter a normalização monetária com `Dinheiro`.
 6. Testar paridade entre os totais mostrados nos módulos e os resumos centrais, incluindo NC, ND, recibos parciais, abatimentos, reexecução e concorrência.
 
 Estes pontos devem ser corrigidos na Fase 1 antes de considerar a reconciliação financeira dos módulos consumidores concluída.
