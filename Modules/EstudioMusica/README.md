@@ -44,7 +44,7 @@ php artisan test                             # inclui os testes do módulo
   `ESTUDIOMUSICA_APD_AUTORIZACAO` estar definido.
 - **Termos de Serviço**: versionados, publicados em *Termos e Privacidade*; o cliente aceita no portal antes de aprovar/descarregar.
 - **Reclamações**: canal digital na landing + lista em *Reclamações* (não substitui o Livro de Reclamações físico).
-- **Recebimentos**: `FaturacaoEstudioService::registrarRecibo()` emite recibos pelo gateway, mas não há ecrã que chame este método; o registo é feito por código/integração.
+- **Recebimentos**: `FaturacaoEstudioService::registrarRecibo()` emite recibos pelo Gateway central. Existe formulário na ficha do projecto (`resources/views/projetos/show.blade.php`), servido pela rota `estudiomusica.projetos.recibos` e protegido por `estudiomusica.emitir-cobranca`. A rota ainda não envia chave de idempotência de negócio; ver FIN-03 no plano mestre.
 - **Pedidos de orçamento**: "Converter em cliente" cria (ou reaproveita) o cliente e leva o consentimento de marketing.
 - **`valor_pacote` é SEM IVA**: o IVA é acrescentado na factura final do pacote; o sinal/adiantamento permanece bloqueado até à integração fiscal de FA e abatimento.
 - **Upload de áudio**: o limite do módulo é 50 MB, mas o PHP por omissão só aceita 2 MB — sobe
