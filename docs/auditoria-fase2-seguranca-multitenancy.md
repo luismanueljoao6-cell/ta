@@ -396,3 +396,24 @@ A decisão fixa o destino funcional, mas não autoriza ainda a implementação: 
 **Decisão pendente:** escolher entre entidade de plataforma dedicada ou tenant reservado formalmente protegido. A leitura actual favorece uma entidade de operadora explícita porque evita fingir que a plataforma é um cliente normal e evita conceder ao tenant reservado um ciclo de subscrição comercial. A decisão deve considerar o impacto no motor fiscal, nas séries, nos relatórios e no SAF-T antes de qualquer migração.
 
 **Estado:** superadministrador global existe; identidade fiscal central da operadora não foi localizada; o modelo actual de Faturação está centrado num único `empresa_id` para emitente e adquirente. Auditoria estática concluída para os ficheiros indicados. Nenhum código funcional foi alterado e nenhum teste foi executado nesta etapa.
+
+
+#### Auditoria complementar — impacto no motor fiscal, séries e controlo de emissão (30/12/2026)
+
+A leitura adicional do motor Faturação mostra que a separação da operadora não é apenas um problema de cadastro do adquirente:
+
+- `FaturaService::criarRascunhoTipo()` recebe `Empresa` e `Cliente`, exige que `cliente.empresa_id === empresa.id` e chama `GuardaEmissao::garantirTenant(empresa.id)`. O modelo de criação assume explicitamente um único contexto empresarial.
+- `FaturaService::emitir()` chama `GuardaEmissao::garantir(empresa_id)` e `garantirLimiteMensalFaturas(empresa_id)`. A emissão depende do estado de subscrição e das quotas da `Empresa`, além das regras fiscais e de comunicação AGT.
+- `GuardaEmissao::garantir()` recusa emissão se a empresa não puder emitir por estado de subscrição; a regra é central e não deve ser contornada por um chamador de Subscrições.
+- `ConfiguracaoFiscalEmpresa::obter()` lê as preferências fiscais de `empresas.configuracoes.faturacao`; `EmpresaController::atualizar()` permite a alteração dessas preferências pelo administrador do próprio tenant, com auditoria. Não existe neste fluxo uma configuração de operadora com autorização administrativa própria.
+- `Serie` usa `BelongsToTenant`; a tabela `series` tem `empresa_id` e unicidade por empresa, tipo de documento, ano e prefixo. `NumeracaoService` gera/obtém séries por `empresa_id`, e a cadeia de hash é vinculada à série. Logo, a identidade da operadora tem de ser estável também para séries, numeração, chaves, cadeia fiscal, relatórios e SAF-T.
+- `TenantScope` é fail-closed sem tenant ou bypass explícito; `BelongsToTenant` força `empresa_id` do tenant activo na criação e impede alteração posterior do proprietário. Não se deve remover globalmente estas garantias para facilitar a emissão da plataforma.
+
+**Consequência para as duas opções de desenho:**
+
+1. **Entidade de operadora dedicada (preferível do ponto de vista do domínio):** representa correctamente a pessoa colectiva que vende o SaaS, separada de `Empresa`/tenant. Porém, exige uma evolução explícita do contrato fiscal e dos documentos/séries para aceitar um contexto de emitente que não seja tenant, mantendo isolamento e integridade referencial. Não basta criar uma tabela e passar o ID actual ao gateway.
+2. **Tenant reservado como operadora (menor alteração inicial, maior dívida semântica):** encaixa no contrato actual `Empresa`/`FaturacaoGateway` e reutiliza séries e snapshots, mas passa a ser uma excepção de tenancy. Teria de ser criado apenas por operação de plataforma, nunca pelo registo público, identificado por tipo imutável, excluído dos planos e listagens normais, com configuração fiscal só para superadministradores e protecção contra eliminação/suspensão. Além disso, o fluxo actual `GuardaEmissao` exige subscrição activa e aplica quotas; seria necessário definir um modo de emissão da operadora explícito e auditado, sem criar uma subscrição fictícia nem abrir uma excepção genérica.
+
+**Recomendação actualizada:** não escolher tenant reservado apenas por ser a opção mais rápida. Primeiro desenhar um contexto de emissão da plataforma no contrato do módulo Faturação, com emitente próprio, adquirente tenant e duas identidades independentes. Só se uma análise de impacto provar que a entidade dedicada causa uma refatoração fiscal desproporcionada deverá ser considerada a alternativa do tenant reservado, sempre com um tipo/estado de operadora explícito e guardas centralizadas.
+
+**Estado:** impacto adicional confirmado por leitura estática de `FaturaService`, `GuardaEmissao`, `ConfiguracaoFiscalEmpresa`, `EmpresaController`, `Serie`, `NumeracaoService`, `TenantScope` e `BelongsToTenant`. Nenhuma alteração funcional ou teste executado.
