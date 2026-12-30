@@ -537,3 +537,33 @@ Estes pontos não demonstram que uma migration concreta esteja errada, mas signi
 **P2 técnico:** produzir matriz de compatibilidade por driver e rever migrations com efeitos irreversíveis/assimétricos; melhorar testes de upgrade com dados representativos e validação de relações/conteúdo, não apenas contagens.
 
 A auditoria foi estática, baseada no código e documentação da branch. Não foram executadas migrations, rollback, migrate:fresh, testes de base de dados ou ensaios de restauro nesta etapa. Não foram feitas alterações funcionais.
+
+
+## Nova auditoria — encerramento, restauro, eliminação e preservação de dados do tenant (30/12/2026)
+
+### O que o encerramento lógico faz realmente
+
+A gestão da plataforma usa `CicloDeVidaEmpresaService`: bloqueia a linha da empresa numa transacção, define `deleted_at` e revoga tokens Sanctum e sessões dos utilizadores da empresa. O login e o middleware tenant recusam o acesso enquanto a empresa estiver eliminada. A operação é idempotente. O restauro remove `deleted_at`, mas não repõe tokens nem sessões antigos; os utilizadores podem voltar a autenticar-se com as credenciais ainda existentes. Os comandos `core:empresa-eliminar {id} --confirmar` e `core:empresa-restaurar {id}` existem, e o painel da plataforma usa o serviço e regista a operação no PlatformAuditLogger.
+
+Os testes encontrados cobrem eliminação/restauro idempotentes, preservação da linha de utilizador, isolamento entre empresas, bloqueio de login/API, revogação de tokens, remoção de sessões e não exposição do NIF nos logs operacionais. A leitura dos ficheiros de teste confirma a existência da cobertura, mas estes testes não foram executados nesta auditoria.
+
+### O que não acontece automaticamente
+
+- A eliminação lógica não cancela nem liquida a subscrição, não reembolsa pagamentos, não emite documento fiscal, não elimina clientes/utilizadores e não apaga anexos. Não foi encontrado no serviço um workflow de encerramento comercial/financeiro coordenado com Subscrições e Faturação.
+- Não existe anonimização de clientes ou utilizadores neste fluxo. Também não foi encontrado um pedido de eliminação/portabilidade por titular, nem um processo de revisão legal que distinga dados fiscais obrigatórios de dados pessoais dispensáveis.
+- Não foi encontrado agendamento de purga definitiva de empresas eliminadas nem prazo de retenção associado a `deleted_at`. O NIF permanece reservado enquanto o registo existir; isto é coerente com a intenção documentada, mas exige política de retenção e procedimento de excepção formal.
+- A restauração torna novamente elegíveis para login os utilizadores que continuam activos na tabela. Tokens e sessões antigos não regressam, mas o serviço não revê utilizadores, papéis, convites, estado comercial, subscrição ou adesões antes de restaurar. Deve existir checklist de reactivação e aprovação explícita quando o encerramento foi por fraude, pedido de titular ou obrigação legal.
+
+### Risco de eliminação física e cascatas
+
+A eliminação normal é lógica; não foi localizado `forceDelete` no fluxo de gestão da plataforma. Porém, várias migrations históricas definem `cascadeOnDelete` para `empresa_id`, incluindo pagamentos/subscrições, convites, clientes/produtos, armazéns e tabelas fiscais centrais. Migrations posteriores alteram algumas FKs fiscais para RESTRICT em MySQL, mas a protecção não é uniforme entre drivers e tabelas. Uma eliminação física directa pode, conforme a tabela/driver, apagar dados dependentes em cascata ou falhar por RESTRICT. Portanto, não executar `forceDelete`, SQL DELETE directo nem rotina genérica de purga em empresas com histórico sem inventário e plano de retenção/restauro validados. A anotação na migration fiscal 000025 determina que empresas com documentos fiscais devem ser encerradas logicamente e retidas até confirmação do prazo legal.
+
+### Lacunas e prioridades
+
+1. **P1 — workflow de encerramento comercial:** definir se eliminar tenant deve suspender/cancelar subscrição, bloquear cobranças futuras, preservar pagamentos/documentos, tratar valores em dívida e notificar as partes. O estado de acesso e o estado financeiro não devem ser confundidos.
+2. **P1 — retenção e direitos dos titulares:** criar matriz por categoria de dados com base legal, finalidade, prazo, responsável, bloqueio legal, anonimização e eliminação; separar documentos fiscais e trilhos de auditoria dos dados de contacto e conteúdo operacional.
+3. **P1 — purga protegida:** se vier a existir purga, exigir período de espera, aprovação dupla, prova de backup/restauro, relatório de dependências, simulação sem escrita e execução por lotes auditada; nunca usar CASCADE como política de retenção.
+4. **P2 — restauro seguro:** checklist que reveja estado de subscrição, utilizadores activos, convites pendentes, módulos, credenciais e eventuais bloqueios legais antes de devolver acesso. Considerar invalidar convites anteriores no encerramento ou no restauro, segundo política explícita.
+5. **P2 — cobertura:** acrescentar testes de encerramento com pagamentos/subscrições e documentos fiscais existentes, convites, anexos, jobs em fila, e verificar que o tenant não volta a receber notificações ou tarefas indevidas durante a eliminação.
+
+**Conclusão:** o mecanismo actual é uma suspensão lógica de acesso, não um encerramento integral de conta nem uma política de privacidade/retention. Preserva dados e revoga credenciais de sessão/API, mas não resolve sozinho obrigações financeiras, retenção, anonimização, portabilidade ou purga. Auditoria estática; sem alterações funcionais e sem execução de testes.
