@@ -113,9 +113,9 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 
 | ID | Prioridade | Estado | Achado / trabalho necessário |
 |---|---:|---|---|
-| MOD-01 | P1 | Pendente | `Servico` enum só contempla Faturação, Atelier e Estúdio; não é catálogo dinâmico. Desenhar catálogo extensível administrável, compatibilidade, dependências, estado de adesão e entitlement. |
+| MOD-01 | P1 | Pendente | `Servico` enum só contempla Faturação, Atelier e Estúdio; Armazém não é serviço seleccionável/entitlement independente. Não existe catálogo dinâmico. Desenhar catálogo extensível administrável, compatibilidade, dependências, estado de adesão e entitlement. |
 | MOD-02 | P1 | Bloqueado por decisão | Definir se Armazém é parte incluída em Faturação ou módulo seleccionável e tarifável. Hoje o provider provisiona Armazém associado a Faturação, mas as rotas não têm middleware explícito de serviço. |
-| MOD-03 | P1 | Resolvido (PR #285) | Rotas web do Armazém exigem `servico:faturacao`; teste negativo confirma bloqueio para empresa sem Faturação. A política de dependência continua registada como decisão comercial/arquitectural. |
+| MOD-03 | P1 | Resolvido (PR #285) | Rotas web do Armazém exigem `servico:faturacao`; teste negativo confirma bloqueio para empresa sem Faturação. Isto fecha o enforcement actual, mas não torna Armazém um serviço seleccionável independente (ver MOD-01). |
 | MOD-04 | P1 | Pendente | `PagamentoService::confirmar()` reaplica serviços do snapshot antigo da subscrição/plano; pode desfazer módulos adicionados depois de iniciar pagamento/renovação. Separar acesso operacional de termos contratuais versionados. |
 | MOD-05 | P1 | Pendente | Criar modelo de contrato/versão imutável com módulos, dependências, preço, moeda, ciclo, limites, vigência, aceitação, actor e ligação ao pagamento. Evitar sobrescrever combinação actual com snapshot antigo. |
 | MOD-06 | P1 | Bloqueado por decisão | Definir cotação, preço por módulo, prorrata, activação, remoção, renovação, crédito e consentimento antes de implementar cobrança modular. |
