@@ -110,3 +110,9 @@ O XSD SAF-T AO 1.01_01 é outro contrato:
 **FA:** a API JSON pode comunicar FA como FA. Para SAF-T XML, o exportador mantém o bloqueio porque o XSD adoptado não admite esse valor. Não converter FA em FT/FR/AR sem instrução técnica oficial da AGT que confirme a regra para o ficheiro SAF-T. A ausência no XSD não impede a emissão/submissão FA pela API JSON.
 
 **Estado da alteração:** o código não habilita RC com AGT activa; o serviço central bloqueia o envio e o construtor não presume a estrutura de RC. Foi acrescentado teste de regressão para confirmar o bloqueio. O teste não foi executado nesta etapa. A aceitação operacional continua dependente de esclarecimento oficial e ensaios HML.
+
+## Reconciliação de estado (2026-12-30)
+
+A introdução e as referências a “execução completa da suite pendente nesta etapa” descrevem uma recolha anterior, não o estado da CI da PR #281. Nessa PR, os workflows associados passaram: qualidade, testes MySQL (incluindo concorrência real), E2E CSP, `composer-audit` e `npm-audit`. Isto comprova apenas os jobs executados nesses workflows e não equivale a homologação AGT, validação integral de cada cenário fiscal, aceitação de ficheiros SAF-T pela AGT ou certificação do software.
+
+Os bloqueios H1/H10/H11 e a divergência documental RC permanecem por resolver até existir validação contra o XSD/contrato aplicável e esclarecimento ou ensaio reproduzível em homologação. Em particular, SAF-T `Payments` continua bloqueado/provisório; não remover a pré-validação nem publicar XML que falhe o XSD. A PR #281 não alterou o motor fiscal.
