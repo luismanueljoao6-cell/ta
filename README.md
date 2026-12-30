@@ -100,11 +100,20 @@ nunca repõe preços alterados. Os planos de exemplo antigos são desativados, n
 
 Testes: `php artisan test --filter=ServicosAderidosTest`.
 
-## Instalação num GitHub Codespace (validada — foi assim que este projeto arrancou)
+## Histórico da montagem inicial no GitHub Codespaces
 
-Isto reflete os passos reais, incluindo os problemas que apanhámos a
-integrar tudo pela primeira vez — não é só a teoria de cada README de
-módulo.
+> **Esta secção é histórica e não deve ser seguida como procedimento de instalação actual.**
+> Regista a montagem inicial do repositório, quando apenas Core, Subscrições e Faturação
+> estavam a ser integrados. O projecto actual já inclui Atelier, Estúdio de Música e Armazém,
+> além de alterações posteriores em Composer, migrations, configuração e segurança. Repetir
+> estes passos num checkout actual pode duplicar trabalho ou deixar módulos de fora. Para
+> preparar um ambiente novo, usa o guia de [preparação e validação para produção](docs/deploy-producao.md)
+> como checklist de configuração e adapta-o ao ambiente; não existe ainda um instalador
+> automatizado nem um procedimento de staging validado de ponta a ponta.
+
+O texto abaixo preserva o registo dos passos históricos e dos problemas encontrados durante
+a primeira montagem. Não representa uma receita actual nem prova que um ambiente novo foi
+instalado com sucesso a partir do estado presente da branch.
 
 1. **Criar o Codespace** a partir do repositório.
 
