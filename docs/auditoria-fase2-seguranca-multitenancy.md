@@ -311,3 +311,30 @@ Leitura estática de `SubscricaoService::pedirReferenciaAoGateway()`, `ProxyPayG
 - Os valores persistidos na base de dados de staging/produção e a existência de alterações manuais não foram verificados.
 
 **Estado:** salvaguardas de confirmação e deduplicação documentadas; lacuna de reembolso e ausência de imutabilidade estrutural documentadas como riscos a tratar. Código funcional não alterado.
+
+
+
+#### Auditoria complementar — integração fiscal das cobranças de subscrição (30/12/2026)
+
+**P1/P2 — integração entre pagamento de subscrição e documento fiscal não demonstrada.**
+
+Foi pesquisado o módulo `Modules/Subscricoes` por referências ao contrato `FaturacaoGateway`, fachada `FaturacaoGatewayService`, operações `emitirFatura()`/ `emitirRecibo()` e criação directa de recibos. Não foi encontrado consumidor do gateway fiscal nem ligação explícita entre a confirmação de um pagamento de subscrição e a emissão/associação de um documento fiscal.
+
+Em contraste, o módulo Faturação disponibiliza uma API pública estável (`FaturacaoGateway`) para os módulos consumidores emitirem facturas e recibos através dos serviços fiscais centrais. O contrato exige valores decimais em texto ou inteiros, evitando floats, e mantém regras fiscais, numeração, assinatura, limites e imutabilidade dentro de Faturação.
+
+**O que se pode afirmar:** a integração automática entre a liquidação de subscrições e a emissão fiscal não foi localizada na pesquisa estática. A tabela `pagamentos` do módulo Subscrições é um registo operacional de cobrança ao gateway, não é por si só um documento fiscal AGT.
+
+**O que não se pode concluir:** sem confirmar o enquadramento fiscal da entidade que vende o SaaS, regime de IVA, modelo de facturação, eventual emissão externa e procedimentos contabilísticos, não se pode declarar que cada confirmação de pagamento tenha obrigatoriamente de gerar um recibo/factura específico nem classificar a ausência como incumprimento fiscal confirmado.
+
+**Risco funcional/contabilístico:** se a empresa operadora do SaaS deve emitir documentos fiscais no próprio sistema, os pagamentos confirmados podem ficar sem ligação rastreável ao documento fiscal correspondente. A reconciliação entre receita recebida, documento emitido, cliente fiscal e período contabilístico torna-se manual ou externa.
+
+**Recomendação — não implementada:**
+1. Confirmar com contabilista/consultor fiscal e documentação aplicável qual o documento devido para venda/renovação do serviço SaaS, em que momento e em que regime.
+2. Definir o cliente fiscal da operadora SaaS (não confundir com a empresa tenant pagadora), dados fiscais, moeda, preço com/sem IVA e tratamento de descontos/ajustes.
+3. Se a emissão for interna, integrar exclusivamente através de `FaturacaoGateway`, nunca escrever directamente nas tabelas fiscais nem duplicar assinatura/numeração.
+4. Associar cada pagamento confirmado ao documento fiscal e à linha/serviço vendido, com chave idempotente; uma repetição de webhook não pode emitir um segundo documento.
+5. Tratar separadamente reembolsos, notas de crédito, pagamentos parciais, falhas de emissão e reconciliação posterior; não reverter um pagamento confirmado apenas porque a emissão fiscal falhou.
+6. Se a emissão for externa, guardar referência verificável do documento externo, estado, data, valor, moeda e evidência de reconciliação.
+7. Acrescentar testes para confirmação repetida, falha após confirmação financeira, recuperação da emissão e correspondência exacta entre pagamento e documento.
+
+**Estado:** ausência de integração encontrada por pesquisa estática no módulo Subscrições; enquadramento fiscal e procedimento externo não verificados. Código funcional não alterado; nenhum teste executado nesta revisão.
