@@ -848,3 +848,41 @@ Não foi localizado fluxo normal de eliminação física de utilizador, saída v
 5. **P2 — provisionamento e desactivação:** definir o que acontece a permissões, menus, dados e jobs em curso quando um serviço é removido; manter dados, mas bloquear novas operações e downloads conforme política aprovada.
 
 **Conclusão:** os três serviços do enum têm enforcement explícito nas rotas de negócio. Armazém está acoplado ao entitlement Faturação por provisionamento e permissões, sem middleware explícito; e o catálogo é fechado, não uma lista dinâmica de combinações. Não foi alterado código funcional nem executada a suite nesta auditoria.
+
+
+## Nova auditoria — integridade dos dados na desactivação/reactivação de módulos
+
+### Persistência da adesão e dados
+
+- `Empresa::definirServicos()` calcula dependências, actualiza as adesões pretendidas para `ativo=true` e as restantes para `ativo=false`. Não apaga linhas de `empresa_servicos`, nem executa purge das tabelas/ficheiros dos módulos. A relação é invalidada no model após a alteração.
+- `empresa_servicos` tem unique `(empresa_id, servico)` e FK para Empresa com cascadeOnDelete. A migration inicial atribuiu os três serviços existentes a todas as empresas preexistentes para evitar perda de acesso na transição.
+- `aderir_em` é preenchido na criação e não é actualizado quando uma adesão desactivada é reactivada; a mesma linha é reutilizada por `updateOrCreate`. Assim, o campo representa a primeira adesão histórica, não a data da reactivação. Não existe histórico append-only de períodos de adesão, desactivação e reactivação na tabela.
+- `ServicoController::atualizar()` envolve definição de serviços e provisionamento em transacção externa, com rollback se provisionador falhar. O provisionador corre para serviços activos; a remoção não elimina papéis/permissões já provisionados. O resolver de permissões continua a limitar capacidades pelo papel e contexto de tenant, mas não substitui o middleware de serviço.
+- `GerirServicosTest` cobre desactivar sem apagar a linha, reactivar sem duplicar, dependência Faturação, proibição de ficar sem serviços, autorização de Administrador e isolamento entre empresas. `ServicosPublicosTest` confirma que retirar Atelier fecha a landing e impede novos pedidos, mantendo o pedido anteriormente gravado. Testes foram localizados, não executados nesta auditoria.
+
+### Dados e artefactos que permanecem
+
+- A desactivação não elimina clientes, pedidos, projectos, sessões, produtos, movimentos, documentos fiscais, séries, pagamentos, nem ficheiros. É coerente com preservação histórica e reactivação, mas requer política de retenção e autorização para consultas/exportações após cancelamento.
+- Ficheiros de Atelier, masters/preview do Estúdio, evidências fiscais e SAF-T são armazenados em paths privados/localizados por empresa. A desactivação do módulo não executa remoção física nem transferência de armazenamento; backups e restauração continuam a ser responsabilidade operacional. A política de acesso é diferente por fluxo: alguns downloads usam rotas protegidas; portal Estúdio por token não volta a validar serviço/subscrição; jobs já despachados como SAF-T/preview podem continuar a processar.
+- Jobs de campanhas Atelier revalidam serviço/acesso antes de preparar/enviar; jobs de lembrete e follow-up do Estúdio usam empresas activas do Estúdio. Em contraste, `GerarSafTJob` não revalida entitlement antes de gerar; `GerarPreviewAudioJob` não revalida serviço/subscrição; Outbox/legacy notifications podem prosseguir conforme a política já registada. Isto significa que a desactivação não tem semântica uniforme para operações em curso.
+- Portal do cliente do Estúdio mantém a excepção de token: middleware verifica hash/expiração e estabelece tenant, mas não verifica serviço Estúdio nem acesso à subscrição. Links emitidos antes da desactivação podem continuar válidos até expirar. É necessário decidir se acesso de cliente a aprovações, downloads e comentários deve terminar imediatamente ou sobreviver por período de transição.
+- Landing pública Atelier valida serviço em cada pedido; a remoção fecha novos pedidos sem apagar pedidos existentes. A rota de oposição/cancelamento de marketing é excepção intencional para permitir retirar consentimento mesmo depois da desactivação.
+
+### Lacunas de integridade e histórico
+
+1. Não há entidade de ciclo de vida com eventos de adesão, desactivação, reactivação, motivo, actor, origem (admin/pagamento/suporte), instante efectivo e versão contratual. Activity log geral de Empresa não substitui um ledger de entitlement com histórico completo.
+2. `aderido_em` não é actualizado na reactivação; não há `desativado_em`, `reativado_em`, motivo nem actor na linha de adesão. O estado actual não permite reconstruir todos os períodos de acesso sem recorrer aos logs.
+3. A desactivação manual e a confirmação de pagamento são caminhos diferentes que podem alterar serviços. A confirmação de pagamento aplica snapshot de serviços da subscrição, podendo reactivar/desactivar módulos sem uma transição explícita de contrato/versionamento; o risco de snapshot antigo repor módulos removidos já está documentado na auditoria de Subscrições.
+4. Operações em fila, tokens de portal e downloads não têm política transversal de cancelamento/revalidação. Não se deve cancelar cegamente trabalhos fiscais ou notificações legais; é necessária matriz por tipo de operação.
+5. Não foi demonstrado teste integrado para dados/ficheiros de cada módulo após desactivar/reactivar, nem para pedidos/estoque/documentos mantidos e novamente acessíveis, nem para jobs/links já emitidos. A ausência nos testes inspeccionados não prova ausência total no repositório.
+
+### Recomendações e prioridades
+
+1. **P1 — entitlement efectivo em cada pedido:** todas as rotas, downloads e APIs de módulo devem verificar o serviço activo. Definir separadamente o comportamento de links externos/tokenizados e de operações já em fila.
+2. **P1 — transições contratuais atómicas:** desactivação/reactivação originada por pagamento deve aplicar a versão contratual correcta e não um snapshot antigo; ligar cada transição a pagamento/contrato/actor/motivo e idempotência.
+3. **P1 — matriz de operações pendentes:** classificar cada job como cancelar, deixar terminar, revalidar antes de enviar ou mover para revisão; preservar integridade fiscal e avisos legalmente obrigatórios. Incluir SAF-T, previews, Outbox, campanhas e lembretes.
+4. **P2 — histórico append-only:** criar eventos de entitlement com tenant, serviço, estado anterior/novo, actor, motivo, origem, data efectiva e referência a contrato/pagamento. Manter `empresa_servicos` como estado actual e clarificar `aderido_em` (primeira adesão vs adesão actual); adicionar timestamps próprios se necessário.
+5. **P2 — testes de ciclo de vida:** testar por módulo desactivar→bloquear novas operações→preservar dados→reactivar→recuperar acesso, incluindo anexos, downloads, tokens, filas, permissões e isolamento entre tenants.
+6. **P2 — retenção e expurgo:** definir retenção por categoria (fiscal, operacional, áudio, imagens, notificações), legal hold, exportação do cliente e eliminação autorizada. A simples desactivação não deve apagar dados.
+
+**Conclusão:** a operação de desactivar/reactivar é não destrutiva para as linhas de adesão e dados de negócio e tem testes básicos. O problema remanescente é a ausência de um histórico formal de entitlement e a semântica não uniforme de operações em curso, links e downloads. Não foi alterado código funcional nem executada a suite.
