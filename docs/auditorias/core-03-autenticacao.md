@@ -76,7 +76,7 @@ abaixo registam o estado integrado na `main` até 2026-12-05.
 - **CORE-08** — auditoria: eventos de segurança no Activitylog (hoje só `Log::info`).
 - **CORE-11** — Content-Security-Policy (exige nonce no script do tema e remover o Alpine por CDN).
 - Registo e convites continuam a revelar se um e-mail já tem conta (validação `unique`).
-- Não existe lista de sessões ativas por dispositivo; só "terminar todas as outras".
+- **Estado inicial, superado pela PR #113:** não existia lista de sessões ativas por dispositivo; a gestão por dispositivo foi integrada em 30/11/2026. Ver a reconciliação documental no final deste ficheiro.
 
 ## Parte B — convites
 
