@@ -91,10 +91,19 @@ class SessaoDispositivoServiceTest extends TestCase
         $this->guardarSessao('sessao-dois', $user);
         $this->guardarSessao('sessao-outro', $outro);
 
-        $this->assertTrue(app(SessaoDispositivoService::class)->revogarTodas($user));
+        $this->assertSame(2, app(SessaoDispositivoService::class)->revogarTodas($user));
         $this->assertDatabaseMissing('sessions', ['id' => 'sessao-um']);
         $this->assertDatabaseMissing('sessions', ['id' => 'sessao-dois']);
         $this->assertDatabaseHas('sessions', ['id' => 'sessao-outro']);
+    }
+
+    public function test_revogar_todas_devolve_zero_quando_o_utilizador_nao_tem_sessoes(): void
+    {
+        config(['session.driver' => 'database']);
+
+        $user = $this->criarUtilizador('570000107');
+
+        $this->assertSame(0, app(SessaoDispositivoService::class)->revogarTodas($user));
     }
 
     public function test_nao_finge_gerir_sessoes_quando_o_driver_nao_e_database(): void
@@ -106,6 +115,6 @@ class SessaoDispositivoServiceTest extends TestCase
 
         $this->assertFalse($servico->disponivel());
         $this->assertCount(0, $servico->listar($user, 'sessao-atual'));
-        $this->assertFalse($servico->revogarTodas($user));
+        $this->assertNull($servico->revogarTodas($user));
     }
 }

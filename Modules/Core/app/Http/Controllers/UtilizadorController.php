@@ -297,43 +297,56 @@ class UtilizadorController extends Controller
         abort_unless($admin->isNot($utilizador), 403);
         abort_unless((int) $admin->empresa_id === (int) $utilizador->empresa_id, 403);
 
-        $sessoesRevogadas = DB::transaction(function () use ($admin, $utilizador) {
-            $empresa = Empresa::query()->lockForUpdate()->findOrFail($admin->empresa_id);
+        try {
+            $sessoesRevogadas = DB::transaction(function () use ($admin, $utilizador) {
+                $empresa = Empresa::query()->lockForUpdate()->findOrFail($admin->empresa_id);
 
-            $atorAtual = User::query()
-                ->where('empresa_id', $empresa->id)
-                ->lockForUpdate()
-                ->findOrFail($admin->id);
+                $atorAtual = User::query()
+                    ->where('empresa_id', $empresa->id)
+                    ->lockForUpdate()
+                    ->findOrFail($admin->id);
 
-            abort_unless(
-                $atorAtual->ativo
-                    && Acesso::pode($atorAtual, PapeisCore::UTILIZADORES_2FA_REPOR),
-                403,
-            );
+                abort_unless(
+                    $atorAtual->ativo
+                        && Acesso::pode($atorAtual, PapeisCore::UTILIZADORES_2FA_REPOR),
+                    403,
+                );
 
-            $alvo = User::query()
-                ->where('empresa_id', $empresa->id)
-                ->lockForUpdate()
-                ->findOrFail($utilizador->id);
+                $alvo = User::query()
+                    ->where('empresa_id', $empresa->id)
+                    ->lockForUpdate()
+                    ->findOrFail($utilizador->id);
 
-            app(DoisFatoresService::class)->reporPorAdministrador($alvo);
-            $sessoesRevogadas = app(SessaoDispositivoService::class)->revogarTodas($alvo);
+                app(DoisFatoresService::class)->reporPorAdministrador($alvo);
+                $sessoesRevogadas = app(SessaoDispositivoService::class)->revogarTodas($alvo);
 
-            $this->auditoria->record(
-                'utilizador.2fa.reposto',
-                [
-                    'empresa_id' => $empresa->id,
-                    'utilizador_id' => $alvo->id,
-                    'reposto_por_id' => $atorAtual->id,
-                    'sessoes_revogadas' => $sessoesRevogadas,
-                ],
-                $alvo,
-                $atorAtual,
-                'autorizacao',
-            );
+                $this->auditoria->record(
+                    'utilizador.2fa.reposto',
+                    [
+                        'empresa_id' => $empresa->id,
+                        'utilizador_id' => $alvo->id,
+                        'reposto_por_id' => $atorAtual->id,
+                        'sessoes_revogadas' => $sessoesRevogadas,
+                    ],
+                    $alvo,
+                    $atorAtual,
+                    'autorizacao',
+                );
 
-            return $sessoesRevogadas;
-        });
+                return $sessoesRevogadas;
+            });
+        } catch (HttpExceptionInterface $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            Log::error('Falha ao repor 2FA e revogar sessões do utilizador.', [
+                'ator_id' => $admin->id,
+                'utilizador_id' => $utilizador->id,
+                'empresa_id' => $admin->empresa_id,
+                'erro_tipo' => $e::class,
+            ]);
+
+            return back()->with('erro', 'Não foi possível concluir a reposição do 2FA e a revogação das sessões. Verifica o estado da conta antes de repetir a operação.');
+        }
 
         Log::info('Administrador repôs a autenticação em dois fatores de um utilizador.', [
             'ator_id' => $admin->id,
@@ -343,10 +356,12 @@ class UtilizadorController extends Controller
 
         $mensagem = 'A configuração 2FA foi reposta e os tokens de API foram revogados. O utilizador terá de configurar novamente a verificação em dois passos.';
 
-        if ($sessoesRevogadas) {
-            $mensagem .= ' As sessões web também foram terminadas.';
+        if ($sessoesRevogadas === null) {
+            $mensagem .= ' Não foi possível gerir as sessões web: confirma se SESSION_DRIVER=database e se a tabela de sessões existe.';
+        } elseif ($sessoesRevogadas > 0) {
+            $mensagem .= " Foram terminadas {$sessoesRevogadas} sessão(ões) web.";
         } else {
-            $mensagem .= ' Não foi possível terminar as sessões web: confirma se SESSION_DRIVER=database e se a tabela de sessões existe.';
+            $mensagem .= ' Não existiam sessões web ativas para terminar.';
         }
 
         return back()->with('sucesso', $mensagem);

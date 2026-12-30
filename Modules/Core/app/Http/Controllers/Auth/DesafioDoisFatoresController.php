@@ -61,12 +61,18 @@ class DesafioDoisFatoresController extends Controller
         // utilizador também espera; só chega aqui quem já sabe a palavra-passe.
         $chaveUtilizador = '2fa-utilizador|'.$utilizador->id;
 
-        foreach ([[$chave, self::MAX_TENTATIVAS], [$chaveUtilizador, self::MAX_TENTATIVAS_UTILIZADOR]] as [$limite, $maximo]) {
-            if (RateLimiter::tooManyAttempts($limite, $maximo)) {
-                throw ValidationException::withMessages([
-                    'codigo' => 'Demasiadas tentativas. Tenta novamente dentro de '.RateLimiter::availableIn($limite).' segundos.',
-                ]);
-            }
+        // Reserva cada tentativa antes de validar o código. O incremento do cache é
+        // atómico; verificar primeiro e incrementar depois permitiria que pedidos
+        // concorrentes ultrapassassem o limite ao observarem todos o mesmo contador.
+        $tentativasPorIp = RateLimiter::hit($chave, self::JANELA_SEGUNDOS);
+        $tentativasUtilizador = RateLimiter::hit($chaveUtilizador, self::JANELA_UTILIZADOR_SEGUNDOS);
+
+        if ($tentativasPorIp > self::MAX_TENTATIVAS || $tentativasUtilizador > self::MAX_TENTATIVAS_UTILIZADOR) {
+            $limiteAtingido = $tentativasPorIp > self::MAX_TENTATIVAS ? $chave : $chaveUtilizador;
+
+            throw ValidationException::withMessages([
+                'codigo' => 'Demasiadas tentativas. Tenta novamente dentro de '.RateLimiter::availableIn($limiteAtingido).' segundos.',
+            ]);
         }
 
         $codigo = preg_replace('/\s+/', '', (string) $request->validated('codigo'));
@@ -77,9 +83,6 @@ class DesafioDoisFatoresController extends Controller
             : $this->doisFatores->validarCodigo($utilizador, $codigo);
 
         if (! $valido) {
-            RateLimiter::hit($chave, self::JANELA_SEGUNDOS);
-            RateLimiter::hit($chaveUtilizador, self::JANELA_UTILIZADOR_SEGUNDOS);
-
             // Mesma mensagem para os dois tipos de código.
             throw ValidationException::withMessages([
                 'codigo' => 'O código indicado não é válido.',

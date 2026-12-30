@@ -155,6 +155,47 @@ class DesafioDoisFatoresTest extends TestCase
         $this->assertStringContainsString('Demasiadas tentativas', (string) session('errors')->first('codigo'));
     }
 
+    public function test_limite_por_ip_nao_bloqueia_uma_tentativa_de_outro_ip(): void
+    {
+        [, $segredo] = $this->comDoisFatores();
+
+        $this->post('/login', $this->credenciais());
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])
+                ->post(route('core.2fa.desafio.store'), ['codigo' => '000000'])
+                ->assertSessionHasErrors('codigo');
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.11'])
+            ->post(route('core.2fa.desafio.store'), ['codigo' => $this->codigoNoPasso($segredo, 1)])
+            ->assertRedirect(route('core.painel'));
+
+        $this->assertAuthenticated();
+    }
+
+    public function test_limite_global_do_utilizador_soma_tentativas_de_varios_ips(): void
+    {
+        [, $segredo] = $this->comDoisFatores();
+
+        $this->post('/login', $this->credenciais());
+
+        foreach (['192.0.2.10', '192.0.2.11', '192.0.2.12'] as $ip) {
+            for ($i = 0; $i < 5; $i++) {
+                $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                    ->post(route('core.2fa.desafio.store'), ['codigo' => '000000'])
+                    ->assertSessionHasErrors('codigo');
+            }
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.13'])
+            ->post(route('core.2fa.desafio.store'), ['codigo' => $this->codigoNoPasso($segredo, 1)])
+            ->assertSessionHasErrors('codigo');
+
+        $this->assertGuest();
+        $this->assertStringContainsString('Demasiadas tentativas', (string) session('errors')->first('codigo'));
+    }
+
     public function test_o_mesmo_codigo_nao_serve_duas_vezes(): void
     {
         [, $segredo] = $this->comDoisFatores();
@@ -199,5 +240,29 @@ class DesafioDoisFatoresTest extends TestCase
             ->assertRedirect(route('core.login'));
 
         $this->assertGuest();
+    }
+
+    public function test_limite_por_utilizador_permanece_apos_nova_sessao_de_login(): void
+    {
+        [, $segredo] = $this->comDoisFatores();
+
+        $this->post('/login', $this->credenciais());
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('core.2fa.desafio.store'), ['codigo' => '000000'])
+                ->assertSessionHasErrors('codigo');
+        }
+
+        // Uma nova sessão não deve repor o limite associado ao utilizador e ao IP.
+        $this->flushSession();
+
+        $this->post('/login', $this->credenciais())
+            ->assertRedirect(route('core.2fa.desafio'));
+
+        $this->post(route('core.2fa.desafio.store'), ['codigo' => $this->codigoNoPasso($segredo, 1)])
+            ->assertSessionHasErrors('codigo');
+
+        $this->assertGuest();
+        $this->assertStringContainsString('Demasiadas tentativas', (string) session('errors')->first('codigo'));
     }
 }
