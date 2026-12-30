@@ -251,6 +251,58 @@ marcar um pagamento como reembolsado sem confirmação/evidência externa.
 
 **Cobertura de testes a completar:** existem testes do serviço para rejeição de montantes inferiores/superiores e testes da inbox para webhook válido, duplicado byte-a-byte, ilegível e falhas de fila. Na suite inspeccionada não encontrei um teste ponta-a-ponta que envie um webhook com montante divergente e confirme simultaneamente o estado `rejeitado`, a preservação do pagamento como `pendente` e a necessidade de revisão. Também falta testar a mesma notificação com serialização JSON diferente. Estes são gaps de cobertura, não prova de falha do comportamento implementado.
 
+## Integridade entre pagamento de subscrição e documento fiscal (2026-12-30)
+
+A confirmação em `PagamentoService::confirmar()` actualiza o pagamento,
+activa/estende a subscrição, actualiza a empresa e envia notificações depois
+do commit. Não chama `FaturacaoGateway`, não cria factura/recibo e não grava
+uma referência a documento fiscal.
+
+O modelo/migração `pagamentos` contém empresa, subscrição, gateway, referência,
+valor, moeda, estado, payload, expiração e dados de confirmação; não contém
+`fatura_id`, `recibo_id`, chave fiscal de idempotência ou estado de emissão
+fiscal. A enumeração de estados é operacional
+(`pendente`, `confirmado`, `falhado`, `expirado`), sem estados de emissão,
+falha fiscal ou reembolso. Assim, a aplicação não consegue provar por relação
+persistida que cada pagamento confirmado tem exactamente um documento fiscal.
+
+O contrato público `FaturacaoGateway` já oferece `emitirRecibo()` e
+`emitirRegularizacao()`, delegando no `ReciboService`; contudo, estas
+operações exigem `empresaId` emissora e `clienteId` da mesma empresa. No
+modelo actual, o pagamento de subscrição pertence à empresa cliente, enquanto
+o documento da subscrição deve ser emitido pela operadora SaaS. A fronteira
+multi-tenant e a identidade fiscal da operadora ainda não suportam esse caso.
+Não se deve contornar isto usando a empresa cliente como emissora nem
+enfraquecendo o isolamento de tenants.
+
+Também não existe parâmetro de chave de idempotência no contrato público
+`emitirRecibo()` nem associação única entre pagamento e recibo. Uma futura
+tentativa automática que repita a chamada após timeout poderá criar documentos
+duplicados, salvo se a idempotência for implementada no domínio fiscal com
+chave persistente e restrição única.
+
+**Conclusão:** pagamentos confirmados sem documento fiscal associado são um
+risco de conformidade e reconciliação. A ausência de ligação foi confirmada
+estaticamente; não foi feita consulta a dados de produção para contar casos
+reais. Não se pode afirmar quantos pagamentos estão sem recibo.
+
+**Desenho necessário antes da implementação:**
+1. Definir e provisionar a identidade fiscal própria da operadora SaaS, separada
+   dos tenants e dos utilizadores superadmin.
+2. Estender o contrato de integração fiscal com um comando idempotente para
+   documento de subscrição, mantendo emissão, série, assinatura, snapshots e
+   regras AGT dentro de Faturação.
+3. Persistir uma ligação única entre pagamento confirmado e documento fiscal,
+   com chave estável, estado da emissão, tentativas, erro e auditoria.
+4. Executar a emissão por outbox/job após a confirmação do pagamento; falha
+   fiscal não deve reverter nem apagar o recebimento financeiro.
+5. Criar reconciliação que detecte pagamento confirmado sem documento, documento
+   sem pagamento correspondente e duplicação; permitir recuperação sem emitir
+   um segundo documento.
+6. Definir com contabilidade o documento correcto (factura/recibo ou outro),
+   momento de emissão, tratamento de taxas, cancelamentos, reembolsos e
+   documentos correctivos antes de homologar o fluxo.
+
 **Limite da evidência:** esta conclusão resulta da inspecção estática do código
 e dos testes existentes em `main`. Não prova ausência de funcionalidades
 operadas fora da aplicação e não substitui ensaios com sandbox/credenciais reais
