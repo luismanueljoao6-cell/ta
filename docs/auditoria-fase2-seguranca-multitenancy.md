@@ -86,3 +86,20 @@ Servir só por HTTPS e configurar `TRUSTED_PROXIES` com os IPs do proxy. `SESSIO
 3. Comparar os limites do seeder, configuração e planos efectivamente persistidos em staging/produção.
 4. Decidir comercialmente se armazenamento, operações, tarefas em fila e concorrência devem ter quotas por plano; só depois definir chaves e pontos de enforcement.
 5. Não tratar o rate limit geral de 60/min como substituto de quotas comerciais por plano.
+
+
+### Auditoria complementar — armazenamento e limites de upload (30/12/2026)
+
+A leitura das validações de upload confirma limites por ficheiro/pedido, mas não uma quota acumulada por empresa:
+
+- Atelier: fotografias de pedidos até 4 MB cada, máximo de 10 por pedido; fotografias de portfólio até 4 MB cada.
+- Estúdio: versões de áudio até 50 MB por ficheiro, com validação do MIME detectado pelo conteúdo e gravação no disco privado `local`, sob uma pasta identificada pela empresa.
+- Faturação: evidências anexadas a notas até 10 MB por ficheiro, em PDF/JPG/PNG, guardadas no disco privado `local`.
+- O README do Estúdio alerta que `upload_max_filesize` e `post_max_size` do PHP têm de ser ajustados para permitir os uploads de 50 MB; a validação Laravel não substitui esses limites de infraestrutura.
+
+**Lacuna confirmada:** não foi encontrado limite de armazenamento total por empresa, contagem máxima acumulada de ficheiros, quota de áudio/fotografias/anexos por plano, nem mecanismo de bloqueio quando o consumo total atinge uma quota. Os limites de 4/10/50 MB são limites de upload, não quotas comerciais.
+
+**Impacto:** uma empresa pode continuar a acumular ficheiros enquanto houver capacidade física no disco. Em alojamento partilhado ou multi-instância, o consumo não está associado ao plano e não há uma barreira aplicacional para evitar que um tenant ocupe o armazenamento disponível.
+
+**Não alterar nesta fase:** definir quotas exige decisão comercial (unidades, limites por plano, tratamento de ficheiros derivados/previews e retenção), instrumentação de consumo por empresa, reconciliação com ficheiros existentes e enforcement transaccional/concorrente. Não apagar nem mover ficheiros para simular uma quota.
+
