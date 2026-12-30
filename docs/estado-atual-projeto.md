@@ -1018,3 +1018,20 @@ A leitura de `docs/deploy-producao.md` confirmou que o guia exige backup consist
 Foram adicionados à âncora os itens BAK-01 a BAK-12: inventário de dados persistentes; backup consistente; cifragem e segregação de credenciais; off-site/anti-ransomware/retenção; integridade e alertas; runbook de restauro; teste integral com RPO/RTO; recuperação APP_KEY; recuperação de chaves fiscais; política para filas/Outbox/webhooks; storage multi-instância; exercícios periódicos.
 
 **Conclusão:** existem bons requisitos documentados, sobretudo para deployment e fotos Atelier, mas não existe prova operacional de backups funcionais ou restauro integral. Nenhum backup/restauro foi executado nesta auditoria; nenhum código funcional foi alterado.
+
+
+## Migrations, actualizações e rollback — auditoria de 30/12/2026
+
+Foi localizado `scripts/verificar-migracoes.sh`, concebido para MySQL: instalação limpa, triggers/FKs, rollback das migrations novas, reaplicação, upgrade a partir de `origin/main` e opção de upgrade com dump. O workflow actual executa testes SQLite e MySQL 8.4, mas não invoca este script. Assim, a CI não demonstra upgrade real de schema existente nem rollback/reaplicação. A própria homologação AGT mantém H8 como pendente.
+
+**Risco operacional crítico:** o script começa com `php artisan migrate:fresh --force` na base configurada no `.env`. Embora avise que a base deve ser descartável, não valida ambiente/nome/host nem exige confirmação adicional. Executá-lo contra a base errada pode apagar dados. Não foi executado nesta auditoria.
+
+A migration Armazém `2026_11_16_000001_unificar_saldo_legado_com_armazens` valida divergências antes de escrever e não tem rollback destrutivo, mas carrega todos os saldos, executa consultas repetidas por par empresa/produto e mantém arrays em memória. Precisa de paginação/agregação e ensaio de volume antes de tenants grandes.
+
+A migration Atelier `2026_10_14_000002_atelier_mover_fotos_para_disco_privado` apaga o ficheiro público depois de confirmar apenas que o destino existe; não verifica retorno de `writeStream` nem checksum. É um risco potencial de aceitar cópia parcial e apagar origem. Não foi encontrada evidência de perda efectiva. A migration posterior de isolamento por empresa já usa checksum e preserva origem, constituindo um padrão melhor.
+
+Algumas migrations são intencionalmente irreversíveis (`down()` vazio ou FKs RESTRICT mantidas). A recuperação deve usar forward-fix/restauro quando necessário, não rollback cego. As migrations de Armazém/Faturação que detectam inconsistências e abortam antes de criar constraints são uma salvaguarda positiva; não se deve contorná-las sem reconciliação auditada.
+
+Foram adicionados à âncora MIG-01 a MIG-11: proteger o script destrutivo, executar validação MySQL em CI isolada, optimizar backfill de stock, validar checksum da migração antiga de fotos, definir forward-fix, controlar workers/escritas durante cutover, testar upgrade com dump anonimizado, testar triggers/rollback, falhar em drivers não suportados, planear schema changes grandes e reforçar a própria cobertura do script.
+
+**Conclusão:** não declarar upgrades/rollback comprovados apenas porque os testes MySQL passam. Nenhum script, migration, rollback, dump ou alteração de dados foi executado nesta auditoria; nenhum código funcional foi alterado.
