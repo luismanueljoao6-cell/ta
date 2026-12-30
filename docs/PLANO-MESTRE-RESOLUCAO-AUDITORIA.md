@@ -546,3 +546,53 @@ Há boas salvaguardas de integridade e um script especializado de verificação 
 
 ### Conclusão
 Armazém apresenta a protecção de integridade referencial mais completa ao nível da BD. Faturação e serviços de negócio têm validações de tenant importantes, mas compras, Atelier e Estúdio ainda dependem em várias relações de validação aplicacional, sem constraint composta equivalente. Não foi demonstrada exploração nem corrupção em produção; são lacunas de defesa em profundidade e cobertura. Nenhum dado foi alterado e nenhum teste foi executado nesta etapa.
+
+
+## 14. Auditoria — consistência financeira e reconciliação de saldos (30/12/2026)
+
+### Compras a fornecedores
+- `CompraService::criarRascunho` calcula subtotal, IVA e total em cêntimos com `Dinheiro`; grava snapshots de descrição/preço/taxa por linha. Não movimenta stock enquanto rascunho.
+- `receber` bloqueia compra, exige estado rascunho, recarrega produtos da mesma empresa, cria entradas de stock com chave determinística `compra:{id}:linha:{id}` e marca compra recebida na mesma transacção. Repetição da recepção é bloqueada pelo estado; teste cobre não duplicar stock.
+- `registarPagamento` bloqueia compra, exige recebida, calcula saldo em cêntimos, rejeita zero/excesso, grava pagamento e actualiza `total_pago`/estado_pagamento na mesma transacção. Chave idempotente única por empresa; mesmo payload devolve existente, payload diferente é recusado. Testes cobrem parcial, total, repetição e excesso.
+- Cancelamento só aceita rascunho sem pagamentos; compra recebida não tem fluxo de devolução/estorno/cancelamento inspeccionado. Não foi demonstrada integração de pagamento de fornecedor com banco/gateway nem comprovativo de liquidação externa; registo é interno.
+- Risco de consistência: `compras.total`, `total_pago` e `estado_pagamento` são valores materializados; pagamentos são linhas separadas. Não foi localizado comando/rotina de reconciliação que recalcule total das linhas, soma dos pagamentos e estado e reporte divergências. Escrita directa/erro histórico pode deixar valores divergentes sem detecção automática.
+- A compra é módulo de compras/stock, não uma factura fiscal de fornecedor no motor de documentos emitidos. Não foi localizada ligação fiscal SAF-T/AGT para estas compras; não assumir que os pagamentos internos são recibos fiscais ou pagamentos bancários confirmados.
+
+### Faturação — facturas, recibos, notas e adiantamentos
+- `ReciboService::resumoDaFatura` relê a factura dentro da empresa e calcula recebido (recibos emitidos), creditado/debitado (notas emitidas) e abatido (adiantamentos) em cêntimos. Saldo = total factura + notas de débito − recibos − notas de crédito − abatimentos.
+- Emissão de recibo valida factura/cliente/empresa, bloqueia factura e não permite ultrapassar saldo; teste `EmissaoSegurancaTest` cobre pagamentos parciais e excesso. NC/ND usam locks e validam origem/cliente; abatimentos bloqueiam FA/FT por ordem de ID, mesmo cliente, valores disponíveis e idempotência.
+- `FluxoFiscalIntegradoTest` cobre ciclo FA recebida → abatimento → FT paga → NC parcial e verifica saldo final e pré-validação SAF-T. O próprio teste documenta que FA não pertence ao enum InvoiceType e o serializador SAF-T de Payments permanece bloqueado; não é prova de exportação fiscal completa.
+- Lacuna: não foi localizada rotina geral de reconciliação para verificar reciprocidade de todas as relações documento↔recibo↔nota↔abatimento, duplicados sem chave, recibos órfãos, soma de recibos vs saldo, ou consistência de série/hash após importação/restauro. As consultas de saldo são dinâmicas e reduzem risco de cache desactualizada, mas não substituem relatório de anomalias.
+- Recibos não têm chave de idempotência de negócio no contrato público `FaturacaoGateway::emitirRecibo`; locks e saldo evitam sobrepagamento, mas repetição após timeout pode criar um segundo recibo se ainda houver saldo. Gap já identificado anteriormente; exige chave por operação de recebimento e teste de retry.
+- Notas de crédito/débito e recibos emitidos são imutáveis; correcção não deve editar totais históricos. Qualquer divergência deve ser corrigida por documento/fluxo fiscal autorizado e auditável.
+
+### Stock — saldos por armazém e compatibilidade legada
+- `ArmazemStockService` usa `armazem_stock_movimentos` e `armazem_stock_saldos` como fonte operacional; dentro da transacção actualiza também `stock_saldos` como projecção agregada de compatibilidade. Entrada/saída/ajuste verificam tenant, produto, armazém, saldo não negativo e idempotência quando chave fornecida.
+- `StockService` legado encaminha operações para o armazém principal, calcula antes/depois do agregado e cria `stock_movimentos` legado na mesma transacção. O ajuste legado é saldo físico final do armazém principal, não total agregado.
+- Testes encontrados cobrem repetição idempotente, chave reutilizada com dados diferentes, agregação de saldos e integração de compra recebida; não foram executados nesta auditoria.
+- Lacuna: não foi localizada rotina/command que reconstrua `armazem_stock_saldos` a partir dos movimentos, compare `stock_saldos` com a soma dos saldos por armazém, nem compare os movimentos legados com os movimentos por armazém. As duas tabelas de saldos e os dois livros de movimentos podem divergir por dados antigos, importação, intervenção manual ou bug não transaccional.
+- A idempotência do stock só existe quando caller fornece chave. Compra recebida usa chave determinística; operações manuais podem omitir chave, pelo que retry HTTP/cliente pode duplicar entrada/saída se a primeira resposta se perder. Definir idempotência obrigatória para operações sujeitas a retry.
+- O serviço bloqueia a linha da Empresa para serializar operações de stock do tenant; protege integridade mas limita concorrência entre produtos. Alteração só após benchmark e teste MySQL real.
+
+### Subscrições e gateway
+- Pagamento de subscrição é registo operacional do gateway; não está automaticamente ligado a fatura/recibo do módulo central Faturação. A decisão do produto é emitir documento fiscal pelo operador SaaS através da Faturação central; arquitectura e relação idempotente continuam pendentes (ver secção específica de operador/plataforma).
+- Webhook e reconciliação local têm inbox/idempotência e verificação de montante; não há consulta independente completa ao estado do fornecedor nem reconciliação de liquidação/estorno. Não confundir pagamento confirmado no SaaS com settlement bancário confirmado.
+- Não foi localizado fluxo de reembolso/chargeback nem ligação a nota de crédito fiscal; cancelamento de referência ProxyPay não equivale a reembolso de valor liquidado.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| FIN-01 | P1 | Pendente | Criar comando de reconciliação de compras: soma linhas vs subtotal/IVA/total, soma pagamentos vs total_pago e estado, por empresa; apenas relatório inicialmente. |
+| FIN-02 | P1 | Pendente | Criar reconciliação de stock: saldos por armazém vs movimentos, soma por armazém vs stock_saldos e livro legado vs livro por armazém; tolerâncias e regras para saldos de abertura. |
+| FIN-03 | P1 | Pendente | Implementar chave idempotente para emissão de recibo por operação no Gateway/serviço, com payload hash e unicidade, para retries após timeout. |
+| FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
+| FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
+| FIN-06 | P1 | Pendente | Definir e implementar reconciliação ProxyPay independente: referência, estado remoto, montante, liquidação, cancelamento, estorno/reembolso e documento fiscal. |
+| FIN-07 | P2 | Pendente | Exigir idempotência em operações de stock com retry e testar perda de resposta/repetição para entradas, saídas e ajustes. |
+| FIN-08 | P2 | Pendente | Criar relatório de integridade fiscal: recibos/NC/ND/abatimentos órfãos, associação ao cliente/fatura, saldos negativos e séries/cadeias. |
+| FIN-09 | P2 | Pendente | Testar concorrência MySQL real em recibos, abatimentos, pagamentos de compra e check-out de sessão Estúdio. |
+| FIN-10 | P2 | Pendente | Definir processo de devolução a fornecedor e estorno de pagamento após compra recebida, com movimento de stock inverso auditado. |
+| FIN-11 | P2 | Pendente | Criar testes de falha entre gravação de movimentos/linhas e reconciliação pós-restauro/importação; não corrigir automaticamente antes de relatório e aprovação. |
+
+### Conclusão
+Há boa consistência transaccional nos fluxos inspeccionados: compras, pagamentos, movimentos de stock, recibos, notas e abatimentos usam locks/transacções e cálculos em cêntimos. Os principais riscos são falta de reconciliação periódica entre valores materializados e linhas/movimentos de origem, duplicação em retry de recibos/operações sem chave, ausência de devolução/estorno e SAF-T incompleto para FA/Payments. Não foi demonstrada divergência financeira real em produção. Nenhum teste, comando de reconciliação ou alteração de dados foi executado nesta etapa.
