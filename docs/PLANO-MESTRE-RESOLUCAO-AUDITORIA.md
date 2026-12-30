@@ -144,7 +144,7 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 
 | ID | Prioridade | Estado | Achado / trabalho necessário |
 |---|---:|---|---|
-| PAY-01 | P1 | Pendente | Implementar reconciliação independente com estado/liquidação real no fornecedor. A reconciliação actual trata inbox, referências e pendências, mas não consulta independentemente o estado real ProxyPay. |
+| PAY-01 | P1 | Pendente | Implementar poller da fila persistente ProxyPay v2 (`GET /payments`) e reconhecimento após processamento (`DELETE /payments/{id}`) para recuperar eventos sem webhook. Separar esta recuperação da reconciliação de liquidação bancária/taxas, que continua sem prova independente. |
 | PAY-02 | P1 | Pendente | Definir e implementar reembolso, estorno, chargeback e devolução parcial/total. DELETE de referência cancela referência, não devolve dinheiro liquidado. |
 | PAY-03 | P1 | Bloqueado por decisão | Definir tratamento de pagamentos parciais/excedentes. Serviço actual exige montante exacto; parcial e excedente são rejeitados, sem acumulação nem crédito. |
 | PAY-04 | P1 | Pendente | Tornar criação de referência remota recuperável/idempotente quando a referência é criada no fornecedor mas falha a gravação local. Há risco estático de referência remota órfã; não é incidente comprovado. |
