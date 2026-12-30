@@ -122,3 +122,9 @@ php artisan test                             # inclui os testes do módulo
 - A landing continua a usar o id numérico da empresa (`/estudio/{id}`), o que permite enumerar
   estúdios. Há `slug` na tabela `empresas`, mas é do módulo Atelier — usá-lo aqui criava uma
   dependência entre verticais, por isso ficou por decidir.
+
+## Reconciliação documental (2026-12-30)
+
+A auditoria do módulo e a vista de sessões confirmam que continuam sem ecrã/ação dedicada: editar os dados principais de um projecto após criação, calendário em grelha e transição manual para o estado `confirmada`. A lista de sessões continua em tabela e o estado `confirmada` não é atribuído pelo fluxo actual. Estes pontos permanecem pendentes, não resolvidos.
+
+Continuam igualmente por validar contra serviços reais WhatsApp Cloud API/Twilio e `ffmpeg`; os testes com canais simulados/executável falso não comprovam integração no servidor. A landing `/estudio/{id}` usa identificador numérico e mantém o risco de enumeração descrito acima. O fluxo de sinais com AGT activa não deve ser usado como pronto enquanto o tipo fiscal FA não estiver suportado/homologado no núcleo Faturação.
