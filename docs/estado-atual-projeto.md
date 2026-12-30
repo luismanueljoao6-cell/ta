@@ -335,3 +335,39 @@ A submissão AGT usa relação polimórfica sem FK directa para cada tabela docu
 5. Verificar falhas operacionais do armazenamento privado (disco indisponível, limpeza após rollback, ficheiro órfão) e integridade do hash no processo de recuperação, sem assumir que o hash é revalidado no download.
 
 A análise foi estática na branch de documentação. Não foram executados testes nem alterado código funcional.
+
+
+
+## Auditoria complementar — abatimentos, séries e relações entre documentos (30/12/2026)
+
+### Abatimentos de adiantamentos
+
+A migration `2026_11_10_000024_create_adiantamento_abatimentos_table.php` define `empresa_id` com RESTRICT, duas FKs para faturas, chave única `(empresa_id, chave)` e índices por empresa/FA e empresa/FT. A migration seguinte cria triggers que impedem que FA e FT sejam o mesmo documento e verificam que ambas pertencem à empresa indicada. A regra de mesma empresa existe em MySQL e SQLite. UPDATE/DELETE são bloqueados por triggers em ambos os drivers (MySQL na migration inicial; SQLite na migration seguinte).
+
+O serviço `AbatimentoAdiantamentoService` volta a validar tenant, tipo e estado FA/FT, cliente igual, saldo recebido/disponível e saldo da FT, e bloqueia ambas as facturas por ordem de ID dentro da transacção. A chave de idempotência é única por empresa e a reutilização com conteúdo diferente é rejeitada. Existe teste concorrente de recuperação de chave duplicada, mas o próprio teste documenta que simula a corrida e não substitui processos paralelos reais em MySQL. A homologação AGT do abatimento é verificada antes de permitir a operação quando a integração AGT está activa.
+
+**Limite de defesa em profundidade:** as FKs para `faturas` são individuais; a correspondência de empresa é assegurada pelo trigger e pelo serviço, não por FK composta. O trigger valida apenas INSERT, mas UPDATE/DELETE são bloqueados integralmente, pelo que a ausência de trigger de validação de UPDATE não abre um caminho normal de alteração. O teste `IntegridadeMigracoesTest` cobre empresa cruzada, auto-referência, imutabilidade e FK RESTRICT no código de teste. Não foi executado nesta auditoria.
+
+### Séries e documentos
+
+A tabela `series` tem unicidade por empresa, tipo documental, ano e prefixo. A migration de endurecimento cria triggers MySQL/SQLite para impedir retrocesso de `ultimo_numero` e eliminar uma série já utilizada. A FK `empresa_id` das séries é alterada de CASCADE para RESTRICT apenas em MySQL; a alteração não é aplicada em SQLite nessa migration. O teste de retenção fiscal confirma explicitamente RESTRICT em MySQL e é ignorado em SQLite, pelo que não há paridade comprovada para eliminação da empresa entre drivers.
+
+As tabelas `faturas`, `notas_credito_debito` e `recibos` têm FKs individuais para empresa, série, cliente e, quando aplicável, documento de origem. A migration 000010 altera a FK de empresa para RESTRICT em MySQL e mantém a imutabilidade de documentos emitidos por triggers em MySQL/SQLite. Porém, não foi identificada constraint composta que force `serie_id` e `cliente_id` a pertencerem à mesma `empresa_id` do documento. Nas notas e recibos, também não foi identificada FK composta que force a factura de origem a pertencer à mesma empresa/cliente. Os serviços centrais fazem verificações de tenant, cliente e documento de origem nos fluxos inspeccionados, mas a BD isoladamente não expressa todas essas invariantes.
+
+A unicidade `(serie_id, numero_sequencial)` protege contra repetição de número dentro da série, mas não foi localizada constraint única adicional para `numero_documento` por empresa. O formato e a sequência são construídos pelo serviço de emissão; convém confirmar se a unicidade funcional do número documental está coberta em todos os tipos e legados, sem assumir que o índice sequencial cobre divergências de prefixo/representação.
+
+### Relações e retenção
+
+As FKs de `faturas`, `notas_credito_debito`, `recibos` e `series` para `empresas` começam como CASCADE nas migrations iniciais e são convertidas para RESTRICT apenas no ramo MySQL da migration 000010. `adiantamento_abatimentos` já nasce com RESTRICT. A política descrita nas migrations é manter evidência fiscal e encerrar empresas por soft delete, não apagar definitivamente. O script `scripts/verificar-migracoes.sh` verifica as FKs de empresa em MySQL, incluindo abatimentos e submissões AGT.
+
+As relações individuais com série, cliente e factura de origem não têm acção de cascata explícita nas migrations examinadas; o comportamento é o default da FK do driver. Não foi observada uma política única e documentada para remoção/anonimização de clientes com documentos fiscais, nem para clientes com rascunhos. Antes de introduzir purga, anonimização ou retenção automatizada, é necessário definir a política legal e testar as dependências em cada driver.
+
+### Lacunas e próximos testes
+
+1. Testes negativos de inserção directa para documento com série, cliente ou factura de origem de outra empresa, em MySQL e SQLite.
+2. Confirmar unicidade de `numero_documento` por empresa/tipo/série e comportamento de documentos legados sem número.
+3. Testar exclusão física de empresa com documentos e submissões em MySQL; documentar a diferença SQLite ou implementar equivalência deliberada.
+4. Testar remoção de cliente com facturas, notas, recibos e rascunhos, e definir retenção/anonimização.
+5. Rever as tabelas de arquivo de chaves e referências AGT restantes para confirmar se têm retenção, tenant e imutabilidade equivalentes.
+
+A revisão foi estática na branch documental. Não foram executados testes nem alterado código funcional.
