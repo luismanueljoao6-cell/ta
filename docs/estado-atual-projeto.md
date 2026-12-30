@@ -301,3 +301,37 @@ A classe `ImutabilidadeLinhasTest` contém testes para alterar/apagar/adicionar 
 A pesquisa de `DB::table('faturas')`, `recibos` e `notas_credito_debito` encontrou no código de aplicação uma leitura na validação de alteração do NIF e leituras na conta corrente; as escritas SQL directas encontradas nos resultados são sobretudo testes que simulam corrupção/legado. Não foi identificado, nesta pesquisa, um caminho de aplicação que actualize directamente os cabeçalhos emitidos.
 
 **Limite importante:** não foram identificados triggers equivalentes para todas as tabelas auxiliares possíveis (por exemplo, evidências do adquirente, submissões AGT, anexos ou pivots de ligação). A revisão dessas tabelas e respectivas FKs permanece necessária. Também falta confirmar as migrations em cada driver efectivamente suportado e executar o grupo de testes em MySQL.
+
+
+
+## Auditoria complementar — evidências do adquirente e submissões AGT (30/12/2026)
+
+### Evidências associadas às notas de crédito
+
+A migration `2026_12_03_000002_create_nota_credito_evidencias_adquirente.php` cria a tabela `nota_credito_evidencias_adquirente` com `empresa_id`, referência à nota, tipo de evento, dados do adquirente, observação e metadados do ficheiro. A FK para `empresas` usa `RESTRICT`; a FK para `notas_credito_debito` também usa `RESTRICT`. Índices apoiam a consulta por empresa/nota/data e por nota/tipo/data.
+
+O serviço `NotaCreditoEvidenciaAdquirenteService` só aceita eventos numa nota de crédito emitida, valida a aplicabilidade da resposta V/N/R e cria um novo registo; não actualiza eventos anteriores. Quando existe anexo, guarda-o no disco privado `local`, sob caminho segmentado por empresa e nota, com nome UUID, e persiste nome original limitado, MIME detectado, tamanho e SHA-256. Se a transacção falhar, tenta apagar o ficheiro que acabou de guardar. O controlador limita o upload a PDF/JPG/JPEG/PNG e 10 MB; o download exige a mesma empresa e a mesma nota, confirma que o ficheiro existe e responde com `private, no-store` e `nosniff`.
+
+A migration cria triggers append-only que bloqueiam UPDATE e DELETE em MySQL e SQLite. Esta é uma protecção real ao nível da BD, para além da convenção do serviço. O modelo usa `BelongsToTenant`, mas a tabela não tem FK composta que imponha que o `empresa_id` da evidência corresponda ao `empresa_id` da nota referenciada. O serviço normal deriva ambos da nota e o download volta a verificar a correspondência, mas uma escrita directa na BD ou um chamador interno incorrecto ainda pode tentar gravar uma combinação inconsistente. Recomenda-se avaliar constraint composta (com índice/unique correspondente na tabela pai) ou trigger de validação em ambos os drivers suportados. Não é evidência de exploração por HTTP no fluxo inspeccionado.
+
+O campo `registado_por` é unsigned bigint nullable, sem FK declarada para `users`; isto preserva o histórico mesmo que um utilizador seja removido, mas deixa a integridade do actor dependente da aplicação. A retenção e o acesso administrativo a evidências devem ser definidos como parte da política fiscal/documental. A pesquisa não localizou teste dedicado e completo que prove isolamento cruzado, download privado, limpeza de ficheiro em falha e bloqueio append-only em ambos os drivers; há referências de uso em `NotasInterfaceTest`, mas não foi executada suite nesta auditoria.
+
+### Submissões à AGT
+
+A tabela `agt_submissoes` separa o estado da comunicação AGT dos documentos emitidos, que permanecem imutáveis. Guarda empresa, tipo/ID/número documental, estado, UUID de submissão, request ID, tentativas, erros e timestamps. Existe unicidade em `(documento_type, documento_id)`, impedindo mais de uma submissão por identidade polimórfica de documento, e índice por empresa/estado. As migrations posteriores acrescentam timestamp original e hash do payload para impedir reutilizar o mesmo UUID com payload diferente.
+
+O modelo `AgtSubmissao` não usa `BelongsToTenant` intencionalmente: a documentação do modelo limita o acesso a comandos/jobs internos que operam entre empresas e afirma que não é exposto directamente em pedidos HTTP. O serviço de submissão filtra por empresa ao resolver o documento e agrupa operações por empresa/request ID; reenvios usam transacção e lock. A revisão deve preservar esta fronteira: não expor IDs de submissão em endpoints tenant sem resolver autorização e ownership explicitamente.
+
+**Diferença de integridade entre drivers:** a migration inicial cria FK `agt_submissoes.empresa_id` com `cascadeOnDelete()`. A migration `2026_11_10_000025_integridade_abatimentos_e_fks_fiscais.php` troca CASCADE por RESTRICT apenas no ramo MySQL. No ramo SQLite, cria triggers de abatimentos mas não altera a FK de `agt_submissoes`; portanto, a relação mantém o comportamento CASCADE nesse driver. O script `scripts/verificar-migracoes.sh` confirma explicitamente RESTRICT em MySQL, incluindo `agt_submissoes`, mas não resolve a divergência SQLite. Se SQLite for driver de teste suportado, a suite não representa a política de retenção MySQL nesta relação; se for apenas driver de teste, documentar essa diferença e acrescentar teste MySQL para a retenção. Não afirmar paridade entre drivers.
+
+A submissão AGT usa relação polimórfica sem FK directa para cada tabela documental. A unicidade e o serviço protegem o fluxo normal, mas a BD não consegue impedir sozinha uma submissão com `empresa_id` diferente da empresa do documento. A resolução do documento no serviço filtra empresa, mas recomenda-se teste negativo de tenant cruzado e validação de integridade/reconciliação para registos órfãos ou inconsistentes. A pesquisa não encontrou teste dedicado de submissões com documento de outra empresa; os testes de concorrência e submissão localizados cobrem outros cenários. Esta observação é uma lacuna de defesa em profundidade, não um incidente confirmado.
+
+### Decisões e validações pendentes
+
+1. Decidir se SQLite é driver de teste oficialmente suportado e, em caso afirmativo, alinhar ou documentar explicitamente a política de retenção de `agt_submissoes` face ao MySQL.
+2. Avaliar integridade composta `empresa_id + nota/documento` para evidências e submissões, sem introduzir FKs incompatíveis com o desenho polimórfico actual.
+3. Acrescentar testes negativos de associação entre empresas, acesso/download de evidências, append-only e tentativa de exclusão de empresa com histórico AGT.
+4. Definir retenção legal, arquivo e procedimento de acesso às evidências e submissões; `RESTRICT` impede exclusão física mas não define por si só prazos ou arquivo.
+5. Verificar falhas operacionais do armazenamento privado (disco indisponível, limpeza após rollback, ficheiro órfão) e integridade do hash no processo de recuperação, sem assumir que o hash é revalidado no download.
+
+A análise foi estática na branch de documentação. Não foram executados testes nem alterado código funcional.
