@@ -138,16 +138,33 @@ Foram pesquisados os pontos de escrita no código da branch `main` (commit de re
 Não foi identificado, nos padrões e caminhos inspeccionados, um bypass directo de criação de utilizadores ou de emissão fiscal. A criação inicial do primeiro Administrador é uma excepção de bootstrap deliberada; a API de negócio identificada é de leitura. Permanecem por fechar os testes concorrentes de utilizadores, a confirmação comercial de que rascunhos não contam para quota e a revisão exaustiva de todos os pontos de escrita indirectos.
 
 
-### Auditoria de módulos incluídos no plano — divergência de entitlement (30/12/2026)
+### Auditoria de gestão flexível de módulos e renovação da subscrição (30/12/2026)
 
-**Constatação de código:** os planos guardam uma lista `servicos` (por exemplo, Faturação, Atelier e Estúdio). `PagamentoService::confirmar()` aplica essa lista à empresa depois de confirmar o pagamento, através de `Empresa::definirServicos()`. Porém, o endpoint autenticado `PUT /servicos`, servido por `ServicoController::atualizar()`, aceita qualquer combinação válida do enum `Servico` e chama `definirServicos()` sem comparar a lista pedida com os serviços da subscrição/plano activo.
+**Decisão de produto confirmada pelo proprietário:** a empresa deve poder combinar os módulos de que necessita, e o Administrador da empresa pode escolher/adicionar módulos livremente. O produto não deve tratar a lista inicial de serviços de um plano como um catálogo fechado que impeça essa escolha.
 
-A autorização da rota exige a permissão `core.servicos.gerir` e a Policy confirma que o utilizador pertence à empresa; não existe, no controller nem no serviço chamado, verificação do entitlement comercial do plano. O middleware `ExigirServico` protege o acesso ao módulo com base em `empresa_servicos`, mas essa tabela pode ser alterada pelo endpoint acima.
+Esta decisão altera a interpretação da constatação anterior: a capacidade de `ServicoController::atualizar()` activar qualquer combinação válida não é, por si só, um bypass de entitlement nem deve ser bloqueada apenas por os serviços não constarem da lista inicial do plano.
 
-O teste `GerirServicosTest::test_administrador_acrescenta_um_servico()` confirma que um Administrador consegue acrescentar Atelier a uma empresa que tinha apenas Faturação. O teste não cria subscrição paga nem prova por si só exploração comercial em produção, mas demonstra que a rota permite a alteração sem validar um plano.
+#### Comportamento confirmado no código
 
-**Risco:** se `Plano.servicos` e `Subscricao.servicos` representam os módulos pagos, um Administrador da empresa pode activar um módulo que não está incluído no pacote comprado. O próximo pagamento/renovação pode voltar a aplicar o snapshot de serviços do plano, mas isso não impede o acesso indevido entre pagamentos.
+- `ServicoController::atualizar()` aceita uma lista de serviços válidos, autoriza o Administrador pela Policy e chama `Empresa::definirServicos()` numa transacção. A Faturação é incluída automaticamente como dependência dos outros módulos.
+- `SubscricaoService::iniciar()` cria a subscrição com snapshots de `servicos` e `limites` copiados do plano escolhido.
+- `PagamentoService::confirmar()` volta a aplicar à empresa a lista `Subscricao::servicos` (ou, para subscrições antigas, `Plano::servicos`) através de `Empresa::definirServicos()`. Este método define exactamente os serviços activos e desactiva os que não constam da lista.
+- Consequentemente, se o Administrador adicionar um módulo em `/servicos` depois da contratação e essa escolha não for reflectida no snapshot da subscrição, a próxima confirmação de pagamento/renovação pode desactivar esse módulo. O código actual não sincroniza a escolha feita no Core de volta para `Subscricao::servicos`.
+- Na leitura dos fluxos inspeccionados não foi encontrada uma tabela de preços por módulo, uma cobrança incremental automática por serviço, nem uma rotina que actualize o valor da subscrição quando o Administrador altera a combinação. Isto não prova que não exista uma regra comercial fora do código; essa regra ainda precisa de ser definida.
 
-**Classificação provisória: P1 — entitlement comercial potencialmente contornável.** É necessário confirmar a regra de produto: (A) módulos são estritamente determinados pelo plano pago, ou (B) o Administrador pode activar módulos livremente e a lista do plano serve apenas como pacote inicial/indicativo. Se for A, o endpoint deve validar a subscrição activa e os serviços contratados no próprio serviço de domínio, não apenas na interface; se for B, a documentação e o modelo comercial devem deixar explícito como é cobrada a activação adicional.
+#### Classificação revista
 
-**Não corrigido nesta revisão:** não alterei o endpoint nem bloqueei a activação, porque a regra comercial ainda não foi confirmada. Requer teste de regressão: empresa com plano só Faturação tenta activar Atelier/Estúdio; deve ser recusado se o entitlement for estrito. Também testar plano Completo, trial, subscrição expirada e renovação/mudança de plano.
+- **Não classificar como vulnerabilidade P1 o simples facto de o Administrador adicionar módulos livremente**: esse comportamento corresponde à decisão de produto.
+- **P1 — risco de perda de configuração/serviço na renovação:** a renovação pode substituir a selecção actual do Administrador pela lista antiga guardada na subscrição/plano. É uma divergência funcional confirmada pela leitura estática do fluxo.
+- **Regra de cobrança por definir:** a escolha livre pode ser incluída no preço contratado, cobrada por módulo, ou sujeita a uma combinação personalizada. A expressão “adicionar livremente” define quem escolhe, mas não determina por si só o preço nem o momento em que uma alteração produz efeitos.
+
+#### Correcção de desenho recomendada — ainda não implementada
+
+1. Definir uma única fonte de verdade para a combinação contratada/activa, sem manter snapshots contraditórios entre `empresa_servicos` e `subscricoes.servicos`.
+2. Quando o Administrador altera a combinação, persistir a nova selecção contratual de forma transaccional e auditável, em vez de actualizar apenas `empresa_servicos`.
+3. Na renovação, preservar a combinação contratada mais recente; não repor cegamente a lista original do plano.
+4. Se houver preço por módulo, calcular e guardar o valor/itens contratados no momento adequado, com histórico e reconciliação do pagamento. Não activar módulos pagos antes da confirmação exigida pela regra comercial.
+5. Definir o efeito temporal de uma alteração: imediato, no próximo ciclo, ou após pagamento/reconciliação.
+6. Cobrir com testes: adicionar/remover módulos, dependências da Faturação, renovação sem alteração, renovação após alteração, pagamento duplicado, mudança de plano e subscrições antigas sem snapshot.
+
+**Estado:** decisão de produto registada; divergência técnica de renovação identificada; código não alterado nesta etapa. Não foram executados testes nesta revisão. A implementação fica pendente da definição comercial do preço e do momento de activação das alterações.
