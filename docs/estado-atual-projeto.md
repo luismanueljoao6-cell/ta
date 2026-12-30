@@ -183,3 +183,13 @@ Os jobs periódicos de lembretes e campanhas do Atelier revalidam `temAcesso()` 
 4. Acrescentar testes HTTP negativos para rotas/exports, portal com token válido após desactivação, e jobs/outbox pendentes; testar também reactivação e preservação dos dados.
 
 A análise é estática do código na `main`; não foram executados testes nem alterado código funcional. O inventário de todos os jobs/listeners de cada módulo ainda não está fechado.
+
+
+### Complemento — jobs de exportação e notificações directas
+
+A revisão dos workers identificou mais dois casos que exigem uma política de desactivação:
+
+- `GerarSafTJob` recebe uma instância de Empresa e executa pré-validação/geração sem voltar a verificar se Faturação continua activa ou se a subscrição mantém acesso. O dispatch original só ocorre numa rota protegida, mas uma desactivação entre o dispatch e a execução não impede o job de terminar. O ficheiro continua isolado por empresa e só é publicado se passar a validação XSD adoptada. Decidir se operações fiscais já iniciadas devem concluir ou ser canceladas; não confundir com acesso posterior ao download, que volta a passar pelas rotas protegidas.
+- O job legado `EnviarMensagemClienteJob` recebe telefone/e-mail/texto sem `empresa_id` nem serviço, e faz retries sem consultar o estado do tenant. É chamado por alguns métodos de `NotificacaoEstudioService`; mensagens já despachadas podem, portanto, continuar ou repetir depois da desactivação. A Outbox também não revalida serviço, conforme acima. Antes de alterar, inventariar usos activos do job legado e migrar para um contexto de notificação que transporte empresa/módulo e aplique a política decidida.
+
+Não foi encontrado provider/job de fila próprio no Armazém durante esta revisão; isso não prova ausência de processamento noutros serviços ou listeners. A conclusão continua limitada aos ficheiros e símbolos inspeccionados.
