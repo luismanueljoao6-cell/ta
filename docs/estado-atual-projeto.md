@@ -814,3 +814,37 @@ Não foi localizado fluxo normal de eliminação física de utilizador, saída v
 5. **P2 — testes de transição:** acrescentar testes para concessão activa → desactivação → reactivação, mudança de papel incompatível → papel compatível, re-concessão/actualização de actor, concorrência concessão vs mudança de papel e remoção de utilizador concedente com FKs RESTRICT.
 
 **Conclusão:** a autorização efectiva é fail-closed, tenant-scoped e limitada por papel; permissões directas do Spatie não contornam o Core. A lacuna não é uma escalada directa: concessões individuais permanecem activas durante desactivação/mudança de papel e podem voltar a valer quando a conta/papel se tornam compatíveis. A política de suspensão/revogação e reaprovação precisa de decisão explícita. Auditoria estática; não foram executados testes nem alterado código funcional.
+
+
+## Nova auditoria — catálogo de serviços, menus e rotas dos módulos
+
+### Catálogo comercial e dependências
+
+- O enum `Modules/Core/app/Support/Servico.php` contém actualmente apenas `faturacao`, `atelier` e `estudio`. A lista é fechada por enum; o formulário de registo e o endpoint de alteração validam contra estes valores. Portanto, o administrador não pode adicionar livremente um serviço arbitrário ou um novo módulo sem alteração de código e migração do catálogo.
+- Atelier e Estúdio declaram dependência de Faturação e `Empresa::aderirServicos/definirServicos` acrescentam automaticamente Faturação. A definição desactiva os serviços omitidos, preserva os dados e nunca deixa a lista vazia.
+- Armazém é diferente: `Modules/Armazem/module.json` declara dependência técnica de Core e Faturação; `ArmazemServiceProvider` regista o seu provisionador com serviço activador `faturacao`. Não existe caso `armazem` no enum comercial. Assim, ao activar Faturação o provisionador de Armazém corre também; não há uma adesão comercial separada ao Armazém no catálogo actual. Isto precisa de decisão: módulo incluído em Faturação ou serviço seleccionável e tarifável em separado.
+- `ServicoController::atualizar` executa alteração de adesões e provisionadores dentro de transacção e regista erro sem reportar sucesso se o provisionamento falhar. O registry executa apenas provisionadores ligados a serviços activos e restaura contexto de tenant/equipa. A rotina é aditiva; não revoga automaticamente todas as permissões de módulos desactivados.
+
+### Rotas e APIs
+
+- Faturação, Atelier e Estúdio têm grupos administrativos com `auth`, `tenant`, `subscricao.ativa` e `servico:<módulo>`, além de permissões específicas. A API Faturação v1 também exige token Sanctum, tenant, subscrição, `servico:faturacao`, throttle e permissão API; no inventário consultado é apenas leitura.
+- Armazém é a excepção: todas as rotas web estão em `auth`, `tenant`, `subscricao.ativa` e permissões `armazem.*`, mas não têm `servico:faturacao` nem um middleware de serviço próprio. O provider provisiona permissões e menu do Armazém sempre que Faturação é activada. Como o resolvedor de permissões não substitui a verificação de adesão ao serviço, a protecção actual é indirecta pela permissão provisionada, não uma verificação explícita de entitlement em cada pedido.
+- O `MenuRegistry` só verifica adesão quando a rota tem middleware `servico:<valor>`; depois avalia a closure de visibilidade. Os itens de Armazém usam apenas `Acesso::podeAlguma` e as permissões do módulo, logo acompanham a mesma regra implícita do provisionamento.
+- As rotas públicas de landing Atelier/Estúdio usam `servico.empresa:<valor>` e falham fechadas com 404 se a empresa não aderiu. A rota de cancelamento de marketing fica intencionalmente fora desse middleware para permitir oposição mesmo após desactivação.
+- Portal do cliente do Estúdio usa token + throttle, sem middleware de serviço/subscrição; a validação do token não confirma actualmente `temServico('estudio')` nem `temAcesso()`. Continua a ser a excepção de ciclo de vida já registada na auditoria anterior.
+
+### Painel e consistência da navegação
+
+- `PainelController` calcula indicadores de Faturação, Atelier e Estúdio apenas quando `Empresa::temServico` é verdadeiro; os dados consultados ficam tenant-scoped via modelos. Não apresenta KPI do Armazém nem verifica uma adesão independente deste módulo.
+- O menu é derivado das rotas registadas e permissões; esconder um item não protege uma URL. Para os três serviços do enum, middleware de rota é a fonte efectiva de bloqueio. Para Armazém, a fonte efectiva não é a adesão, mas a presença das permissões provisionadas.
+- A enumeração fechada e o vínculo implícito Armazém→Faturação significam que a flexibilidade comercial decidida (combinação livre de módulos) ainda não corresponde a um catálogo extensível de módulos com preços/entitlements independentes. Não confundir flexibilidade de seleccionar entre os três valores actuais com catálogo dinâmico de serviços.
+
+### Prioridades e decisões
+
+1. **P1 — fechar o modelo de Armazém:** confirmar se é incluído automaticamente no serviço Faturação ou se deve ser seleccionável/tarifável separadamente. Se separado, adicionar entitlement explícito e middleware próprio às rotas, API, menus, provisionadores e testes; se incluído, documentar a inclusão e manter a dependência de forma explícita e verificável.
+2. **P1 — uniformizar enforcement:** exigir que cada módulo comercial tenha middleware de serviço em todas as rotas administrativas/API. Menus e permissões são UX/autorização complementar, não substitutos de entitlement.
+3. **P1 — catálogo extensível:** para cumprir a combinação livre de módulos sem editar enum/código a cada novo produto, desenhar catálogo de módulos/serviços administrável, dependências, estado de adesão, preços/versões contratuais e regras de compatibilidade. Preservar separação entre entitlement operacional e snapshot contratual/pagamento já identificada na auditoria de Subscrições.
+4. **P2 — testes de matriz:** para cada serviço, testar rota web, API, menu, landing pública, portal por token e jobs pendentes após desactivação; garantir 403/404/redirect coerentes e isolamento por tenant.
+5. **P2 — provisionamento e desactivação:** definir o que acontece a permissões, menus, dados e jobs em curso quando um serviço é removido; manter dados, mas bloquear novas operações e downloads conforme política aprovada.
+
+**Conclusão:** os três serviços do enum têm enforcement explícito nas rotas de negócio. Armazém está acoplado ao entitlement Faturação por provisionamento e permissões, sem middleware explícito; e o catálogo é fechado, não uma lista dinâmica de combinações. Não foi alterado código funcional nem executada a suite nesta auditoria.
