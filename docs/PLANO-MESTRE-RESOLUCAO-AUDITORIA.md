@@ -639,3 +639,44 @@ Há boa consistência transaccional nos fluxos inspeccionados: compras, pagament
 
 ### Conclusão
 As queries principais inspeccionadas respeitam o isolamento de tenant por TenantScope ou filtro explícito; SAF-T e CSV usam pastas/queries por empresa. Os principais problemas encontrados são semântica e âmbito dos indicadores, cartão global de alertas que não acompanha filtros, botão de emissão apresentado a conta sem tenant e falta de alguns filtros/definições. Não foi demonstrada fuga entre tenants nem divergência de valores reais. Nenhum código funcional foi alterado e nenhum teste foi executado.
+
+
+## 16. Auditoria — continuidade dos fluxos operacionais e recuperação de submissões (30/12/2026)
+
+### Armazém — receção parcial de transferências
+- A página de transferências gera um UUID novo por transferência em cada renderização GET e injeta-o no formulário como `chave_idempotencia`.
+- O serviço persiste a chave e o payload da receção; repetição com a mesma chave/payload é idempotente e a mesma chave com payload diferente é rejeitada. Os testes existentes cobrem esses cenários.
+- Porém, após uma submissão aceite cuja resposta se perde (timeout/rede), o utilizador recarrega a página e recebe outro UUID. Se voltar a submeter a mesma quantidade parcial, o backend interpreta como uma nova receção válida, desde que ainda caiba no saldo expedido, podendo creditar stock novamente. É uma janela concreta de duplicação por repetição manual após resposta perdida; não é prova de incidente ocorrido.
+- A chave deve sobreviver à tentativa e à recarga: persistir tentativa/rascunho no servidor, gerar chave estável por formulário e manter o payload submetido até confirmação, ou expor recibo de operação consultável. A idempotência não deve depender de um UUID descartável por GET.
+- A criação de transferência chama `ArmazemTransferenciaService::criar()` sem capturar `DomainException`/`InvalidArgumentException`; regras de negócio que falhem após validação HTTP (ex.: armazém desativado entre validação e lock) podem resultar em erro 500 em vez de mensagem recuperável. Os métodos expedir/receber/parcial/cancelar já tratam `DomainException`. Adicionar tratamento consistente e log seguro.
+
+### Armazém — inventário
+- Fluxo explícito: abrir inventário, registar contagem de cada produto, submeter; sem divergências conclui sem movimento; com divergência aguarda aprovação. Movimentos dos produtos ficam bloqueados enquanto aguarda aprovação.
+- Aprovação/rejeição exige utilizador diferente de quem abriu, submeteu ou registou qualquer contagem, incluindo contagens anteriores reescritas; histórico de cada contagem é persistido. Aprovação gera movimentos auditáveis e rejeição regista motivo e liberta movimentos sem ajustar stock.
+- Testes existentes cobrem isolamento entre empresas, autoaprovação, recontagem, bloqueio de movimentos, rejeição e inventário sem divergências. Não foram executados nesta auditoria.
+- Não foi encontrada ação de reabrir inventário rejeitado; pode iniciar-se novo inventário após rejeição. Confirmar se é comportamento desejado e se a interface explica a necessidade de novo inventário.
+
+### Atelier — estados e faturação
+- Transições de pedido são explícitas e bloqueiam saltos inválidos. Entrega exige FT final emitida e saldo fiscal zero; cancelamento é bloqueado quando já existe FT emitida, exigindo regularização fiscal própria.
+- Cancelamento com sinal recebido não executa devolução automática: o utilizador recebe aviso para regularizar devolução/retenção com contabilidade. Isto é um processo manual deliberado/documentado, mas falta workflow com estado, valor, aprovação e evidência para fechar a tarefa sem sair do sistema.
+- O fluxo de sinal e pagamento final emite recibo através do gateway central; falhas conhecidas são apresentadas ao utilizador. Não foi provada cobertura de recuperação de falha de armazenamento de ficheiros durante criação inicial do pedido (as fotos são gravadas dentro da transação BD, mas filesystem não participa da transação).
+
+### Estúdio — agenda e check-out
+- Agendamento bloqueia a sala com lock, valida intervalo e conflito de sobreposição; salas diferentes podem agendar em paralelo.
+- Check-in só em sessão agendada/confirmada e dentro da antecedência configurada; check-out só em curso. Cancelamento de sessão em curso é recusado para não apagar horas usadas.
+- Check-out regista conclusão e tenta faturar numa transação separada. Se faturação falhar, a sessão continua concluída e a interface orienta o utilizador a usar «Faturar» depois; isto é uma recuperação explícita. A operação de faturação é serializada com lock da sessão.
+- O serviço de agenda e controladores foram inspeccionados; não foram executados testes de ponta a ponta de agenda/choque concorrente/check-in/out neste ciclo.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| FLOW-01 | P1 | Pendente | Tornar a chave idempotente da receção parcial estável entre submissão, timeout e recarga; impedir crédito duplicado por retry manual. |
+| FLOW-02 | P1 | Pendente | Teste HTTP que simula resposta perdida/reenvio da receção parcial, incluindo reload, comprovando um único crédito. |
+| FLOW-03 | P2 | Pendente | Tratar DomainException/InvalidArgumentException na criação de transferência e devolver mensagem recuperável, com log técnico sem dados sensíveis. |
+| FLOW-04 | P2 | Pendente | Confirmar UX/decisão para inventário rejeitado: abrir novo inventário, recontagem controlada ou reabrir com histórico. |
+| FLOW-05 | P1 | Pendente | Criar workflow interno de devolução/retenção de sinal em pedidos Atelier cancelados, com valor, motivo, aprovação, estado e evidência contabilística/fiscal. |
+| FLOW-06 | P2 | Pendente | Testes E2E dos fluxos completos: orçamento→fatura, pedido→sinal→fatura final→recibo→entrega, sessão→check-out→fatura, inventário→aprovação, transferência→receção parcial/final. |
+| FLOW-07 | P2 | Pendente | Testar falhas de filesystem no pedido Atelier e garantir compensação/reconciliação durável dos ficheiros. |
+
+### Conclusão
+Os fluxos de inventário, agenda e pedido têm regras de estado e várias salvaguardas; o check-out do Estúdio possui caminho explícito para faturar depois de falha. O principal risco funcional novo é a chave de idempotência da receção parcial de transferência ser regenerada a cada GET, permitindo que um retry manual após resposta perdida seja tratado como nova operação. Também há tratamento de exceções incompleto na criação de transferência e regularização manual de sinais em pedidos cancelados. Nenhuma alteração funcional ou execução de testes foi realizada.
