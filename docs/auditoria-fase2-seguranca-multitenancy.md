@@ -450,3 +450,49 @@ A leitura adicional do motor Faturação mostra que a separação da operadora n
 **Questões externas bloqueantes:** confirmação escrita/HML da AGT sobre titularidade da chave documental, assinatura da requisição de séries, NIF/identidade do emitente e formato/obrigação SAF-T aplicável à operadora que presta o SaaS. A existência de um software SaaS e de um superadmin não determina, por si só, o regime fiscal da pessoa colectiva operadora.
 
 **Estado:** dependências por empresa confirmadas na leitura estática de `AssinaturaFiscalService`, `AgtSerieService`, `SafTExportController`, `SafTExportService`, `SafTPreValidacao`, `GerarSafTJob`, `docs/CHAVES.md` e `docs/homologacao-agt.md`. O âmbito normativo da chave continua pendente. Nenhum código funcional foi alterado; testes não executados nesta etapa.
+
+
+#### Auditoria complementar — séries AGT, chaves documentais, SAF-T e relatórios da operadora (30/12/2026)
+
+**1. Chaves de assinatura: separação em dois domínios**
+
+- `AssinaturaFiscalService` resolve a chave privada documental por NIF da `Empresa`: `{FATURACAO_CHAVES_DIR}/{NIF}.pem`. Em produção, não usa a chave genérica se a chave por emitente não existir.
+- A chave pública histórica é arquivada em `faturacao_chaves_publicas` com `empresa_id + versao` únicos e fingerprint imutável. A verificação do SAF-T recupera a chave pela empresa e versão exactas do documento.
+- A chave do software/produtor é distinta (`FATURACAO_AGT_CHAVE_SOFTWARE`) e assina `softwareInfo` dos pedidos à AGT. As credenciais de acesso AGT, identificação do produto, número de validação e NIF do produtor são configuração global do software, não a chave do emitente.
+- A documentação de chaves explicita uma chave por empresa e proíbe partilha entre empresas. Portanto, a operadora precisa de uma chave documental própria e de arquivo público/histórico próprio. Não se deve reutilizar a chave privada de um tenant nem confundir a chave documental da operadora com a chave do produtor de software.
+- A titularidade normativa e o provisionamento das chaves documentais face às chaves do produtor/AGT continuam assinalados como pendentes de confirmação na homologação (H10). Não assumir que o desenho técnico resolve a interpretação jurídica.
+
+**2. Séries e comunicação com a AGT**
+
+- `Serie` pertence a uma `Empresa`; as séries são identificadas por `empresa_id`, tipo, ano, prefixo/código AGT e estabelecimento. `NumeracaoService` consulta e avança séries por `empresa_id`.
+- `AgtSerieService::solicitar()` constrói o pedido com `taxRegistrationNumber = Empresa.nif`, estabelecimento e tipo/ano; assina a requisição com a assinatura de software configurada e guarda a série sob o `empresa_id` da empresa emitente.
+- A operadora necessita de séries próprias, associadas ao seu NIF e estabelecimentos, e de um fluxo de solicitação/renovação autorizado. As séries dos tenants não podem ser usadas para facturas de subscrição da operadora.
+- As credenciais de acesso AGT e a chave de software são comuns à instalação do produtor; não devem ser duplicadas por tenant sem fundamento na especificação AGT. Já NIF, série, estabelecimento e chave documental são do emitente.
+
+**3. SAF-T e pré-validação**
+
+- `SafTExportService::gerar(Empresa, inicio, fim)` usa os dados fiscais da empresa como cabeçalho/emitente e os snapshots imutáveis como dados históricos. Se um período contiver snapshots com emitentes diferentes, a exportação é bloqueada.
+- `SafTPreValidacao` valida documentos, cadeia, assinaturas e snapshots filtrando por `empresa_id`. `GerarSafTJob` recebe a `Empresa`, publica em `faturacao/saft/{empresa_id}` e inclui esse ID na metadata. O controller web actual deriva a empresa exclusivamente do `user.empresa_id`, pelo que superadministradores sem empresa não conseguem iniciar ou descarregar o SAF-T pelo fluxo normal.
+- A exportação da operadora terá de ter contexto próprio de autorização, geração, armazenamento, auditoria e recuperação. Não se deve permitir que um administrador tenant seleccione o ID da operadora nem que o superadministrador tenha de fingir ser membro do tenant.
+- O SAF-T continua explicitamente provisório/não certificado; os achados descrevem o acoplamento actual, não declaram aptidão para submissão.
+
+**4. Relatórios e documentos**
+
+A pesquisa estática encontrou no SAF-T uma fronteira explícita por empresa e armazenamento separado por ID. Não foi feita nesta etapa uma auditoria exaustiva de todos os relatórios financeiros, dashboards, exportações e endpoints de download; não declarar essa área globalmente coberta. A próxima revisão deve inventariar os relatórios e confirmar que a operadora só agrega documentos próprios, sem incluir pagamentos/receitas dos tenants como se fossem facturação da operadora.
+
+**Matriz de identidade resultante:**
+
+| Elemento | Âmbito actual | Tratamento necessário para operadora |
+|---|---|---|
+| NIF/nome/morada do emitente | `Empresa` tenant | Identidade legal própria da operadora |
+| Cliente/adquirente | Cliente do mesmo `empresa_id` | Tenant comprador, referenciado sem abrir o cadastro do tenant |
+| Chave privada documental | Por NIF de empresa | Chave própria da operadora |
+| Arquivo de chaves públicas | `empresa_id + versão` | Histórico próprio e imutável da operadora |
+| Séries AGT | `empresa_id` + tipo/ano/estabelecimento | Séries solicitadas para o NIF da operadora |
+| Credenciais/chave de software AGT | Globais da instalação/produtor | Manter separadas da identidade documental do emitente |
+| SAF-T | Empresa + snapshots + pasta por ID | Exportação autorizada da operadora e só dos seus documentos |
+| Estado/quota de emissão | Subscrição/limites da Empresa | Regra explícita de emissão da plataforma, sem subscrição fictícia |
+
+**Conclusão:** a opção de entidade de operadora dedicada continua a ser a mais correcta semanticamente, mas requer que o contrato de emissão, séries, arquivo de chaves, SAF-T e autorização aceitem uma identidade de emitente que não é tenant cliente. Um tenant reservado reutilizaria melhor o motor actual, mas teria de ser uma excepção de plataforma protegida em todos estes fluxos; não é uma solução apenas de configuração.
+
+**Estado:** leitura estática dos serviços de assinatura, arquivo de chaves, pedido de séries AGT, exportação/pré-validação SAF-T, job e controller web concluída. Relatórios financeiros gerais ainda não auditados. Nenhum código funcional alterado e nenhum teste executado nesta etapa.
