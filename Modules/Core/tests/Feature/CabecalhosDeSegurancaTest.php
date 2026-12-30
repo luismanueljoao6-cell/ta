@@ -74,19 +74,27 @@ class CabecalhosDeSegurancaTest extends TestCase
                 && $contexto['violacao']['column-number'] === 9
                 && $contexto['violacao']['status-code'] === 200);
 
-        $this->postJson('/api/csp-report', [
-            'csp-report' => [
-                'violated-directive' => 'script-src',
-                'blocked-uri' => 'https://exemplo.test/recurso?token=nao-registar#fragmento',
-                'source-file' => 'https://app.test/assets/app.js?versao=privada',
-                'document-uri' => 'https://app.test/faturacao/clientes?informacao=privada',
-                'disposition' => 'report',
-                'line-number' => 27,
-                'column-number' => 9,
-                'status-code' => 200,
-                'script-sample' => 'conteudo que nao deve ser registado',
-            ],
-        ])->assertNoContent();
+        $this->call(
+            'POST',
+            '/api/csp-report',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/csp-report'],
+            json_encode([
+                'csp-report' => [
+                    'violated-directive' => 'script-src',
+                    'blocked-uri' => 'https://exemplo.test/recurso?token=nao-registar#fragmento',
+                    'source-file' => 'https://app.test/assets/app.js?versao=privada',
+                    'document-uri' => 'https://app.test/faturacao/clientes?informacao=privada',
+                    'disposition' => 'report',
+                    'line-number' => 27,
+                    'column-number' => 9,
+                    'status-code' => 200,
+                    'script-sample' => 'conteudo que nao deve ser registado',
+                ],
+            ], JSON_THROW_ON_ERROR)
+        )->assertNoContent();
     }
 
     public function test_endpoint_csp_aceita_o_content_type_enviado_pelo_navegador(): void
