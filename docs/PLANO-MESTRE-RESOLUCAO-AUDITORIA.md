@@ -439,3 +439,42 @@ A auditoria só pode ser encerrada quando:
 | DATA-09 | P2 | Pendente | Definir se convites pendentes voltam a valer após restauro; exigir revalidação/expiração e notificação quando apropriado. |
 
 **Limite:** esta é revisão estática. Nenhum comando de eliminação/restauro/exportação foi executado contra dados reais; nenhum teste foi executado nesta etapa. Não houve alteração funcional.
+
+
+## 11. Auditoria — backup, restauro e recuperação de desastre (30/12/2026)
+
+### O que a documentação já exige
+- `docs/deploy-producao.md` exige backup consistente antes de migrations, backup de base de dados + ficheiros privados + ficheiros legados necessários, cifragem, cópia separada do ambiente de produção e teste de restauração completa, incluindo acesso a ficheiros.
+- O mesmo guia exige APP_KEY forte, persistente, protegida e com backup; não gerar por deploy. Valores cifrados dependem desta chave. Rotação não deve ser rotina e exige plano, backup, APP_PREVIOUS_KEYS e validação.
+- `docs/operacao-core-07.md` descreve um procedimento específico para fotos Atelier: backup BD/discos privado e legado; inventário prévio de IDs/empresa/caminhos/disco/checksum; validar namespaces e ausência de caminhos partilhados; migrar; verificar checksum de destino; limpeza apenas após simulação, aprovação e backup restaurável.
+- O guia operacional reconhece que `PedidoFoto` fixa disco local; configurar S3 genericamente não migra fotografias. Multi-instância exige volume privado partilhado ou alteração explícita testada.
+- O mesmo guia exige classificar jobs/Outbox antes de iniciar workers e não executar scheduler/recuperação como teste inicial em dados reais.
+- CI executa testes/migrations em ambientes descartáveis e workflow de E2E; isso não é backup, restauro nem prova de infraestrutura de produção.
+
+### O que não foi comprovado
+- Não foi localizada, na pesquisa estática dos workflows e scripts consultados, automação versionada de backup completo da BD e storage, política de retenção/rotação, cópia off-site, cifragem executada, checksum/manifesto, alerta de falha ou procedimento de restauro executável.
+- Não existe evidência de backup real criado, nem de exercício de restauro concluído com medição de RPO/RTO.
+- Não foi demonstrada consistência temporal entre snapshot da BD, storage privado/legado, ficheiros de chaves fiscais e configuração/segredos. Fazer cópias em momentos diferentes pode produzir referências a ficheiros ausentes ou ficheiros sem referência.
+- Não foi demonstrado teste de recuperação de APP_KEY e dados cifrados (Outbox, TOTP e outros casts), nem recuperação coordenada de APP_PREVIOUS_KEYS.
+- Não foi demonstrado backup/restauro das chaves privadas fiscais e da chave de software, nem correspondência pós-restauro entre chave privada, arquivo público histórico e documentos emitidos.
+- A configuração S3 disponível não comprova que esteja activa, que os dados estejam migrados ou que exista versionamento/replicação/retention lock.
+- O procedimento Atelier é documentação de execução; não há evidência de inventário ou checksum produzido no ambiente real.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| BAK-01 | P1 | Pendente | Inventariar todos os dados persistentes: BD, storage privado/legado, anexos, áudio, SAF-T, chaves privadas, arquivo público, APP_KEY, segredos, configurações, filas e logs necessários. |
+| BAK-02 | P1 | Pendente | Implementar backup consistente e automatizado BD+ficheiros, com manifesto/versão temporal e estratégia para congelar ou coordenar escritas. |
+| BAK-03 | P1 | Pendente | Cifrar backups em repouso e em trânsito, separar credenciais/chaves do ambiente de produção e restringir acesso. |
+| BAK-04 | P1 | Pendente | Definir cópia off-site, imutabilidade/anti-ransomware, retenção, rotação e eliminação verificável. |
+| BAK-05 | P1 | Pendente | Implementar verificação automática de integridade/checksum, alerta externo de falha e prova de sucesso por execução. |
+| BAK-06 | P1 | Pendente | Criar runbook de restauro isolado: ordem de BD, storage, chaves, APP_KEY, configuração, workers e scheduler; validar versão e consistência cruzada. |
+| BAK-07 | P1 | Pendente | Executar e registar teste de restauro integral, incluindo abrir ficheiros, descriptografar dados, validar assinatura fiscal histórica e login/tenant; medir RPO/RTO. |
+| BAK-08 | P1 | Pendente | Testar recuperação APP_KEY/APP_PREVIOUS_KEYS e dados cifrados antes de qualquer rotação; guardar cópias de chave separadas e protegidas. |
+| BAK-09 | P1 | Pendente | Testar backup/restauro de chaves fiscais privadas, chave software e arquivo público histórico; não misturar chaves de tenants nem da operadora. |
+| BAK-10 | P2 | Pendente | Definir política de backup/restauro de filas, Outbox, jobs pendentes e eventos ProxyPay/AGT; evitar reenvio externo duplicado após recuperação. |
+| BAK-11 | P2 | Pendente | Definir estratégia de snapshot/versão de storage S3 ou volume privado partilhado; validar multi-instância e recuperação de ficheiros Atelier/Estúdio/Faturação. |
+| BAK-12 | P2 | Pendente | Fazer exercícios periódicos de desastre, com relatório, responsáveis, falhas encontradas e correcções. |
+
+### Conclusão
+A documentação de deployment e CORE-07 já estabelece bons requisitos e um procedimento cuidadoso para fotos Atelier. A lacuna é de prova operacional: não há evidência de automação/backup real, cópia off-site, monitorização, restauro completo ou exercício medido. Não afirmar que o projecto tem backups funcionais até executar um restauro independente. Nenhum backup/restauro foi executado nesta auditoria; nenhuma alteração funcional foi feita.
