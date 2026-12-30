@@ -371,3 +371,35 @@ As relações individuais com série, cliente e factura de origem não têm acç
 5. Rever as tabelas de arquivo de chaves e referências AGT restantes para confirmar se têm retenção, tenant e imutabilidade equivalentes.
 
 A revisão foi estática na branch documental. Não foram executados testes nem alterado código funcional.
+
+
+## Auditoria — chaves de assinatura fiscal, arquivo histórico e rotação (30/12/2026)
+
+### Controlos existentes confirmados no código
+
+- A assinatura documental usa JWS RS256 e exige chave RSA com o tamanho mínimo configurado (por omissão, 2048 bits). Em produção ou com a AGT activa, a resolução da chave privada é feita por NIF em `FATURACAO_CHAVES_DIR/{NIF}.pem`; a chave genérica só é aceite em `local/testing` e com a AGT desligada.
+- A chave privada do software, configurada por `FATURACAO_AGT_CHAVE_SOFTWARE`, é distinta e assina o bloco `softwareInfo`. A assinatura de requisição do emissor usa a chave resolvida em `AssinaturaFiscalService`. A distinção técnica existe; o âmbito jurídico/normativo da chave documental continua pendente em H10.
+- `faturacao_chaves_publicas` guarda PEM público e fingerprint SHA-256 por `empresa_id + versao`, com unicidade nessa combinação. A chave privada não é persistida na tabela. O serviço valida o fingerprint ao resolver o arquivo e recusa reutilizar uma versão com outra chave.
+- FT, NC/ND e recibos persistem `chave_versao` no documento. Na emissão, o serviço arquiva a chave pública derivada da chave privada efectivamente carregada, evitando reler o ficheiro após uma rotação concorrente.
+- `AgtDocumentoBuilder` e `SafTPreValidacao` procuram a chave pública histórica exacta por empresa/versão e bloqueiam o envio ou a pré-validação quando o arquivo não existe ou não é íntegro.
+- `faturacao:verificar-chaves` verifica chaves empresariais, tamanho/tipo RSA, reutilização entre empresas, chave genérica e arquivo histórico; alerta para permissões abertas nas chaves empresariais. O documento operacional recomenda ficheiros 0600, backups cifrados e separados da base de dados, execução antes de deploy/restauro/rotação e confirmação HML.
+- Os testes localizados cobrem JWS válido/adulterado, payload alterado, chave errada, arquivo por versão, recusa de reutilização, rotação preservando a chave pública anterior e isolamento entre empresas. A pesquisa também localizou testes de pré-validação que bloqueiam documentos sem arquivo histórico. Não foram executados nesta auditoria.
+
+### Lacunas e riscos identificados
+
+1. **P2 — comando de auditoria da cadeia não respeita a versão histórica de cada documento.** `VerificarCadeiaFiscalCommand` escolhe a chave pública actual derivada da chave privada instalada (ou uma chave pública manual/global) por empresa e usa-a para todos os documentos. Não consulta `chave_versao` nem `chavePublicaDaVersao(empresa_id, chave_versao)`. Depois de uma rotação legítima, documentos antigos assinados com a versão anterior podem ser reportados como assinatura inválida, apesar de a chave pública histórica estar arquivada. O comentário do próprio comando diz que documentos antigos precisam da chave histórica, mas a implementação não a resolve automaticamente. A pré-validação SAF-T e o builder AGT já fazem essa resolução correcta. Corrigir o comando e acrescentar teste de auditoria com dois documentos da mesma empresa, assinados com versões 1 e 2, sem passar uma chave manual.
+2. **P2 — verificação de permissões incompleta para a chave do software.** O comando analisa validade e tamanho RSA da chave do software, mas não aplica a mesma verificação de permissões do ficheiro que aplica às chaves das empresas. A documentação exige 0600 para os ficheiros privados. Acrescentar validação equivalente e teste específico para a chave do software, sem imprimir conteúdo ou caminhos sensíveis nos erros destinados ao utilizador.
+3. **P2 — protecção operacional depende de disciplina de deploy.** O código não cifra as chaves privadas em repouso nem implementa KMS/HSM; lê PEM do sistema de ficheiros. O controlo descrito é permissões do sistema operativo e backups cifrados, mas a aplicação não verifica que os backups estão cifrados, separados, restauráveis ou sujeitos a controlo de acesso. A perda/compromisso da chave privada exige procedimento operacional e confirmação AGT. Não há evidência nesta auditoria de KMS/HSM, rotação automática ou teste de recuperação de backup.
+4. **P2 — arquivo histórico sem FK para empresa e sem política de retenção explícita.** A migration cria `empresa_id` e índices, mas não declara FK para `empresas`; a unicidade protege empresa/versão e o serviço valida o uso normal. Não foi localizada política explícita de retenção, exportação/backup/restauro nem controlo de integridade operacional do arquivo histórico. A tabela é crítica para verificar documentos antigos e deve acompanhar a retenção fiscal.
+5. **P1 operacional — documentos anteriores à criação do arquivo histórico podem ficar sem validação.** A documentação do módulo reconhece que documentos emitidos antes da migration podem não ter chave pública histórica e não devem ser preenchidos automaticamente com a chave actualmente instalada. O comando de verificação identifica ausência de versão/arquivo e o SAF-T/AGT bloqueiam quando não conseguem validar. É necessário inventariar esses documentos por empresa/versão e recuperar a chave pública original a partir de fonte fiável antes de qualquer tentativa de migração/arquivo; nunca associar a chave actual por suposição.
+6. **H10 continua pendente:** confirmar formalmente com a AGT se a chave documental pertence à empresa emitente ou ao produtor do software, o provisionamento, comunicação, versão e revogação. A separação implementada no código não resolve a interpretação normativa.
+
+### Acções recomendadas
+
+- Corrigir `VerificarCadeiaFiscalCommand` para verificar cada documento com a chave pública arquivada da sua empresa e `chave_versao`; manter a opção manual apenas como override explícito, com semântica documentada e sem ocultar versões diferentes.
+- Aplicar verificação de permissões à chave privada do software e incluir teste.
+- Criar inventário de documentos sem `chave_versao`/arquivo histórico antes de produção e procedimento auditável de recuperação da chave pública original.
+- Definir runbook de cofre, backups cifrados, separação de acessos, teste periódico de restauro, rotação, revogação e resposta a fuga/perda; avaliar KMS/HSM antes de produção real.
+- Manter a confirmação AGT H10 como bloqueio de homologação, sem declarar conformidade apenas porque JWS local e SAF-T passam na validação interna.
+
+A revisão foi estática na branch documental. Não foram alterados ficheiros funcionais nem executados testes.
