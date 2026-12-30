@@ -701,3 +701,16 @@ A leitura directa de `UtilizadorController::alternarAtivo()` e `SessaoDispositiv
 - A tabela `convites` guarda hash único do token, empresa, e-mail, papel, validade, aceitação e revogação; não há coluna de estado redundante. A revogação/aceitação é representada por timestamps e scope `pendentes()`.
 
 **Prioridade actualizada:** P1 — acrescentar teste que mantenha sessão web do utilizador, desactive a conta por outro Administrador e tente navegar/submeter pedidos com a sessão antiga; confirmar bloqueio imediato, e decidir se se devem apagar também as linhas de sessão e rodar `remember_token`. Testar igualmente reactivação e garantir que tokens Sanctum anteriores continuam revogados. A implementação actual já apaga tokens API; não foi demonstrada uma falha de acesso após desactivação. Auditoria estática; sem execução de testes.
+
+
+### Complemento — política de palavra-passe, cookies e verificação de e-mail
+
+A revisão de configuração e rotas confirmou:
+
+- **Palavras-passe novas:** política global usa mínimo de 12 caracteres por omissão, configurável por `CORE_PASSWORD_MIN`, nunca abaixo de 8; em produção acrescenta `uncompromised()` com k-anonymity para verificar palavras-passe conhecidas em fugas. Não impõe regras artificiais de composição. A dependência/indisponibilidade do serviço de verificação e o timeout devem ser validados operacionalmente; não foi feita chamada externa nesta auditoria.
+- **Sessão web:** driver por omissão `database`, duração inactiva 120 minutos, cookie `http_only=true`, `same_site=lax`; `secure` e `encrypt` ficam verdadeiros por omissão em produção. São configuráveis por ambiente, pelo que a checklist de produção deve confirmar os valores efectivos depois de carregar config cache. Não foi verificada configuração real de um servidor HTTPS/staging.
+- **Verificação de e-mail:** ligações assinadas e limitadas a 6/min; reenvio também 6/min. A exigência global está desligada por omissão (`CORE_EXIGIR_EMAIL_VERIFICADO=false`) e, quando ligada, o middleware tenant aplica-a às rotas de negócio de todos os módulos. O guia de produção recomenda activá-la apenas depois de validar entrega e reenvio.
+- **Recuperação:** rotas POST de pedido e redefinição têm throttle 5/min; o broker acrescenta 60 segundos entre emissão de tokens e validade de 60 minutos. A limpeza de tokens expirados está agendada diariamente às 03:35, sem evidência de scheduler activo em produção.
+- **2FA:** o desafio limita cinco tentativas por utilizador+IP em cinco minutos e quinze por utilizador em quinze minutos; o estado pendente expira em dez minutos e volta a validar conta activa, empresa disponível e 2FA ainda activo antes de aceitar o código. A política de empresa pode exigir 2FA, mas não foi localizada imposição obrigatória por papel no catálogo/configuração inspeccionados.
+
+**Riscos operacionais a acompanhar:** os valores de cookie podem ser enfraquecidos por overrides de ambiente; a verificação de e-mail e o teste de palavra-passe comprometida dependem de correio/serviço externos; a limpeza diária de tokens depende do scheduler. Não foi detectada falha concreta de configuração em produção porque não existe staging HTTPS nem foi consultado um ambiente de produção. A auditoria é estática; sem testes, chamadas externas ou alteração de configuração.
