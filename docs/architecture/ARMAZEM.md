@@ -1,8 +1,8 @@
 # Arquitetura do módulo Armazém
 
-Estado: proposta técnica inicial  
-Branch: `feat/armazem-modulo-base`  
-Dependência de integração: PR #38 (`feat/vendus-gestao-integrada`)
+Estado: arquitectura de referência com base integrada; evolução funcional em curso  
+Última reconciliação: 30/12/2026  
+Base integrada: PR #38 (`feat/vendus-gestao-integrada`), commit `4aa579fa60b0c81a2b94727b48462bd135af751f`
 
 ## 1. Objetivo e limites de responsabilidade
 
@@ -146,7 +146,7 @@ A autorização deve verificar simultaneamente a permissão do utilizador e a at
 
 ## 10. Dependência de integração
 
-Este trabalho é inicialmente uma branch empilhada sobre o PR #38, porque o PR introduz o catálogo, as compras e o serviço de stock que serão extraídos. O PR #38 deve ser integrado primeiro; depois a base deste PR deve ser atualizada para `main` e os testes executados novamente. Nenhuma destas etapas autoriza alterações diretas à `main`.
+Este parágrafo descreve a estratégia original de integração e está mantido apenas como histórico: a PR #38 já foi integrada na main. As próximas alterações devem partir da main actual, seguir PR própria e passar pelos critérios de aceitação acima. A integração da base não significa que toda a evolução multi-armazém ou a migração do legado esteja concluída.
 
 ## Estado da arquitectura — reconciliação (2026-12-30)
 
