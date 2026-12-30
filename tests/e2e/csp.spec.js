@@ -123,6 +123,15 @@ test('módulos autenticados recebem nonce CSP após login e provisionamento real
 test('browser envia uma violação CSP real ao endpoint de relatórios', async ({ page }) => {
     await page.goto('/login', { waitUntil: 'load' });
 
+    const violacaoPromise = page.evaluate(() => new Promise((resolve) => {
+        document.addEventListener('securitypolicyviolation', (evento) => {
+            resolve({
+                diretiva: evento.violatedDirective,
+                disposicao: evento.disposition,
+            });
+        }, { once: true });
+    }));
+
     const respostaRelatorioPromise = page.waitForResponse((resposta) => {
         const url = new URL(resposta.url());
 
@@ -130,15 +139,20 @@ test('browser envia uma violação CSP real ao endpoint de relatórios', async (
             && resposta.request().method() === 'POST';
     });
 
-    // Em Report-Only o browser executa o código, mas deve emitir o relatório.
+    // Um bloco de estilo sem nonce viola style-src mesmo quando inserido no DOM.
+    // Em Report-Only o estilo pode aplicar-se, mas o browser deve reportar a violação.
     await page.evaluate(() => {
-        const script = document.createElement('script');
-        script.textContent = 'window.__cspRelatorioE2E = true;';
-        document.head.append(script);
+        const estilo = document.createElement('style');
+        estilo.textContent = 'body { --csp-e2e-report: 1; }';
+        document.head.append(estilo);
     });
+
+    const violacao = await violacaoPromise;
+    expect(violacao.diretiva).toContain('style-src');
+    expect(violacao.disposicao).toBe('report');
 
     const respostaRelatorio = await respostaRelatorioPromise;
 
     expect(respostaRelatorio.status()).toBe(204);
-    expect(await page.evaluate(() => window.__cspRelatorioE2E)).toBe(true);
+    expect(respostaRelatorio.request().headers()['content-type']).toContain('application/csp-report');
 });
