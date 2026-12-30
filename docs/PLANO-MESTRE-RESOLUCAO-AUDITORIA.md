@@ -511,3 +511,38 @@ A documentação de deployment e CORE-07 já estabelece bons requisitos e um pro
 
 ### Conclusão
 Há boas salvaguardas de integridade e um script especializado de verificação MySQL, mas esse script não corre no CI e tem risco destrutivo se apontado para a base errada. O backfill de stock não está dimensionado para grandes volumes e a primeira migração de fotos não confirma checksum antes de apagar a origem. Não foi executado qualquer script, migration, rollback, dump ou alteração de dados nesta auditoria. Nenhuma alteração funcional foi feita.
+
+
+## 13. Auditoria — integridade referencial entre módulos e tenants (30/12/2026)
+
+### Protecções positivas verificadas
+- Armazém: migrations 2026-11-17, 2026-11-18 e 2026-11-19 adicionam FKs compostas com `empresa_id` para transferências, armazéns origem/destino, produtos, linhas, receções, inventários, saldos e movimentos. Também validam dados existentes antes de aplicar constraints e bloqueiam a migration se encontrarem vínculos cruzados.
+- Armazém: receção parcial inclui `transferencia_id` na linha de receção e FK composta que obriga a receção e linha referenciada a pertencerem à mesma transferência e empresa.
+- Estúdio: migration 2026-11-17 adiciona triggers INSERT/UPDATE na pivot `projeto_musical_fatura`, validando que projeto e fatura pertencem à mesma empresa em SQLite e MySQL. A service `FaturacaoEstudioService::registrarRecibo` valida que a fatura pertence ao projeto e empresa antes de emitir e associar recibo.
+- Faturação: `CompraService::criarRascunho` procura fornecedor e produtos por `empresa_id`, activos e válidos; `receber` recarrega compra por empresa, bloqueia e volta a validar produtos; pagamento volta a carregar compra por empresa e usa chave idempotente única por empresa. `FaturaService` valida cliente contra empresa e `ValidacaoLinhas` valida linhas/produtos com empresa.
+- Atelier: FormRequests e serviços inspeccionados validam cliente/produto/responsável dentro da empresa em fluxos de criação; a relação de pedidos e documentos é tenant-scoped na aplicação.
+
+### Lacunas de defesa em profundidade
+- Compras: migration 2026-11-13 cria FKs independentes em `compras` (empresa/fornecedor), `compra_linhas` (empresa/compra/produto) e `compra_pagamentos` (empresa/compra). Não cria FKs compostas que garantam empresa igual entre pai e referência. Os serviços validados impedem os fluxos normais inspeccionados, mas escrita directa/novo caller pode criar linha ou pagamento cruzado.
+- Atelier: `atelier_pedidos` tem FK independente para `empresa_id` e `cliente_id`; `medida_id`, `responsavel_id`, `fatura_id` e recibos também são FKs individuais. Não há constraint composta visível que obrigue cada referência ao mesmo tenant. `atelier_pedido_materiais` liga só por `pedido_id`; herda tenant via pedido, mas não contém `empresa_id`.
+- Estúdio: `projetos_musicais` tem `empresa_id` e FK simples para cliente/utilizadores. `sessoes_estudio` tem `empresa_id` e FKs simples para sala, cliente, projeto e engenheiro. Os FormRequests/serviços validam no fluxo normal, mas a BD não força a igualdade de tenant para todas essas relações.
+- Estúdio: pivot `projeto_musical_fatura` tem triggers de mesma empresa; pivot `projeto_musical_recibo` só tem FKs simples e unicidade do par, sem `empresa_id` nem trigger de correspondência projeto↔recibo. O serviço actual emite o recibo a partir de fatura do mesmo projeto, mas outro caller/escrita directa não tem esta defesa DB.
+- Faturação: documento fiscal/cliente/serie/linhas continuam com várias FKs individuais; serviços validam tenant, mas a base não aplica uma constraint composta uniforme para cada associação. Evidência anterior: ausência de constraints compostas entre empresa do documento e cliente/série/documento de origem.
+- As pesquisas de testes identificaram cobertura de isolamento geral, compra com fornecedor de outra empresa e constraints fortes de abatimentos/Armazém; não foi localizada cobertura negativa completa para todas as combinações acima. Não concluir ausência absoluta de testes sem pesquisa adicional.
+- `CompraService` valida fornecedor e produto por empresa; teste `CompraFornecedorTest` inclui fornecedor de outra empresa recusado. Não é prova de que produto cruzado, linha/pagamento manipulados e todos os caminhos internos estejam cobertos.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| TEN-REL-01 | P1 | Pendente | Criar matriz completa de relações por módulo: pai, filho, tenant, referência, regra e protecção (serviço, request, FK composta/trigger). |
+| TEN-REL-02 | P1 | Pendente | Acrescentar constraints compostas nas compras: compra↔fornecedor, linha↔compra/produto e pagamento↔compra, após validar e reconciliar dados existentes. |
+| TEN-REL-03 | P1 | Pendente | Proteger Atelier pedidos: cliente, medida, responsável e documentos têm de pertencer à empresa do pedido; definir FKs/índices compostos ou triggers suportados. |
+| TEN-REL-04 | P1 | Pendente | Proteger Estúdio projectos/sessões: cliente, sala, utilizadores e projecto têm de corresponder ao tenant; validar e só depois adicionar constraints. |
+| TEN-REL-05 | P1 | Pendente | Proteger pivot `projeto_musical_recibo` com validação de empresa entre projeto e recibo, seguindo padrão de trigger/FK e incluindo SQLite/MySQL. |
+| TEN-REL-06 | P1 | Pendente | Rever todas as relações Faturação (documentos, linhas, cliente, série, origem e recibos) e uniformizar defesa DB sem quebrar imutabilidade/histórico. |
+| TEN-REL-07 | P2 | Pendente | Criar testes negativos por relação: duas empresas A/B, tentar associar cada entidade de B a pai de A por HTTP, serviço e escrita DB directa. |
+| TEN-REL-08 | P2 | Pendente | Verificar índices compostos e compatibilidade real MySQL/SQLite; constraints devem ser verificadas após upgrade e instalação limpa. |
+| TEN-REL-09 | P2 | Pendente | Definir política para integridade de actor/responsável: user_id tem de pertencer à empresa do registo, incluindo histórico e utilizadores desactivados. |
+
+### Conclusão
+Armazém apresenta a protecção de integridade referencial mais completa ao nível da BD. Faturação e serviços de negócio têm validações de tenant importantes, mas compras, Atelier e Estúdio ainda dependem em várias relações de validação aplicacional, sem constraint composta equivalente. Não foi demonstrada exploração nem corrupção em produção; são lacunas de defesa em profundidade e cobertura. Nenhum dado foi alterado e nenhum teste foi executado nesta etapa.
