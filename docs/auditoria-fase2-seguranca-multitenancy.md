@@ -190,3 +190,12 @@ A leitura adicional de `SubscricaoService::gerarRenovacao()`, `criarPagamento()`
 6. Acrescentar testes para: alteração de módulos após contratação; renovação sem alterações; alteração imediatamente antes/depois da criação da referência; alteração durante pagamento pendente; confirmação duplicada; preço configurado como `contratado` e `atual`; e migração de subscrições antigas.
 
 **Estado:** comportamento de reposição do snapshot confirmado por leitura de código; não corrigido. O valor dos módulos adicionais e a data de eficácia ainda carecem de decisão comercial. Nenhum teste foi executado nesta revisão.
+
+#### Rastreio dos pontos de escrita e intenção do snapshot
+
+- A pesquisa de referências a `definirServicos()` encontrou a gestão interactiva em `ServicoController::atualizar()`; o método delega a persistência em `Empresa::definirServicos()`.
+- `RegistoEmpresaService::registar()` usa `Empresa::aderirServicos()` para a configuração inicial da empresa. Nas pesquisas efectuadas não foi identificado outro fluxo de negócio que sincronize a selecção de módulos para `Subscricao::servicos`. Trata-se de pesquisa estática por referências e padrões, não de prova formal de inexistência de escrita indirecta.
+- A migration `2026_10_12_000001_add_snapshot_to_subscricoes_table.php` documenta expressamente que o snapshot de período, limites e serviços existe para impedir que alterações futuras ao plano modifiquem retroactivamente uma subscrição já comprada; também preenche os snapshots existentes a partir do plano associado.
+- Por isso, não se deve corrigir a divergência simplesmente substituindo o snapshot histórico pelo estado actual da empresa. A solução deve preservar os termos originais da compra e registar alterações posteriores como adendas/versões contratuais, com efeito temporal e preço definidos. A confirmação de um pagamento deve referir-se à versão contratual associada àquela cobrança.
+
+**Implicação arquitectural:** manter a fotografia histórica da compra e criar um registo versionado de alterações de módulos é mais seguro do que reutilizar `Subscricao::servicos` como se fosse simultaneamente histórico imutável e configuração dinâmica. Esta é uma recomendação de desenho, ainda não implementada.
