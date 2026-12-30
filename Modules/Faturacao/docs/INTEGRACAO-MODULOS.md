@@ -43,3 +43,17 @@ As notas de crédito/débito preservam a classificação e o preço base das lin
 ## Regra de evolução
 
 Alterações à API pública devem ser compatíveis com os módulos consumidores e acompanhadas de testes de integração que cubram Faturação, Atelier, Estúdio e o isolamento entre empresas.
+
+## Estado de integração e bloqueios (2026-12-30)
+
+O contrato `FaturacaoGateway` é a fronteira central que os módulos consumidores devem utilizar. Não criar emissão fiscal paralela em Atelier, Estúdio ou outros módulos.
+
+As limitações abaixo permanecem deliberadas e devem ser tratadas como bloqueios de submissão AGT, não como simples tarefas de interface:
+
+- FA e relação com a factura final/abatimento não estão concluídas nem homologadas.
+- RC permanece bloqueado enquanto não houver decisão oficial sobre o payload divergente.
+- O bloco SAF-T `Payments` não está concluído; períodos com recibos não devem ser exportados como conformes.
+- A classificação fiscal dos produtos e a origem dos campos obrigatórios devem continuar a ser explícitas e congeladas no snapshot, sem inferências a partir do cadastro actual.
+- Testes locais/CI não substituem ensaios com credenciais e respostas reais do ambiente HML.
+
+A PR #246 foi fechada sem merge e não deve ser citada como implementação integrada de centralização dos saldos fiscais por linha. A consolidação normativa/documental da PR #237 foi integrada, mas não equivale à conclusão técnica dos bloqueios fiscais.
