@@ -249,6 +249,8 @@ imutáveis e reconciliação auditável; e acrescentar testes de integração e
 concorrência. Não tratar uma referência apagada como dinheiro devolvido, nem
 marcar um pagamento como reembolsado sem confirmação/evidência externa.
 
+**Cobertura de testes a completar:** existem testes do serviço para rejeição de montantes inferiores/superiores e testes da inbox para webhook válido, duplicado byte-a-byte, ilegível e falhas de fila. Na suite inspeccionada não encontrei um teste ponta-a-ponta que envie um webhook com montante divergente e confirme simultaneamente o estado `rejeitado`, a preservação do pagamento como `pendente` e a necessidade de revisão. Também falta testar a mesma notificação com serialização JSON diferente. Estes são gaps de cobertura, não prova de falha do comportamento implementado.
+
 **Limite da evidência:** esta conclusão resulta da inspecção estática do código
 e dos testes existentes em `main`. Não prova ausência de funcionalidades
 operadas fora da aplicação e não substitui ensaios com sandbox/credenciais reais
