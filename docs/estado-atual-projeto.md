@@ -785,3 +785,32 @@ Não foi localizado fluxo normal de eliminação física de utilizador, saída v
 5. **P2 — revisão de acesso global:** acrescentar inventário/relatório de superadministradores activos e eventos de criação, desactivação, alteração e recuperação; verificar que nenhum fluxo público ou mass assignment pode definir `is_super_admin`.
 
 **Conclusão:** o modelo distingue correctamente identidade global e identidade tenant e protege a atribuição massiva do privilégio superadmin. A gestão global existente é limitada ao ciclo de vida da Empresa; não há mecanismo explícito de recuperação do Administrador tenant nem procedimento de emergência para perda de todas as contas superadmin. A regra do último Administrador está no serviço, mas carece de teste dedicado localizado. Auditoria estática; não foram executados testes nem alterado código funcional.
+
+
+## Nova auditoria — permissões delegadas e persistência de concessões
+
+### Controlos confirmados
+
+- O Core desactiva o callback automático de autorização do Spatie e instala `ResolverAutorizacao` em `Gate::before`. Permissões catalogadas exigem conta activa, contexto de empresa igual a `User.empresa_id` e permissão herdada de papel ou concessão individual autorizada. Permissões directas atribuídas ao utilizador pelo Spatie são ignoradas. Abilities não catalogadas continuam para Policies/Gates Laravel.
+- O catálogo distingue permissões delegáveis (`utilizadores.ver`, `utilizadores.convidar`, `utilizadores.gerir`), não delegáveis (`utilizadores.permissoes.delegar`) e reservadas (gestão da empresa/serviços e reset 2FA). O resolvedor aplica o teto `PERMISSOES_POR_PAPEL` mesmo quando uma permissão foi atribuída directamente ao papel; Operador não ganha gestão por receber pivot indevido.
+- `ServicoConcessaoPermissoes` bloqueia a empresa, relê actor e destinatário sob lock, exige actor activo com capacidade de delegar e possuir a permissão delegada, impede auto-concessão, destinatário inactivo/Admin, permissão fora do catálogo e capacidades acima do teto do papel. Concessão e revogação registam actor, motivo/tempo e evento de auditoria.
+- A tabela `concessoes_permissoes` tem uma linha actual por empresa/utilizador/permissão, estado activa/revogada, actor e datas. A migração de integridade valida dados históricos antes de aplicar FKs compostas para garantir que destinatário, concedente e revogador pertencem à mesma empresa. O concedente/revogador têm RESTRICT para preservar referência de auditoria; destinatário tem cascade.
+- Testes localizados cobrem permissão directa Spatie ignorada, ausência de tenant, concessão activa/revogada, capacidades reservadas/não delegáveis, teto do Operador, tentativa de auto-concessão, isolamento entre empresas e fluxos HTTP de concessão/revogação. A migração de integridade tem testes para destinatário e concedente de outro tenant. Estes testes foram localizados no código, não executados nesta auditoria.
+
+### Persistência após alteração de papel ou estado
+
+- A desactivação de utilizador muda `ativo=false` e revoga tokens Sanctum, mas não revoga nem suspende linhas em `concessoes_permissoes`. O resolvedor nega todas as permissões catalogadas enquanto a conta está inactiva, pelo que a concessão não permite acesso durante a desactivação.
+- A reactivação torna novamente elegível a avaliação de permissões. Concessões ainda activas podem voltar a conceder capacidades se o papel actual voltar a estar dentro do respectivo teto. Não foi localizada expiração temporal automática nem revogação em massa associada à desactivação.
+- A mudança de papel também não revoga concessões individuais. O resolvedor aplica o teto actual e nega uma capacidade se o novo papel não a puder ter; se o utilizador voltar a um papel compatível, a concessão antiga pode voltar a produzir efeito. Isto não contorna o teto actual, mas pode surpreender um administrador e reactivar autoridade anteriormente concedida sem nova aprovação.
+- `conceder()` usa `updateOrCreate` para reactivar a linha existente e substituir o concedente/motivo/data; o histórico das concessões e revogações depende dos eventos de auditoria, não de uma tabela append-only de versões da concessão. A tabela guarda apenas o estado corrente.
+- A revogação revalida o actor delegador e o tenant sob lock, mas não exige que o destinatário esteja activo, o que permite limpar concessões de contas inactivas. A autorização é verificada em tempo real no resolvedor; não depende de cache de concessão persistido.
+
+### Decisões e prioridades
+
+1. **P1 — definir semântica de desactivação/reactivação:** decidir se desactivar utilizador deve revogar todas as concessões individuais (recomendação conservadora para contas privilegiadas) ou apenas suspendê-las e exigir reaprovação explícita na reactivação. A decisão deve ser aplicada no mesmo fluxo transaccional de desactivação e auditada.
+2. **P1 — definir semântica de mudança de papel:** ao reduzir autoridade, revogar concessões que deixem de caber no novo papel ou marcá-las suspensas, sem reactivação automática numa futura promoção. Não basta depender apenas do teto dinâmico se o requisito for consentimento renovado.
+3. **P2 — histórico imutável:** avaliar separar estado actual da concessão de eventos append-only (concedida, revogada, reactivada, suspensa por mudança de papel, restaurada), com actor, motivo e valores antes/depois. Hoje a auditoria de actividade regista operações, mas a linha actual é actualizada.
+4. **P2 — expiração e revisão:** decidir se concessões devem ter `expira_em`, revisão periódica, e alertas para permissões de gestão/convidar. O motivo é opcional e não há prazo automático na implementação inspeccionada.
+5. **P2 — testes de transição:** acrescentar testes para concessão activa → desactivação → reactivação, mudança de papel incompatível → papel compatível, re-concessão/actualização de actor, concorrência concessão vs mudança de papel e remoção de utilizador concedente com FKs RESTRICT.
+
+**Conclusão:** a autorização efectiva é fail-closed, tenant-scoped e limitada por papel; permissões directas do Spatie não contornam o Core. A lacuna não é uma escalada directa: concessões individuais permanecem activas durante desactivação/mudança de papel e podem voltar a valer quando a conta/papel se tornam compatíveis. A política de suspensão/revogação e reaprovação precisa de decisão explícita. Auditoria estática; não foram executados testes nem alterado código funcional.
