@@ -496,3 +496,38 @@ A pesquisa estática encontrou no SAF-T uma fronteira explícita por empresa e a
 **Conclusão:** a opção de entidade de operadora dedicada continua a ser a mais correcta semanticamente, mas requer que o contrato de emissão, séries, arquivo de chaves, SAF-T e autorização aceitem uma identidade de emitente que não é tenant cliente. Um tenant reservado reutilizaria melhor o motor actual, mas teria de ser uma excepção de plataforma protegida em todos estes fluxos; não é uma solução apenas de configuração.
 
 **Estado:** leitura estática dos serviços de assinatura, arquivo de chaves, pedido de séries AGT, exportação/pré-validação SAF-T, job e controller web concluída. Relatórios financeiros gerais ainda não auditados. Nenhum código funcional alterado e nenhum teste executado nesta etapa.
+
+
+#### Auditoria complementar — dashboards, relatórios e visibilidade financeira das subscrições (30/12/2026)
+
+**1. Dashboard Core (`PainelController`)**
+
+- O dashboard obtém a empresa exclusivamente de `auth()->user()->empresa`. Se existir empresa, os KPIs de facturação consultam `Fatura` no tenant corrente, estado `emitida` e período mensal; as facturas recentes também usam o tenant scope. Os pedidos e sessões seguem a mesma lógica de contexto empresarial.
+- Se não existir empresa (conta de superadmin/plataforma), os KPIs permanecem no valor neutro `—`/"Dados indisponíveis", as listas ficam vazias e não há agregação de dados de tenants. Isto é uma protecção útil contra mistura de dados, mas significa que o painel actual não apresenta receita da operadora nem pagamentos de subscrições.
+- A view usa `$tem = fn (...) => ! $empresa || ...`; por isso a conta sem empresa considera todos os serviços visíveis para efeitos de apresentação. O botão "Nova fatura" pode aparecer se a rota existir, apesar de o superadmin não ter contexto de tenant para emitir uma factura normal. A rota de negócio continua sujeita a middleware de tenant/subscrição. Rever a UX do painel de plataforma para não sugerir uma acção indisponível e, futuramente, mostrar indicadores próprios da operadora em área separada.
+- O KPI "Faturado este mês" soma `Fatura.valor_total` emitida; não é uma métrica de dinheiro recebido nem de receita contabilística. Não deve ser reutilizado como total de pagamentos ProxyPay/subscrições.
+
+**2. Subscrições e pagamentos**
+
+- As rotas web de Subscrições estão sob `auth` + `tenant`; destinam-se ao tenant cliente: consultar planos, iniciar subscrição, gerir renovação e consultar o seu pagamento pendente. Não foi encontrado dashboard global nem endpoint web de listagem de pagamentos para superadministradores.
+- `Pagamento` e `Subscricao` usam `BelongsToTenant`; `Pagamento.empresa_id` identifica o tenant comprador. O `PagamentoService::confirmar()` usa `semTenant()` de forma explícita para processar webhook/manual, bloqueia confirmação duplicada sob lock e activa a subscrição do tenant. O bypass é interno ao serviço e não constitui um relatório autorizado para a plataforma.
+- O controller web de Subscrições não mostra valores globais. A confirmação manual está documentada como comando operacional e não como interface de relatório; a pesquisa desta etapa não encontrou um painel financeiro de operador.
+- Assim, os pagamentos confirmados são a fonte operacional para conciliação de cobranças, mas não são por si só documentos fiscais nem um relatório de receita. A futura área de operador deve distinguir referências criadas, pagamentos pendentes, confirmados, falhados, expirados, cancelamentos e reembolsos; usar valores em AOA por moeda/estado/data; e ligar cada pagamento ao documento emitido pela Faturação, sem somar valores duplicados.
+
+**3. Relatórios e exportações encontrados**
+
+- A auditoria identificou relatório/exportação de stock no Armazém, mas não é um relatório financeiro da operadora: ambos filtram explicitamente por `request.user()->empresa_id` e aplicam o mesmo filtro ao armazém/produto.
+- O SAF-T já foi auditado separadamente: é por emitente/empresa, snapshots e pasta por `empresa_id`, e não deve ser tratado como relatório agregado da plataforma.
+- A pesquisa estática por controllers/serviços de relatórios financeiros em Faturação e Subscrições não encontrou um módulo global de relatórios de pagamentos/receita. Isto é uma conclusão limitada aos caminhos e padrões pesquisados; não equivale a uma prova de inexistência de qualquer relatório externo ou manual.
+
+**4. Requisitos para futura área financeira da operadora (não implementados)**
+
+1. Criar área de plataforma dedicada, acessível apenas a superadministradores activos, fora das rotas tenant de negócio; manter autenticação forte, autorização de serviço e `PlatformAuditLogger`.
+2. Separar métricas: cobranças emitidas pelo gateway, pagamentos confirmados, documentos fiscais emitidos, valores liquidados pelo fornecedor e reembolsos. Não chamar "receita recebida" a referências ou facturas ainda não pagas.
+3. Agregar apenas `Pagamento` da subscrição SaaS, sempre com `empresa_id` do tenant comprador preservado; nunca incluir facturas/pagamentos comerciais internos dos tenants.
+4. Para cada pagamento, mostrar tenant, plano/contrato vigente, módulo(s) contratados, gateway, referência, montante/moeda, timestamps, estado de reconciliação e documento fiscal associado.
+5. Suportar filtros de período, estado, gateway e tenant; exportações com controlo de acesso, auditoria, limites e protecção contra fórmulas CSV.
+6. Ligar o pagamento ao documento fiscal da operadora através de relação idempotente e imutável, mantendo o adquirente como tenant comprador e os snapshots fiscais do documento.
+7. Não expor o `semTenant()` de processamento como padrão de consulta. Criar repositórios/serviços de plataforma com consultas explícitas, campos mínimos, paginação, auditoria e testes negativos de isolamento.
+
+**Estado:** dashboard tenant verificado; conta superadmin não agrega dados dos tenants e não apresenta métricas da operadora; rotas web de subscrição são tenant-scoped; relatório de stock do Armazém mantém filtro de empresa; não foi localizado painel global de pagamentos/receita. Nenhum código funcional alterado e nenhum teste executado nesta etapa.
