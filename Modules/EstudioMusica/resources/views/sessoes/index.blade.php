@@ -7,11 +7,14 @@
 <div data-estudio-form-toggle data-estudio-form-inicial="{{ $projetoPreSelecionado || $errors->any() || old('sala_estudio_id') ? 'true' : 'false' }}" class="space-y-6">
     <div class="flex items-center justify-between">
         <h1 class="text-lg font-semibold text-slate-900 dark:text-zinc-100">Sessões de Estúdio</h1>
-        <button type="button" data-estudio-form-alternar aria-expanded="{{ $projetoPreSelecionado || $errors->any() || old('sala_estudio_id') ? 'true' : 'false' }}" class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">
-            Agendar sessão
-        </button>
+        @can('estudiomusica.gerir-sessoes')
+            <button type="button" data-estudio-form-alternar aria-expanded="{{ $projetoPreSelecionado || $errors->any() || old('sala_estudio_id') ? 'true' : 'false' }}" class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500">
+                Agendar sessão
+            </button>
+        @endcan
     </div>
 
+    @can('estudiomusica.gerir-sessoes')
     <form data-estudio-formulario @if (! ($projetoPreSelecionado || $errors->any() || old('sala_estudio_id'))) hidden @endif method="POST" action="{{ route('estudiomusica.sessoes.store') }}"
           class="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3 dark:bg-zinc-900 dark:border-zinc-800">
         @csrf
@@ -55,6 +58,7 @@
             Confirmar
         </button>
     </form>
+    @endcan
 
     <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:bg-zinc-900 dark:border-zinc-800">
         <table class="min-w-full divide-y divide-slate-200 text-sm dark:divide-zinc-800">
@@ -97,10 +101,13 @@
                         </td>
                         <td class="space-y-1 px-4 py-2 text-right">
                             @if ($sessao->estado === 'agendada' || $sessao->estado === 'confirmada')
+                                @can('estudiomusica.checkin-checkout')
                                 <form method="POST" action="{{ route('estudiomusica.sessoes.check-in', $sessao) }}" class="inline">
                                     @csrf
                                     <button type="submit" class="text-xs text-indigo-600 underline">check-in</button>
                                 </form>
+                                @endcan
+                                @can('estudiomusica.gerir-sessoes')
                                 <form method="POST" action="{{ route('estudiomusica.sessoes.cancelar', $sessao) }}" class="inline"
                                       data-confirmar="Cancelar esta sessão?">
                                     @csrf
@@ -117,16 +124,21 @@
                                         <button type="submit" class="rounded-md bg-slate-900 px-2 py-1 text-xs text-white hover:bg-slate-700">Guardar</button>
                                     </form>
                                 </details>
+                                @endcan
                             @elseif ($sessao->estado === 'em_curso')
+                                @can('estudiomusica.checkin-checkout')
                                 <form method="POST" action="{{ route('estudiomusica.sessoes.check-out', $sessao) }}" class="inline">
                                     @csrf
                                     <button type="submit" class="text-xs text-indigo-600 underline">check-out</button>
                                 </form>
+                                @endcan
                             @elseif ($faturavel)
+                                @can('estudiomusica.checkin-checkout')
                                 <form method="POST" action="{{ route('estudiomusica.sessoes.faturar', $sessao) }}" class="inline">
                                     @csrf
                                     <button type="submit" class="text-xs text-indigo-600 underline">Faturar</button>
                                 </form>
+                                @endcan
                             @endif
                         </td>
                     </tr>
