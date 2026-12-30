@@ -103,3 +103,36 @@ A leitura das validações de upload confirma limites por ficheiro/pedido, mas n
 
 **Não alterar nesta fase:** definir quotas exige decisão comercial (unidades, limites por plano, tratamento de ficheiros derivados/previews e retenção), instrumentação de consumo por empresa, reconciliação com ficheiros existentes e enforcement transaccional/concorrente. Não apagar nem mover ficheiros para simular uma quota.
 
+
+
+### Auditoria de bypass — criação de utilizadores e emissão de facturas (30/12/2026)
+
+Foram pesquisados os pontos de escrita no código da branch `main` (commit de referência `6e65326a3cc4e71678517552e2bd03aee034c88e`) e os serviços/rotas relevantes foram lidos integralmente ou nas secções de escrita.
+
+#### Utilizadores
+
+- A pesquisa encontrou duas criações de utilizadores de negócio fora dos testes: `RegistoEmpresaService::registar()` e `ConviteService::aceitar()`.
+- O registo público cria uma empresa nova, um primeiro Administrador e inicia o período experimental numa única transacção. Este primeiro utilizador é o bootstrap da empresa; não existe ainda um plano/subscrição activo a aplicar-lhe o limite de utilizadores. A rota pública tem `throttle:5,10` por IP. A quota do trial aplica-se às vagas adicionais.
+- A criação subsequente é feita por `ConviteService`: valida permissão e papel, bloqueia a linha da empresa, conta utilizadores activos e convites pendentes, e volta a verificar o limite ao aceitar o convite. O convite pendente é contado na emissão para reservar a vaga.
+- A reactivação de conta passa por `UtilizadorController::alternarAtivo()`; a alteração e a contagem do limite são serializadas por bloqueio da empresa dentro da transacção.
+- A API versionada do Core expõe dados da empresa e gestão de tokens; a API versionada da Faturação encontrada é apenas `GET /api/v1/faturacao/faturas`. Não foi encontrado endpoint API de criação de utilizadores nem de emissão fiscal.
+- Pesquisas por `User::forceCreate`, `User::firstOrCreate`, `User::updateOrCreate`, `DB::table('users')->insert` e relações `utilizadores()->create` não revelaram outro caminho de escrita de utilizadores de negócio. Esta é uma pesquisa estática por padrões, não uma prova formal de inexistência de qualquer escrita indirecta.
+
+#### Facturas
+
+- A criação de rascunhos é centralizada em `FaturaService::criarRascunhoTipo()`; valida tenant/cliente/linhas e grava o rascunho, mas não consome quota mensal nessa fase.
+- A emissão é centralizada em `FaturaService::emitir()`: relê a factura com `lockForUpdate()`, devolve imediatamente se já estiver emitida, chama `GuardaEmissao::garantir()` e `garantirLimiteMensalFaturas()` antes de atribuir número e assinar.
+- A emissão de FA também passa pelo mesmo serviço e, portanto, pelo mesmo limite mensal de facturas emitidas.
+- A rota API de Faturação encontrada é somente de leitura. Não foi encontrado caminho alternativo de emissão por controller/API; os módulos consumidores usam os serviços/gateway centrais.
+- O limite mensal aplica-se a documentos emitidos, não a rascunhos. É necessário confirmar que esta distinção corresponde à regra comercial pretendida.
+
+#### Cobertura de testes e concorrência
+
+- Existe `LimiteMensalFaturasTest` para as regras de limite mensal.
+- A emissão concorrente de facturas tem testes reais em MySQL já registados na auditoria anterior.
+- A pesquisa não encontrou teste de concorrência real em MySQL para duas operações simultâneas de convite/aceitação ou reactivação na última vaga de utilizadores.
+- O bloqueio da empresa sugere serialização correcta, mas não substitui o teste com processos independentes e motor MySQL real. Não foi executado qualquer teste nesta revisão.
+
+#### Estado
+
+Não foi identificado, nos padrões e caminhos inspeccionados, um bypass directo de criação de utilizadores ou de emissão fiscal. A criação inicial do primeiro Administrador é uma excepção de bootstrap deliberada; a API de negócio identificada é de leitura. Permanecem por fechar os testes concorrentes de utilizadores, a confirmação comercial de que rascunhos não contam para quota e a revisão exaustiva de todos os pontos de escrita indirectos.
