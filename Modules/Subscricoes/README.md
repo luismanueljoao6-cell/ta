@@ -329,3 +329,22 @@ A leitura de `SubscricaoService`, `PagamentoService`, dos modelos e dos testes c
 5. **Sem histórico de preço de referência externa:** o valor local fica congelado, mas a validação com a ProxyPay real continua pendente; é necessário confirmar que o montante apresentado/cobrado pelo fornecedor corresponde ao valor persistido e que os eventos reais trazem o valor esperado.
 
 **Conclusão:** a cobrança base e a duração de uma compra iniciada estão protegidas contra alterações posteriores do plano, e a extensão/idempotência estão cobertas por testes existentes. O que falta não é corrigir uma divergência demonstrada nesse caminho; é desenhar histórico contratual, tarifário modular, alteração de preço com consentimento, prorrata e reconciliação real do montante com o gateway. Não foram alterados fluxos funcionais nesta auditoria.
+
+
+## Gestão dos módulos durante o contrato (auditoria complementar de 30/12/2026)
+
+A revisão cruzada de `ServicoController`, `Empresa::definirServicos()`, `SubscricaoService`, `PagamentoService`, `PlanoController`, interface de planos e testes confirmou:
+
+- O Core permite ao Administrador escolher a lista activa de serviços, com dependências automáticas (Atelier/Estúdio incluem Faturação). Remover um serviço desactiva-o sem apagar os dados; voltar a aderir reactiva o registo.
+- A subscrição continua a ser criada a partir de um dos quatro pacotes fixos do `PlanosSeeder`: Faturação (5.500 AOA), Faturação + Atelier (11.000 AOA), Faturação + Estúdio (12.000 AOA) e Completo (16.500 AOA), todos com 30 dias no seeder actual. Estes valores são hipóteses de lançamento, não um tarifário modular.
+- O teste `PacotesTest::test_pagar_um_pacote_menor_desativa_os_servicos_que_ficam_de_fora` confirma expressamente que comprar um pacote menor desactiva módulos activos fora desse pacote. O teste é coerente com o código actual, mas contradiz a decisão de produto de permitir combinação livre e gestão autónoma dos módulos.
+- `SubscricaoController::iniciar()` recebe apenas `plano_id`; não existe selecção de módulos, cotação por combinação, data efectiva, prorrata ou consentimento de alteração. A página diz “Podes mudar de plano a qualquer momento”, mas a operação é na realidade uma nova compra de pacote, não um fluxo completo de mudança contratual com acerto.
+- `PagamentoService::confirmar()` aplica `subscricao.servicos` (snapshot) ou, em subscrições antigas, `plano.servicos`, chamando `Empresa::definirServicos()`. Assim, se o Administrador activar/desactivar módulos depois de o pagamento pendente ter sido iniciado, a confirmação desse pagamento pode substituir a lista actual pela lista antiga do snapshot. O mesmo pode ocorrer na renovação, porque o pagamento é criado para a subscrição existente e a confirmação reaplica os seus serviços.
+- O Core regista a adesão em `empresa_servicos`, mas o modelo inspeccionado não mostra histórico de preço, origem contratual, versão, data efectiva de remoção/adição, valor cobrado por módulo ou vínculo a pagamento. A relação operacional de módulos activos não constitui histórico comercial.
+- A confirmação fecha subscrições anteriores activas da empresa e activa a subscrição paga, evitando manter duas subscrições activas simultaneamente. Contudo, isso não resolve a perda de alterações modulares feitas depois da criação do snapshot.
+
+### Requisito de desenho antes de corrigir
+
+Separar **direito de acesso ao módulo** de **termos comerciais pagos**. A lista operacional de módulos da empresa não deve ser substituída por um snapshot antigo durante uma confirmação. O contrato deverá guardar versões imutáveis da combinação, preço total, moeda, ciclo, limites, módulos e dependências, início/fim de vigência, estado de aceitação e actor. Uma alteração deve gerar uma nova versão/ajuste com cotação e regra comercial definida; o pagamento deve referenciar exactamente essa versão. É necessário decidir se a adição tem cobrança imediata proporcional, cobrança no próximo ciclo ou período experimental, e como funcionam remoção, reembolso/crédito e módulos dependentes. Até essa decisão, não alterar o comportamento fiscal nem a confirmação de pagamentos.
+
+**Prioridade:** P1 para impedir que a confirmação de uma compra/renovação reverta alterações de módulos feitas pelo Administrador; P1 de produto/arquitectura para desenhar tarifário modular e versionamento antes de activar cobrança individual por módulo. Sem alteração funcional nesta auditoria.
