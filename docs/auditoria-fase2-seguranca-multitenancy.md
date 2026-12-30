@@ -222,3 +222,26 @@ A leitura adicional de `SubscricaoService::gerarRenovacao()`, `criarPagamento()`
 - O scheduler está configurado para executar a rotina diária às 02:00 com `withoutOverlapping()`; isto não substitui a protecção por locks na BD nem prova que o scheduler/worker estejam operacionais no ambiente de destino.
 
 **Estado:** salvaguardas existentes e lacuna P2 documentadas. Nenhum código foi alterado e nenhum teste foi executado nesta revisão.
+
+
+#### Auditoria complementar — corrida na preparação de referências de pagamento (30/12/2026)
+
+**P2 — uma preparação ainda em curso pode ser descartada como abandonada e originar referências concorrentes.**
+
+Leitura estática de `SubscricaoService::iniciar()`, `descartarPreparacaoAbandonada()`, `pedirReferenciaAoGateway()` e `ReconciliarPagamentosCommand::descartarPagamentosSemReferencia()`:
+
+- A criação local do pagamento/subscrição ocorre numa transacção com lock da empresa, mas a chamada externa `gerarReferencia()` é feita depois do commit, sem manter um lock/lease que identifique a operação como ainda em curso.
+- A configuração `subscricoes.preparacao_abandonada_minutos` (mínimo 1; valor por omissão indicado no código como 2 minutos) permite que um segundo pedido de subscrição descarte um pagamento pendente sem referência e cancele a subscrição, enquanto a primeira chamada ao gateway ainda pode estar em execução.
+- Se a primeira chamada externa responder depois desse descarte, `pedirReferenciaAoGateway()` grava a referência externa sem voltar a verificar sob lock se o pagamento continua pendente e se a subscrição continua válida. O primeiro pedido pode assim devolver uma referência que já está expirada localmente, enquanto o segundo pedido criou outra cobrança.
+- A reconciliação diária/ periódica tem um caminho semelhante: `descartarPagamentosSemReferencia()` selecciona pagamentos pendentes sem referência com mais de 15 minutos e actualiza pagamento/subscrição sem uma transacção com locks e sem uma condição atómica que volte a confirmar a ausência de referência e o estado pendente. Pode concorrer com uma chamada externa demorada.
+
+**Impacto possível:** referências externas duplicadas ou uma referência entregue ao cliente depois de o pagamento ter sido invalidado localmente. Se houver pagamento efectivo numa referência já descartada, o webhook será recusado pela regra de estado e exigirá intervenção manual. A leitura estática confirma a janela de corrida, mas não demonstra que tenha ocorrido em produção nem que o gateway ultrapasse efectivamente os tempos configurados.
+
+**Correcção recomendada — não implementada nesta auditoria:**
+1. Modelar a preparação como estado explícito (por exemplo, `a_preparar`) com `lease_expires_at`, identificador/versão da operação e heartbeat; não inferir que um processo morreu apenas pela idade do registo.
+2. Antes de gravar/devolver a referência, reler pagamento e subscrição sob lock e confirmar que a operação/versão continua a ser a proprietária da preparação e que o pagamento continua elegível.
+3. Tornar a expiração/recolha atómica: transacção, locks em ordem consistente e revalidação de `estado = pendente` e `referencia_externa IS NULL` imediatamente antes da alteração.
+4. Quando o gateway já criou uma referência mas a operação perdeu a lease, tentar cancelar a referência remota e registar falha de cancelamento para reconciliação; nunca apresentar a referência ao cliente sem confirmar o estado local.
+5. Cobrir com testes concorrentes MySQL/processos independentes: gateway lento além do timeout de preparação, segundo pedido simultâneo, job de reconciliação durante a chamada, resposta tardia, cancelamento remoto falhado e webhook recebido para referência invalidada.
+
+**Estado:** risco P2 documentado por leitura estática; código não alterado; nenhum teste executado nesta revisão. A duração/timeout real das chamadas ao gateway e a ocorrência em produção não foram verificados.
