@@ -116,3 +116,14 @@ Em aberto por fase (detalhe em `docs/auditorias/`):
 - **CORE-03:** validar relatórios CSP reais no browser antes de promover qualquer módulo para `enforce`; a política 2FA por empresa está implementada, mas a obrigatoriedade por papel continua pendente; registo e convites ainda revelam se um e-mail já tem conta e o envio do convite continua síncrono.
 - **CORE-05:** permissões explícitas no Core, fallback por papel removido e Policies integradas. Resolver central do Gate, limites Admin, concessões individuais tenant-scoped, delegação com teto por papel, convites por papel e auditoria implementados na PR #139. A migração dos módulos de `papel:` para `permission:` está concluída: Armazém, Estúdio, Atelier e Faturação usam permissões explícitas. Depois de implantar esta versão, corre `php artisan core:provisionar-servicos` para provisionar as permissões da Faturação nas empresas existentes.
 - **CORE-06:** primeira rota de negócio integrada (`GET /api/v1/faturacao/faturas`); continuam pendentes contratos DTO/eventos entre módulos, política de descontinuação da rota legada e identificação/revogação de tokens por dispositivo.
+
+## Reconciliação documental (2026-12-30)
+
+- **Sessões web:** a lista e revogação de sessões por dispositivo estão implementadas pela PR #113, usando a tabela `sessions` do Laravel e limitando a consulta à própria conta. A referência antiga a “terminar todas as outras” não descreve a capacidade completa actual.
+- **Reposição 2FA:** a reposição administrativa segura, com reautenticação, isolamento por empresa e revogação das sessões web/tokens do alvo, foi integrada pela PR #111.
+- **Rotação:** códigos de recuperação 2FA podem ser verificados com `APP_PREVIOUS_KEYS` durante a rotação controlada, PR #110.
+- **CSP:** a PR #281 está integrada; nonce por resposta, isolamento por módulo e testes E2E estão no código. A validação de staging HTTPS continua pendente e módulos fora do Core ficam em Report-Only até auditoria/validação próprias.
+- **Permissões:** o catálogo central e os papéis operacionais avançaram nas PRs #257–#263. A issue #67 continua aberta para confirmar os critérios restantes de delegação individual e limites administrativos.
+- **API:** Sanctum e gestão de tokens estão integrados pelas PRs #126 e #130. Permanecem por decidir DTOs/eventos entre módulos, descontinuação da rota legada e identificação de tokens por dispositivo/app.
+
+Esta secção substitui apenas afirmações de estado contraditórias; os detalhes históricos e os critérios de segurança mantêm-se.
