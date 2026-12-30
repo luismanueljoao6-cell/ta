@@ -65,13 +65,24 @@ class CabecalhosDeSegurancaTest extends TestCase
             ->once()
             ->withArgs(fn ($mensagem, $contexto) => $mensagem === 'Violação de Content Security Policy reportada pelo browser.'
                 && $contexto['violacao']['violated-directive'] === 'script-src'
-                && $contexto['violacao']['blocked-uri'] === 'https://exemplo.test/recurso');
+                && $contexto['violacao']['blocked-uri'] === 'https://exemplo.test/recurso'
+                && $contexto['violacao']['source-file'] === 'https://app.test/assets/app.js'
+                && $contexto['violacao']['document-uri'] === 'https://app.test/faturacao/clientes'
+                && $contexto['violacao']['disposition'] === 'report'
+                && $contexto['violacao']['line-number'] === 27
+                && $contexto['violacao']['column-number'] === 9
+                && $contexto['violacao']['status-code'] === 200);
 
         $this->postJson('/api/csp-report', [
             'csp-report' => [
                 'violated-directive' => 'script-src',
                 'blocked-uri' => 'https://exemplo.test/recurso?token=nao-registar#fragmento',
-                'document-uri' => 'https://app.test/pagina?informacao=privada',
+                'source-file' => 'https://app.test/assets/app.js?versao=privada',
+                'document-uri' => 'https://app.test/faturacao/clientes?informacao=privada',
+                'disposition' => 'report',
+                'line-number' => 27,
+                'column-number' => 9,
+                'status-code' => 200,
                 'script-sample' => 'conteudo que nao deve ser registado',
             ],
         ])->assertNoContent();
