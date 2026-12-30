@@ -412,3 +412,30 @@ A auditoria só pode ser encerrada quando:
 - documentação, issues, runbooks e decisões estão sincronizados com o código.
 
 **Este documento é a âncora de trabalho, não um certificado de prontidão.** O projecto deve continuar a partir dos IDs e prioridades aqui definidos, sem reabrir auditorias já concluídas sem uma razão concreta ou evidência nova.
+
+
+## 10. Nova auditoria — eliminação de dados, restauro e evidência operacional (30/12/2026)
+
+### Evidência confirmada
+- `CicloDeVidaEmpresaService` bloqueia a linha da empresa, é idempotente, faz soft delete e revoga tokens Sanctum e sessões web da tabela configurada quando o driver é database. Restauro apenas remove `deleted_at`; não reemite tokens/sessões antigos. Os testes `CicloDeVidaEmpresaTest` cobrem preservação de dados, idempotência, login/tenant bloqueados, isolamento entre empresas e login após restauro. Foram localizados, mas não executados nesta ronda.
+- O controlador da plataforma chama `PlatformAuditLogger` em eliminação/restauro feitos pela interface. O logger exige superadministrador autenticado e grava o actor. Os comandos CLI `core:empresa-eliminar` e `core:empresa-restaurar` chamam directamente o serviço e não usam esse logger; o serviço apenas escreve Log warning com empresa_id, sem actor, motivo ou evidência de aprovação. Existe, portanto, diferença de auditabilidade entre UI e CLI.
+- O restauro volta a permitir login dos utilizadores existentes e pode revalidar convites pendentes, segundo o fluxo documentado. Não foi encontrado checklist que verifique subscrição, pagamentos, módulos, pendências fiscais, jobs, storage e estado de contactos antes de reabrir a empresa.
+- O comando Atelier `atelier:eliminar-dados-cliente` bloqueia cliente, impede apagar enquanto Outbox está em processamento, remove registos numa transacção e apaga ficheiros depois do commit. O comando ignora o booleano devolvido por `Storage::delete()`; os discos local/public têm `throw=false` e `report=false`. Uma falha de remoção pode, assim, não lançar excepção e o comando ainda imprimir sucesso. Não existe registo durável de ficheiro pendente nem reconciliador localizado.
+- O comando aceita caminhos legados sob `atelier/pedidos/` além do prefixo privado por empresa. Bloqueia caminhos absolutos e traversal e preserva caminhos ainda referenciados, mas a regra legada é ampla; deve ser restringida por inventário/migração de ownership antes de limpeza automática.
+- Existem testes para o caminho de sucesso, isolamento cross-tenant, Outbox em processamento, remoção de notificações e preservação de cliente/pedido. Corrige-se a nota anterior: há testes dedicados localizados em `CorrecoesAuditoria2Test` e `DadosNotificacaoClienteTest`; não foi localizada cobertura de falha real do filesystem, retorno false, retry/reconciliação, checksum pós-delete ou actor/auditoria CLI. Não foram executados nesta ronda.
+- `atelier:exportar-dados-cliente` valida empresa+cliente e filtra as relações, mas escreve JSON completo em stdout com destinatário, payload, resposta/erros do fornecedor e histórico de tentativas. O uso em shell pode redireccionar para ficheiro sem controlo de destino, cifragem, retenção ou trilho de auditoria no comando. O risco é operacional/privacidade, não foi demonstrada exposição pública.
+
+### Novos itens para a matriz
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| DATA-01 | P1 | Pendente | Fazer `Storage::delete()` verificar resultado/lançar erro e persistir remoções pendentes; não declarar sucesso enquanto existirem ficheiros por apagar. |
+| DATA-02 | P1 | Pendente | Criar reconciliador BD↔filesystem com retries, checksum/ownership, relatório por empresa e alertas. |
+| DATA-03 | P1 | Pendente | Restringir caminhos legados Atelier por inventário e ownership comprovado; nunca remover ficheiro órfão só porque tem prefixo legado genérico. |
+| DATA-04 | P1 | Pendente | Criar auditoria actor/motivo para comandos CLI sensíveis (eliminação/restauro empresa, exportação/eliminação de dados); separar identidade de operador e execução automatizada. |
+| DATA-05 | P1 | Pendente | Criar checklist e preflight de restauro de tenant: estado comercial/pagamentos, convites, utilizadores, módulos, jobs, ficheiros, fiscalidade e comunicação aos responsáveis. |
+| DATA-06 | P1 | Pendente | Proteger exportação de dados pessoais Atelier: destino privado, permissões, cifragem, retenção, expurgo e auditoria; evitar payload sensível em stdout por omissão. |
+| DATA-07 | P2 | Pendente | Testar falha/retorno false de storage, retry, idempotência, ficheiro partilhado, legado, checksum e reconciliação. |
+| DATA-08 | P2 | Pendente | Testar diferença de comportamento entre sessão database e outros drivers de sessão no bloqueio de tenant eliminado. |
+| DATA-09 | P2 | Pendente | Definir se convites pendentes voltam a valer após restauro; exigir revalidação/expiração e notificação quando apropriado. |
+
+**Limite:** esta é revisão estática. Nenhum comando de eliminação/restauro/exportação foi executado contra dados reais; nenhum teste foi executado nesta etapa. Não houve alteração funcional.
