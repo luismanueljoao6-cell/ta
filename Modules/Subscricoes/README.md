@@ -106,9 +106,7 @@ métodos alternativos" do pedido original), sem duplicar lógica.
 
 ## O que fica para depois (por desenho)
 
-- **Confirmação manual não tem UI própria ainda** — o método
-  `PagamentoService::confirmar($pagamento, [], $utilizadorAdmin)` já
-  suporta o caso de uso; falta o controller/rota de administração.
+- **Confirmação manual sem UI web dedicada** — existe o comando de suporte `php artisan subscricoes:confirmar-manual`, com operador, valor, comprovativo e justificação obrigatórios e registo de auditoria. Continua a faltar um ecrã/controller web de administração; o comando não substitui essa interface.
 - **Lembrete de renovação** — `aviso_renovacao_dias` já está na
   configuração, mas a notificação em si não foi escrita nesta entrega.
 - **EMIS GPO direto / AppyPay / Ekwanza** — ficam como implementações
