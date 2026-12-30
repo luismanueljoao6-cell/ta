@@ -689,3 +689,15 @@ A leitura das rotas, controladores e serviços do Core confirmou:
 ### Testes localizados / validação
 
 Foram localizados testes separados para login com 2FA, desafio TOTP, gestão da conta/2FA, convites, sessões por dispositivo, reposição administrativa, redefinição de palavra-passe e isolamento multiempresa. A existência dos testes não significa execução nesta auditoria. A pesquisa de código e leitura foram estáticas; não foram executados testes, enviados e-mails, alteradas contas nem revogadas credenciais. A análise específica do método de desactivação de utilizador fica aberta para continuação.
+
+
+### Complemento — desactivação de utilizador e sessões web
+
+A leitura directa de `UtilizadorController::alternarAtivo()` e `SessaoDispositivoService` fechou parte da lacuna anterior:
+
+- A desactivação é transaccional, bloqueia empresa/actor/alvo, revalida o actor activo e a permissão, impede auto-desactivação, é idempotente e grava auditoria com actor. Ao desactivar, apaga os tokens Sanctum do alvo.
+- **Não apaga explicitamente as linhas da tabela `sessions`** nesse fluxo. O login recusa contas inactivas; é necessário confirmar em teste de integração que o middleware `tenant`/autorização corta todas as sessões já abertas no pedido seguinte. As sessões podem permanecer armazenadas até expiração/limpeza, embora não devam continuar a autorizar operações.
+- A reactivação não recria tokens API, mas permite que o utilizador volte a autenticar-se. O fluxo não roda `remember_token` ao desactivar; a segurança de cookies/sessões antigas depende do bloqueio de conta no middleware e deve ser comprovada em teste.
+- A tabela `convites` guarda hash único do token, empresa, e-mail, papel, validade, aceitação e revogação; não há coluna de estado redundante. A revogação/aceitação é representada por timestamps e scope `pendentes()`.
+
+**Prioridade actualizada:** P1 — acrescentar teste que mantenha sessão web do utilizador, desactive a conta por outro Administrador e tente navegar/submeter pedidos com a sessão antiga; confirmar bloqueio imediato, e decidir se se devem apagar também as linhas de sessão e rodar `remember_token`. Testar igualmente reactivação e garantir que tokens Sanctum anteriores continuam revogados. A implementação actual já apaga tokens API; não foi demonstrada uma falha de acesso após desactivação. Auditoria estática; sem execução de testes.
