@@ -1,4 +1,4 @@
-# API do SaaS1 — convenções para módulos
+# API da plataforma SaaS — convenções para módulos
 
 O Core fornece autenticação, contexto multiempresa e limites transversais. Cada módulo declara apenas as suas rotas e regras de autorização.
 
