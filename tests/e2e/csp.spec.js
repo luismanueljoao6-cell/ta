@@ -100,6 +100,7 @@ test('módulos autenticados recebem nonce CSP após login e provisionamento real
     // permissões são provisionados pelo mesmo fluxo usado no registo real.
     const rotasModulos = [
         '/faturacao',
+        '/faturacao/clientes',
         '/armazem',
         '/atelier/pedidos',
         '/estudiomusica/projetos',
@@ -117,6 +118,12 @@ test('módulos autenticados recebem nonce CSP após login e provisionamento real
         nonceAnterior = nonce;
 
         await observarViolacoesCsp(page);
+
+        if (rota === '/faturacao/clientes') {
+            await page.getByText('+ Novo cliente', { exact: true }).click();
+            await expect(page.getByRole('button', { name: 'Guardar cliente' })).toBeVisible();
+            await observarViolacoesCsp(page);
+        }
     }
 });
 
