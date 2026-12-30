@@ -255,16 +255,12 @@ php artisan test --filter=ServicosAderidosTest     # Serviços aderidos (Core)
 
 ## Próximos passos
 
-- **Atelier de Costura** e **Estúdio de Música** — módulos de negócio
-  verticais; cada um só precisa de `BelongsToTenant` nos seus models e,
-  onde vender bens/serviços gerar necessidade de fatura, podem chamar
-  `Modules\Faturacao\Services\FaturaService` diretamente.
-- **Redis + Laravel Horizon** — a fila `database` funciona, mas o pedido
-  original previa Redis/Horizon para monitorização e desempenho a sério.
-- **CSP por módulo** — a política está em Report-Only nos módulos de negócio durante a migração das views e scripts inline. Consultar `docs/auditorias/core-03-autenticacao.md` e a issue #86; não promover para `enforce` sem validar os fluxos no browser.
-- **CSS por módulo** — Subscrições e Faturação reaproveitam o CSS do Core
-  por agora; separá-los cumpriria a intenção original à letra.
-- **Concluir o exportador SAF-T (AO)** para cumprir o XSD 1.01_01 versionado em `Modules/Faturacao/resources/xsd/`; o XML actual permanece provisório e não é publicado sem validação.
+- **Staging HTTPS e CSP** — provisionar um ambiente representativo, exercitar os fluxos de todos os módulos, recolher e classificar relatórios CSP e só depois decidir a promoção gradual para `enforce`. A PR #281 já está integrada; staging continua pendente.
+- **Faturação/SAF-T** — concluir a estrutura `Payments`, confirmar as regras de FA/RC/AR/RG e alocações fiscais com documentação/homologação AGT. Não remover bloqueios fiscais por conveniência.
+- **Armazém** — decidir e concluir divergências, valorização, selecção de armazém em compras/vendas e devoluções (issue #100).
+- **Matriz de permissões** — a fase CORE-05/CORE-13 já avançou com catálogo e capacidades dos módulos; falta reconciliar delegação individual e critérios remanescentes da issue #67.
+- **Operação** — provisionar infraestrutura, domínio/TLS, backups restauráveis, workers/scheduler, monitorização e integrações reais conforme `docs/deploy-producao.md`.
+- **Integrações externas** — validar ProxyPay, e-mail, WhatsApp/SMS e serviços de áudio nos ambientes de homologação aplicáveis.
 
 ## Processos em segundo plano (obrigatórios em produção)
 
