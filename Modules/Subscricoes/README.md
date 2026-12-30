@@ -203,3 +203,9 @@ php artisan subscricoes:confirmar-manual 42 \
 
 Uma confirmação manual também aplica um pagamento recebido depois de a renovação
 automática ter sido cancelada (a via automática continua a recusá-lo).
+
+## Reconciliação documental (2026-12-30)
+
+A confirmação manual de pagamentos **não é apenas um método interno sem interface operacional**: existe o comando de consola `php artisan subscricoes:confirmar-manual`, documentado em “Operações de suporte”, com operador, valor, comprovativo e justificação obrigatórios e registo de auditoria. A limitação continua a ser a ausência de uma interface web administrativa dedicada; não afirmar que existe um ecrã de confirmação manual.
+
+A integração ProxyPay permanece por validar com credenciais reais/sandbox do fornecedor. Os testes automatizados e a reconciliação de webhooks não substituem a confirmação do fluxo real de referência, webhook e liquidação.
