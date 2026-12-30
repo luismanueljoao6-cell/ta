@@ -8,11 +8,13 @@ com os detalhes de arquitetura e as decisões tomadas.
 
 ## Estado atual
 
+Estado reconciliado em 30/12/2026: ver [auditoria global e mapa de pendências](docs/estado-atual-projeto.md). Os estados abaixo distinguem implementação no código, validação automatizada e validação operacional externa.
+
 | Módulo | Estado | README |
 |---|---|---|
-| **Core** (empresas, autenticação, permissões, navegação) | Funcionalidades implementadas; migração CSP ainda em curso | `Modules/Core/README.md` |
-| **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Completo e testado | `Modules/Subscricoes/README.md` |
-| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo implementado; exportador SAF-T ainda provisório; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
+| **Core** (empresas, autenticação, permissões, navegação) | Base funcional integrada; CSP com nonce e isolamento por módulo integrados; validação operacional em staging HTTPS pendente | `Modules/Core/README.md` |
+| **Subscrições e Pagamentos** (planos, ProxyPay, grace period) | Implementado e coberto por testes; integração real ProxyPay e operação em produção por validar | `Modules/Subscricoes/README.md` |
+| **Faturação & Gestão Financeira** (faturas, hash fiscal, SAF-T) | Núcleo fiscal implementado; SAF-T Payments e cenários fiscais bloqueados aguardam fecho técnico/clarificação e homologação; **não certificado/homologado pela AGT** | `Modules/Faturacao/README.md` |
 | **Atelier de Costura** | Módulo implementado; integrações externas e fluxo fiscal com pendências documentadas | `Modules/Atelier/README.md` |
 | **Estúdio de Música** | Módulo implementado; integrações externas por validar | `Modules/EstudioMusica/README.md` |
 
