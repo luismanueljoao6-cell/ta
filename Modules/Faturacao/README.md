@@ -4,6 +4,8 @@ Terceira entrega: clientes, produtos/serviços, faturas com numeração
 sequencial sem lacunas e cadeia de assinatura RSA, notas de crédito/débito,
 recibos, e um exportador SAF-T (AO). Depende do módulo Core.
 
+> **Estado documental (30/12/2026):** este README reúne decisões de várias fases e algumas listas de tarefas são históricas. A reconciliação no final do documento é a referência para distinguir implementação local, bloqueios de segurança fiscal, validação XSD e homologação AGT. Não considerar o exportador SAF-T nem os fluxos FA/RC/Payments homologados.
+
 ## ⚠️ Antes de tudo: o que "estar em conformidade com a AGT" exige
 
 Pesquisei o enquadramento legal atual antes de escrever uma linha de
