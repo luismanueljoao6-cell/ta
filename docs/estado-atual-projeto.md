@@ -158,3 +158,28 @@ Na confirmação, `PagamentoService` reaplica os serviços do snapshot da subscr
 **Tarefas em segundo plano:** jobs inspeccionados do Atelier — lembretes de prova, aniversários e campanhas — verificam acesso/subscrição e serviço antes de executar a operação final, incluindo revalidação no job de envio. O scheduler continua a despachar os jobs globais, mas estes devem sair sem executar para empresas sem o serviço. Esta conclusão é limitada aos jobs inspeccionados; falta inventário completo e equivalente de todos os jobs, listeners, comandos e tarefas agendadas do Estúdio, Armazém e Faturação, incluindo tarefas já enfileiradas no momento da desactivação.
 
 **Permissões e dados:** os dados de módulos desactivados são preservados; não foi encontrada eliminação automática. As permissões provisionadas podem permanecer armazenadas, pelo que a segurança não pode depender apenas da ausência do menu ou da permissão. Todas as rotas, APIs, downloads, portais e jobs devem validar o serviço activo no momento de utilização. A auditoria é estática e não substitui testes HTTP de acesso negado, reactivação, token de portal, downloads e jobs pendentes. Nenhum código funcional foi alterado nesta revisão.
+
+
+## Rotas, portais, downloads e filas após desactivação (auditoria de 30/12/2026)
+
+A revisão das rotas e controladores confirmou:
+
+- **Faturação:** as rotas web e API usam autenticação, tenant, subscrição activa e `servico:faturacao`. O download SAF-T deriva sempre a pasta do `empresa_id` do utilizador, valida o nome do ficheiro e exige metadados de exportação validada. Não foi identificado acesso por ID de outra empresa neste controlador.
+- **Atelier:** a área administrativa, incluindo fotografias, está dentro do grupo `servico:atelier`. O portal público assinado está fora do grupo, mas `PortalController::resolverCliente()` valida em cada pedido `Empresa::temAcesso()` e `temServico('atelier')`; portanto, o link não mantém acesso aos dados depois da perda de acesso ou da desactivação do serviço. A rota de cancelamento de marketing é uma excepção intencional: só revoga consentimento e deve continuar a funcionar.
+- **Estúdio:** a área administrativa está protegida por `servico:estudio`; o portal por token não está. `VerificarTokenPortalCliente` valida token e expiração, define tenant e limita o cliente aos seus próprios projectos, mas não verifica `temAcesso()` nem `temServico('estudio')`. Os endpoints de reprodução, download, comentário, aprovação e pedido de ajustes podem, assim, continuar acessíveis com token válido depois da desactivação. O download continua a exigir quitação e aceitação dos termos; isso não substitui o controlo de adesão. **Risco P1 confirmado por leitura estática.**
+- **Armazém:** todas as rotas web, incluindo exportação CSV, herdam autenticação, tenant e subscrição activa, e usam permissões; não aplicam `servico:faturacao`, apesar de o provider declarar que Armazém acompanha Faturação. A exportação filtra explicitamente saldos, armazéns e produtos por `empresa_id`, o que protege isolamento entre tenants, mas não bloqueia o módulo quando Faturação é desactivada. **Risco P1 confirmado.**
+
+### Jobs e notificações já enfileiradas
+
+Os jobs periódicos de lembretes e campanhas do Atelier revalidam `temAcesso()` e `temServico('atelier')` antes de preparar novos envios; o job de campanha também revalida antes do envio. Os jobs de aniversário, follow-up e lembretes de sessão do Estúdio usam `EmpresasDoEstudio::ativas()`, que filtra serviço Estúdio e acesso. O job de retenção de pedidos/reclamações corre globalmente de propósito e não deve parar quando um tenant desactiva o módulo, pois cumpre retenção de dados. A geração de pré-visualização de áudio já enfileirada não verifica serviço activo; é processamento interno de ficheiro, não exposição directa, mas pode continuar depois da desactivação.
+
+**Lacuna transversal da Outbox:** `ProcessNotificationJob` chama `NotificationProcessor`, que valida a existência/estado da notificação e o tenant, mas não consulta o serviço activo antes de enviar. Assim, notificações já registadas na Outbox (incluindo campanhas, lembretes ou avisos do Estúdio/Atelier) podem ser entregues após a desactivação do módulo. O controlo actual impede a criação de novos envios em vários jobs, mas não cancela nem suspende notificações pendentes já aceites pela Outbox. É necessário decidir se a desactivação deve cancelar, pausar ou deixar concluir envios já enfileirados; qualquer solução deve respeitar mensagens transaccionais/legais e não cancelar o direito de oposição ao marketing. Não há evidência de que uma mensagem já aceite pelo fornecedor possa ser retirada.
+
+### Acções de correcção propostas — ainda sem alteração funcional
+
+1. Aplicar uma verificação de serviço coerente às rotas do Armazém, depois de decidir formalmente se o módulo é incluído em Faturação ou autónomo.
+2. Aplicar no middleware do portal do Estúdio uma regra explícita de acesso (serviço activo e política de subscrição) antes de consultar ou servir projectos/áudio, caso a decisão de produto seja revogar links ao desactivar/cancelar.
+3. Definir política da Outbox para notificações pendentes por módulo: identificar canal/proprietário do módulo de forma fiável, tratar mensagens pendentes e retries, e preservar comunicações obrigatórias e direitos de oposição.
+4. Acrescentar testes HTTP negativos para rotas/exports, portal com token válido após desactivação, e jobs/outbox pendentes; testar também reactivação e preservação dos dados.
+
+A análise é estática do código na `main`; não foram executados testes nem alterado código funcional. O inventário de todos os jobs/listeners de cada módulo ainda não está fechado.
