@@ -36,7 +36,7 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:api'])->group(function ()
 
 /*
  * Relatórios CSP enviados sem autenticação: limitar tamanho e guardar apenas
- * campos selecionados, nunca o payload completo nem URLs com query string.
+ * campos de diagnóstico seleccionados, nunca amostras de código ou URLs privadas.
  */
 Route::post('/csp-report', function (Request $request) {
     if (strlen($request->getContent()) > 16_384) {
@@ -51,15 +51,32 @@ Route::post('/csp-report', function (Request $request) {
     }
 
     $campos = [];
-    foreach (['violated-directive', 'effective-directive', 'blocked-uri', 'source-file'] as $campo) {
+    foreach ([
+        'violated-directive',
+        'effective-directive',
+        'blocked-uri',
+        'source-file',
+        'document-uri',
+        'disposition',
+    ] as $campo) {
         $valor = $violacao[$campo] ?? null;
 
         if (is_string($valor) && $valor !== '') {
+            // Remover query e fragmentos para não registar tokens ou dados privados.
             $valor = preg_replace('/[?#].*$/', '', $valor);
             $campos[$campo] = mb_substr($valor, 0, 500);
         }
     }
 
+    foreach (['line-number', 'column-number', 'status-code'] as $campo) {
+        $valor = $violacao[$campo] ?? null;
+
+        if (is_int($valor) && $valor >= 0) {
+            $campos[$campo] = $valor;
+        }
+    }
+
+    // script-sample é deliberadamente excluído: pode conter código e dados sensíveis.
     if ($campos !== []) {
         Log::notice('Violação de Content Security Policy reportada pelo browser.', [
             'violacao' => $campos,
