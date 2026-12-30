@@ -497,3 +497,18 @@ financeiros.
 O campo `Hash` do XSD SAF-T AO 1.01 tem limite de 172 caracteres e pertence ao formato de assinatura legado definido para o ficheiro SAF-T. A API de Facturação Electrónica regulada pelo Decreto Executivo n.º 683/25 usa o campo distinto `jwsDocumentSignature` (JWS/RS256). O JWS completo guardado actualmente na coluna `hash` não pode ser exportado directamente como `Hash` SAF-T.
 
 O exportador mantém a serialização provisória sem converter, truncar ou extrair segmentos do JWS. A validação XSD é a barreira obrigatória antes da publicação: um XML cujo `Hash` não respeite o XSD 1.01_01 é rejeitado e guardado apenas para diagnóstico, nunca publicado. A coluna `hash_anterior` é a cadeia interna da assinatura JWS e também não constitui uma assinatura SAF-T legada. Até existir uma especificação e persistência separadas para o formato SAF-T aplicável, os documentos electrónicos actuais não podem ser publicados como SAF-T 1.01. Esta limitação não altera a assinatura nem a comunicação de Facturação Electrónica à AGT.
+
+## Reconciliação documental — estado verificado em 30/12/2026
+
+Este documento contém várias notas de fases anteriores. Para evitar que um estado histórico seja interpretado como actual, aplicam-se as seguintes distinções:
+
+- **Facturação Electrónica AGT:** o envio, consulta de estado e QR Code têm implementação local; os testes com `Http::fake` não comprovam aceitação pela AGT. A homologação real continua pendente.
+- **SAF-T AO 1.01_01:** o exportador permanece provisório. O JWS RS256 completo não é uma assinatura SAF-T legada e não pode ser copiado/truncado para o campo `Hash`. A validação XSD integral e a aceitação AGT não estão demonstradas.
+- **Payments:** a existência de classes/serializador não significa que o bloco esteja concluído. A pré-validação bloqueia períodos com recibos enquanto o mapeamento completo de origem, linhas, impostos, estados e totais não estiver validado.
+- **FA/adiantamentos:** não assumir que uma factura de adiantamento está suportada pelo XSD adoptado nem que o abatimento à factura final está homologado. Os fluxos de sinal Atelier/Estúdio permanecem bloqueados para submissão AGT.
+- **RC:** a divergência entre o Anexo I do Decreto Executivo n.º 683/25 e o schema operacional AGT 2.0 permanece por esclarecer. Manter bloqueio com AGT activa.
+- **Notas de crédito parciais:** existe correcção para a tolerância de arredondamento por linha, mas isso não prova que todas as combinações de abatimentos, impostos e documentos de origem estejam homologadas.
+- **Regimes simplificado/exclusão:** os bloqueios locais são intencionais até existir mapeamento legal e aceitação HML; não remover para permitir emissão.
+- **CI:** os workflows da PR #281 passaram nos respectivos testes de qualidade, MySQL/concorrência, E2E CSP e auditorias de dependências. Estes resultados não são uma execução integral do XSD SAF-T nem homologação fiscal.
+
+As secções e listas de tarefas anteriores mantêm-se como histórico de auditoria. Quando uma tarefa tiver sido substituída por implementação posterior, deve ser actualizada com referência à PR/commit e teste correspondente; não se deve apagar o histórico nem marcar como homologado sem prova externa.
