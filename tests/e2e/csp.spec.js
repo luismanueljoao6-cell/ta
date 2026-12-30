@@ -119,3 +119,26 @@ test('módulos autenticados recebem nonce CSP após login e provisionamento real
         await observarViolacoesCsp(page);
     }
 });
+
+test('browser envia uma violação CSP real ao endpoint de relatórios', async ({ page }) => {
+    await page.goto('/login', { waitUntil: 'load' });
+
+    const respostaRelatorioPromise = page.waitForResponse((resposta) => {
+        const url = new URL(resposta.url());
+
+        return url.pathname === '/api/csp-report'
+            && resposta.request().method() === 'POST';
+    });
+
+    // Em Report-Only o browser executa o código, mas deve emitir o relatório.
+    await page.evaluate(() => {
+        const script = document.createElement('script');
+        script.textContent = 'window.__cspRelatorioE2E = true;';
+        document.head.append(script);
+    });
+
+    const respostaRelatorio = await respostaRelatorioPromise;
+
+    expect(respostaRelatorio.status()).toBe(204);
+    expect(await page.evaluate(() => window.__cspRelatorioE2E)).toBe(true);
+});
