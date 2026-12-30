@@ -180,3 +180,9 @@ um papel Operador legado que já tinha recebido as três permissões agora retir
 Após implantação, executar `php artisan core:provisionar-servicos` para reconciliar
 os papéis das empresas existentes; confirmar a saída sem falhas antes de considerar
 a matriz aplicada em produção.
+
+## Reconciliação documental (2026-12-30)
+
+O estado resumido no início deste documento (matriz da Faturação em refinamento) é anterior às PRs #257–#263 e deve ser lido como fotografia histórica. Estas PRs foram integradas e avançaram a matriz Gestor/Operador da Faturação e do Armazém, a integridade multiempresa das concessões, o catálogo central de capacidades, o registo das capacidades dos módulos, a consulta das capacidades efectivas e o alinhamento dos papéis operacionais de Atelier/Estúdio.
+
+A issue #67 permanece aberta porque esta evolução não prova, por si só, que todos os requisitos de delegação individual, limites de concessão e protecção do último Administrador estejam concluídos. A matriz em `core-05-matriz-autorizacao.md` é um artefacto gerado e deve ser regenerada a partir do código quando o catálogo/middleware mudar; não editar manualmente como fonte de verdade. Nas empresas existentes, confirmar a execução sem falhas de `php artisan core:provisionar-servicos` antes de considerar a matriz provisionada no ambiente.
