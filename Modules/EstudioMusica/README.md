@@ -1,7 +1,7 @@
 # Módulo EstudioMusica
 
 Gestão de estúdio de música para o SaaS: artistas, projetos/faixas, agendamento de salas, portal do
-cliente com player de demos, notificações automáticas, faturação por hora ou pacote (com sinal),
+cliente com player de demos, notificações automáticas, faturação por hora ou pacote (sinal/FA actualmente bloqueado),
 marketing automático e landing page pública.
 
 Depende de **Core** (tenancy, menu, `RegistoEmpresaService`) e **Faturacao** (contrato público
@@ -44,9 +44,9 @@ php artisan test                             # inclui os testes do módulo
   `ESTUDIOMUSICA_APD_AUTORIZACAO` estar definido.
 - **Termos de Serviço**: versionados, publicados em *Termos e Privacidade*; o cliente aceita no portal antes de aprovar/descarregar.
 - **Reclamações**: canal digital na landing + lista em *Reclamações* (não substitui o Livro de Reclamações físico).
-- **Pagamentos**: na página do projeto, "Registar pagamento" emite o recibo; é isto que quita o projeto e liberta o download.
+- **Recebimentos**: `FaturacaoEstudioService::registrarRecibo()` emite recibos pelo gateway, mas não há ecrã que chame este método; o registo é feito por código/integração.
 - **Pedidos de orçamento**: "Converter em cliente" cria (ou reaproveita) o cliente e leva o consentimento de marketing.
-- **valor_pacote é SEM IVA**: o IVA é acrescentado nas faturas de sinal/saldo.
+- **`valor_pacote` é SEM IVA**: o IVA é acrescentado na factura final do pacote; o sinal/adiantamento permanece bloqueado até à integração fiscal de FA e abatimento.
 - **Upload de áudio**: o limite do módulo é 50 MB, mas o PHP por omissão só aceita 2 MB — sobe
   `upload_max_filesize` e `post_max_size` no `php.ini`.
 - Ficheiros de áudio ficam no disco `local` (privado, **sem** `storage:link`); só são servidos por
@@ -62,7 +62,7 @@ php artisan test                             # inclui os testes do módulo
 | B. Salas, sessões, sem double booking | `SalaEstudio`, `SessaoEstudio`, `AgendamentoService` (transação + `lockForUpdate` na sala) |
 | C. Portal (token temporário, player, marcadores, aprovação, download só após quitação) | `VerificarTokenPortalCliente`, `PortalClienteController`, `VersaoAudio`, `MarcadorAudio`, view `portal/mostrar` |
 | D. Notificações (WhatsApp/SMS/e-mail) | `NotificacaoEstudioService` → `EnviarMensagemClienteJob`; canais em `Notifications/Channels`; `EnviarLembretesSessaoJob` (24h e 2h) |
-| E. Cobrança por hora/pacote, sinal, faturas/recibos | `FaturacaoEstudioService` (usa `FaturacaoGateway`), pivots `projeto_musical_fatura/recibo` |
+| E. Cobrança por hora/pacote, faturas/recibos | `FaturacaoEstudioService` (usa `FaturacaoGateway`); sinal/FA bloqueado; pivots `projeto_musical_fatura/recibo` |
 | F. Marketing (aniversário + cupão, follow-up 30 dias) | `CampanhaMarketingService`, `EnviarCampanhaAniversarioJob`, `EnviarFollowUpPosLancamentoJob`, `CupomDesconto`, `CampanhaEnviada` |
 | G. Landing pública + formulário | `LandingController`, `SolicitacaoOrcamento`, view `landing/index`; rota `/estudio/{empresa}` |
 | H. Papéis | `EstudioMusicaPermissoesSeeder` + `permission:` nas rotas. **Artista/Cliente não é um `User`** — acede só pelo portal |
@@ -78,8 +78,8 @@ php artisan test                             # inclui os testes do módulo
    binding corresse antes do tenant estar definido, a `TenantScope` (fail-closed) daria 404 em tudo.
    *(Pode valer a pena verificar se as rotas `/faturas/{fatura}` do Faturação sofrem disto.)*
 3. **Quitação** (`ProjetoMusical::financeiramenteQuitado()`): mede contra o **valor do pacote**, não só
-   contra o faturado — pagar apenas o sinal não liberta o download. Projetos por hora: quitado quando
-   tudo o que já foi faturado está recebido. A audição é livre; só o **download** é bloqueado.
+   contra o faturado — o sinal/adiantamento continua bloqueado até existir FA/abatimento fiscal. Projetos
+   por hora: quitado quando tudo o que já foi faturado está recebido. A audição é livre; só o **download** é bloqueado.
 4. **Recibos**: `registrarRecibo()` usa `FaturacaoGateway`, que encaminha para o serviço fiscal central. Não há ecrã
    que o chame ainda — regista-se hoje por código/tinker.
 5. **Jobs multi-empresa** usam `TenantManager::semTenant()` e passam sempre `empresa_id` explícito nos
@@ -88,7 +88,7 @@ php artisan test                             # inclui os testes do módulo
 ## Como interpretei o requisito (confirma)
 
 - **Sinal/saldo final só para projetos por pacote** — por hora não há total conhecido de antemão;
-  cobra-se sessão a sessão no check-out.
+  cobra-se sessão a sessão no check-out. O sinal de pacote continua bloqueado até FA/abatimento estarem integrados.
 - **"Aviso de Aprovação Pendente"**: botão manual da Receção (`lembrete-aprovacao`), sem prazo
   inventado. **"Campanhas para datas comemorativas"**: comando manual
   `php artisan estudiomusica:campanha-generica {empresa} {id} "{assunto}" "{mensagem}"` — o
@@ -106,7 +106,7 @@ php artisan test                             # inclui os testes do módulo
 
 ## Limitações conhecidas
 
-- **Adiantamentos/sinais com AGT ativa**: o fluxo de sinal atual emite uma fatura normal (`FT`). A especificação AGT prevê o tipo `FA` para factura de adiantamento. Até existir suporte fiscal explícito para `FA` no núcleo Faturação, não se deve considerar este fluxo pronto para produção com submissão AGT ativa.
+- **Adiantamentos/sinais**: `FaturacaoEstudioService::gerarFaturaSinal()` está bloqueado em todos os ambientes e não emite uma FT normal. O contrato central já disponibiliza operações para criar/emitar FA e abater o adiantamento à factura final, mas o fluxo do Estúdio ainda não as integra nem está homologado.
 
 - **WhatsApp Cloud API e Twilio** foram reconstruídos da documentação pública, sem teste real. Por
   omissão os dois canais são `log` (só registam). WhatsApp fora da janela de 24h exige *message
