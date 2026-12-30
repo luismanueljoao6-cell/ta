@@ -1074,3 +1074,14 @@ Os KPIs têm semânticas diferentes: “Faturado este mês” soma facturas emit
 Lacunas encontradas: o cartão de alertas do Armazém calcula total global da empresa e não acompanha o filtro de armazém/produto; botão “Nova fatura” é apresentado no painel a conta sem empresa, apesar de a rota exigir tenant; listagem de facturas não tem filtros por período; “recentes” usa ID e não deixa explícito se é data de criação ou emissão; limite de utilizadores do painel pode mostrar apenas snapshot sem fallback. Itens DASH-01 a DASH-09 foram adicionados à âncora.
 
 Não foi demonstrada fuga entre tenants ou divergência em dados reais. Nenhum código funcional ou teste foi executado.
+
+
+## Continuidade dos fluxos operacionais — auditoria de 30/12/2026
+
+Inventários Armazém têm fluxo de contagem/submissão/aprovação segregado: diferenças exigem outro utilizador, histórico de recontagens é guardado, movimentos ficam bloqueados enquanto aguardam aprovação; rejeição regista motivo e não altera saldo. Transferências têm receção parcial com chave idempotente persistida no serviço. Contudo, a interface gera UUID novo a cada carregamento; após resposta perdida e reload, repetir a mesma receção pode ser aceite como nova operação e creditar stock novamente se ainda houver quantidade expedida. FLOW-01/02 P1.
+
+A criação de transferência não captura algumas exceções de domínio do serviço, podendo devolver erro 500 em condições de corrida/estado inválido, ao contrário das ações posteriores. FLOW-03 P2.
+
+Atelier bloqueia entrega sem FT emitida/saldo zero e bloqueia cancelamento com FT emitida. Se o pedido for cancelado após receber sinal, só mostra aviso para regularizar devolução/retenção com contabilidade; falta processo interno rastreável. FLOW-05 P1.
+
+Estúdio bloqueia conflitos de agenda com lock por sala; check-in/out respeitam estado e antecedência. Se faturação falha após check-out, a sessão fica concluída e pode ser faturada depois, com mensagem explícita. Nenhum teste E2E foi executado neste ciclo. FLOW-01..07 adicionados ao plano mestre.
