@@ -478,3 +478,36 @@ A auditoria só pode ser encerrada quando:
 
 ### Conclusão
 A documentação de deployment e CORE-07 já estabelece bons requisitos e um procedimento cuidadoso para fotos Atelier. A lacuna é de prova operacional: não há evidência de automação/backup real, cópia off-site, monitorização, restauro completo ou exercício medido. Não afirmar que o projecto tem backups funcionais até executar um restauro independente. Nenhum backup/restauro foi executado nesta auditoria; nenhuma alteração funcional foi feita.
+
+
+## 12. Auditoria — migrations, upgrade e rollback (30/12/2026)
+
+### Evidência encontrada
+- Existem migrations por módulo (Core, Faturação, Armazém, Atelier, Estúdio e Subscrições), com instalação base e evoluções incrementais.
+- `scripts/verificar-migracoes.sh` foi criado para MySQL e descreve instalação limpa, validação de triggers/FKs, rollback das migrations novas, reaplicação, upgrade a partir da `main` e, opcionalmente, upgrade com dump de dados.
+- O workflow `.github/workflows/ci.yml` executa suites em SQLite e MySQL 8.4 e concorrência real em MySQL. **Não chama** `scripts/verificar-migracoes.sh`; portanto, CI não prova o caminho upgrade da main, rollback e upgrade com dump.
+- `docs/homologacao-agt.md` identifica H8 como instalação/upgrade/rollback MySQL pendente; não assumir que a suite MySQL equivale a esses cenários.
+- Migrations de integridade Armazém/Faturação validam relações existentes e interrompem a execução quando encontram dados cruzados/divergentes. Isto é uma salvaguarda adequada: corrigir dados com relatório/auditoria, não contornar a validação.
+- A migração de ledger `2026_11_16_000001_unificar_saldo_legado_com_armazens` verifica conflitos antes de escrever e deixa `down()` sem reversão destrutiva. Contudo, carrega todos os saldos legados, recolhe saldos por empresa/produto em consultas repetidas e mantém arrays de seeds/conflitos/agregados em memória; não é paginada e pode ter custo N+1/alto consumo em tenants grandes.
+- A migração Atelier `2026_10_14_000002_atelier_mover_fotos_para_disco_privado` faz `writeStream`, verifica apenas se o destino existe e depois apaga a origem pública. Não verifica o retorno da escrita nem compara checksum antes de apagar. Um destino parcial que exista pode ser aceite; não há prova de que isso tenha causado perda, mas é risco de integridade em instalações novas.
+- Migrations posteriores de fotos (`2026_12_01_000001`) são mais seguras: preservam origem, validam SHA-256 e só alteram o caminho após validar a cópia. A limpeza é separada e manual.
+- Várias migrations têm `down()` intencionalmente vazio ou preservam FKs RESTRICT no rollback. Rollback não é estratégia universal; para alterações de dados irreversíveis deve existir procedimento forward-fix/restauro.
+- `scripts/verificar-migracoes.sh` começa por `php artisan migrate:fresh --force` na base indicada pelo `.env`. A mensagem avisa que deve ser descartável, mas o script não valida nome/ambiente nem exige uma confirmação adicional. **Executá-lo contra a base errada pode apagar todos os dados.** Não foi executado nesta auditoria.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| MIG-01 | P1 | Pendente | Tornar `verificar-migracoes.sh` fail-closed: exigir variável explícita de confirmação, bloquear APP_ENV=production, validar nome/host da BD e exigir allowlist de base descartável antes de qualquer `migrate:fresh`/`db:wipe`. |
+| MIG-02 | P1 | Pendente | Criar job MySQL dedicado que execute o script numa BD de serviço descartável, ou equivalente isolado; não ligar o script à BD de produção nem usar credenciais reais. |
+| MIG-03 | P1 | Pendente | Optimizar backfill do ledger Armazém: paginação/chunk, agregações SQL/índices e memória limitada; testar volume elevado, retomada e falha a meio. |
+| MIG-04 | P1 | Pendente | Corrigir migração Atelier 2026-10-14: confirmar stream/retorno, tamanho e SHA-256 do destino antes de apagar origem; preservar origem em falha e produzir relatório de órfãos. |
+| MIG-05 | P1 | Pendente | Documentar para cada migration não reversível a estratégia forward-fix/restauro e ponto seguro de paragem; não depender de `migrate:rollback` para dados irreversíveis. |
+| MIG-06 | P1 | Pendente | Definir cutover de upgrade: manutenção, bloquear escritas, parar/suspender workers e scheduler que alteram tabelas/ficheiros, backup, migrate, validação e reactivação controlada. |
+| MIG-07 | P1 | Pendente | Exercitar upgrade da main para branch em MySQL com dump anonimizado representativo; confirmar contagens, totais, FKs, triggers, checksums e documentos históricos. |
+| MIG-08 | P2 | Pendente | Acrescentar testes de migrations novas e rollback/reaplicação em MySQL/SQLite quando suportado, incluindo gatilhos recriados após ALTER TABLE. |
+| MIG-09 | P2 | Pendente | Fazer inventário de migrations que silenciosamente ignoram drivers não suportados; falhar explicitamente em drivers não homologados em vez de marcar migração como aplicada sem constraint. |
+| MIG-10 | P2 | Pendente | Definir política de schema changes de tabelas grandes (índices online, lock time, timeout, janela, compatibilidade expand/contract e deploy de código em duas fases). |
+| MIG-11 | P2 | Pendente | Rever o script de validação: contar migrations novas versus alteradas, verificar todas as constraints/triggers críticas e garantir que upgrade com dump anonimizado não altera dados históricos. |
+
+### Conclusão
+Há boas salvaguardas de integridade e um script especializado de verificação MySQL, mas esse script não corre no CI e tem risco destrutivo se apontado para a base errada. O backfill de stock não está dimensionado para grandes volumes e a primeira migração de fotos não confirma checksum antes de apagar a origem. Não foi executado qualquer script, migration, rollback, dump ou alteração de dados nesta auditoria. Nenhuma alteração funcional foi feita.
