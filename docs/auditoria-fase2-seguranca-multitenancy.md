@@ -168,3 +168,25 @@ Esta decisão altera a interpretação da constatação anterior: a capacidade d
 6. Cobrir com testes: adicionar/remover módulos, dependências da Faturação, renovação sem alteração, renovação após alteração, pagamento duplicado, mudança de plano e subscrições antigas sem snapshot.
 
 **Estado:** decisão de produto registada; divergência técnica de renovação identificada; código não alterado nesta etapa. Não foram executados testes nesta revisão. A implementação fica pendente da definição comercial do preço e do momento de activação das alterações.
+
+#### Verificação complementar — renovação, snapshot e preço (30/12/2026)
+
+A leitura adicional de `SubscricaoService::gerarRenovacao()`, `criarPagamento()` e `PagamentoService::confirmar()` confirma o mecanismo exacto da divergência:
+
+- A renovação automática reutiliza a mesma linha de `Subscricao`; não cria uma nova subscrição nem actualiza o campo `servicos` com a selecção actual de `empresa_servicos`.
+- `criarPagamento()` calcula o valor a partir de `Subscricao::preco` por omissão (`subscricoes.renovacao_preco=contratado)); só usa o preço actual do plano se a configuração for `atual`. Não calcula preço com base nos módulos actualmente activos.
+- Ao confirmar qualquer pagamento dessa subscrição, `PagamentoService::confirmar()` volta a aplicar `Subscricao::servicos` (ou `Plano::servicos` quando o snapshot é nulo) à empresa. Assim, o problema também pode ocorrer numa renovação paga, não apenas numa nova compra ou mudança de plano.
+- O cancelamento/retoma da renovação automática altera apenas `renovacao_automatica` e `cancelada_em`; não sincroniza a lista de serviços.
+- A página pública dos planos contém a mensagem «Ao confirmar o pagamento, os serviços da empresa passam a ser os deste pacote», que descreve o comportamento de substituição do pacote na compra inicial, mas não explica a gestão flexível posterior.
+
+**Conclusão técnica:** a renovação preserva o preço contratado, mas não preserva necessariamente a combinação de módulos que o Administrador escolheu depois da contratação. A lista activa da empresa e o snapshot da subscrição podem divergir; a confirmação seguinte volta a aplicar o snapshot antigo. Esta conclusão resulta da leitura estática do fluxo; não foi executado teste de regressão nesta auditoria.
+
+**Desenho de correcção a fechar antes de alterar código:**
+1. Separar explicitamente o pacote-base do plano da combinação de módulos actualmente contratada pela empresa.
+2. Guardar alterações de módulos como operações auditáveis, com autor, data, módulos adicionados/removidos, preço anterior/novo e data de eficácia.
+3. Definir se a renovação usa a combinação guardada no início do ciclo ou a combinação efectiva no próximo ciclo; não inferir a regra a partir do snapshot antigo.
+4. Calcular o preço a partir dos módulos contratados quando a política comercial assim o determinar e congelar o valor/itens na intenção de pagamento, para que uma alteração posterior não mude uma cobrança já criada.
+5. Fazer a confirmação do pagamento aplicar exactamente a combinação e o preço associados àquela cobrança, sem reverter alterações posteriores indevidamente.
+6. Acrescentar testes para: alteração de módulos após contratação; renovação sem alterações; alteração imediatamente antes/depois da criação da referência; alteração durante pagamento pendente; confirmação duplicada; preço configurado como `contratado` e `atual`; e migração de subscrições antigas.
+
+**Estado:** comportamento de reposição do snapshot confirmado por leitura de código; não corrigido. O valor dos módulos adicionais e a data de eficácia ainda carecem de decisão comercial. Nenhum teste foi executado nesta revisão.
