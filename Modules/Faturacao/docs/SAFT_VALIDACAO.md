@@ -163,3 +163,7 @@ A implementação foi avançada na branch de trabalho, sem execução de testes/
 - Estúdio: cada sala liga a um produto de serviço para sessões por hora; cada projecto por pacote liga a um produto de serviço. Sessões usam o check-out real (`fim_real`) como TaxPointDate; pacotes só podem facturar após conclusão (`concluido_em`).
 - A resolução e validação do produto (empresa, activo, ProductType, ProductNumberCode e taxa permitida) é centralizada no `FaturacaoGateway`.
 - Sinais do Estúdio continuam bloqueados em qualquer ambiente até o fluxo FA/regularização ser suportado; nunca são substituídos por FT.
+
+## Reconciliação de evidência (2026-12-30)
+
+A CI da PR #281 executou com sucesso os jobs de qualidade, testes MySQL (incluindo concorrência real), E2E CSP e auditorias de dependências. Esta evidência actualiza a afirmação histórica de que a execução da CI dessa PR estava pendente, mas **não** prova que o XML SAF-T integral passou no XSD oficial, nem conclui o serializador `Payments`, o mapeamento fiscal de recibos ou a homologação. Mantém-se o bloqueio de períodos com recibos até concluir o mapeamento e validar o ficheiro completo contra o XSD aplicável.
