@@ -53,3 +53,36 @@ Controllers e jobs do Atelier (além de perfil e portfólio), restantes usos de 
 ## Produção
 
 Servir só por HTTPS e configurar `TRUSTED_PROXIES` com os IPs do proxy. `SESSION_SECURE_COOKIE` e `SESSION_ENCRYPT` passam a `true` por omissão em `APP_ENV=production`; em staging sem HTTPS definir `SESSION_SECURE_COOKIE=false` explicitamente.
+
+
+## Auditoria complementar — limites comerciais dos planos (30/12/2026)
+
+Âmbito: leitura dos contratos, resolver de limites, configuração/seeder de planos, emissão de facturas e gestão de utilizadores. Esta análise é estática; não executou testes nem consultou a base de dados de produção.
+
+### Confirmado no código
+
+- O Core expõe `LimitesDaEmpresa::limite(Empresa, chave)`. `SemLimites` devolve `null` (sem limite); o provider de Subscrições substitui essa implementação por `LimitesPlanoService`.
+- `LimitesPlanoService` procura a subscrição activa da empresa por `empresa_id), com `termina_em` nulo ou futuro; usa os limites guardados na subscrição, depois os limites do plano, e, sem subscrição válida, `subscricoes.limites_sem_plano`.
+- Os limites sem plano são configuráveis por ambiente: `max_utilizadores` (predefinição 3) e `max_faturas_mes` (predefinição 50).
+- Os pacotes definidos em `PlanosSeeder` têm `max_utilizadores` de 2, 5, 5 e ilimitado, respectivamente. Todos definem `max_faturas_mes = null` (sem limite).
+- A emissão de facturas chama `GuardaEmissao::garantirLimiteMensalFaturas()` dentro da transacção; bloqueia a linha da empresa, conta facturas emitidas no mês e recusa a emissão quando o limite foi atingido. A reemissão de factura já emitida não consome outra vaga.
+- A gestão de utilizadores aplica `max_utilizadores` ao criar convites, aceitar convites e reactivar contas. As operações críticas usam transacção e bloqueio da empresa; os convites pendentes contam para a capacidade ao convidar, e a aceitação volta a validar os utilizadores activos.
+- Existem testes de feature para o limite mensal de facturas (`LimiteMensalFaturasTest`), para convites/gestão de utilizadores e para a selecção dos limites do plano/subscrição. A existência dos testes não equivale a uma execução nesta auditoria.
+- A API do Core define um rate limit de 60 pedidos por minuto por utilizador autenticado (ou IP como fallback). É uma protecção técnica geral, não um limite comercial configurado por plano.
+
+### Lacunas e riscos por validar
+
+- Nas pesquisas ao código e configuração não foram encontrados consumidores para limites de armazenamento, número de operações, tarefas em background ou concorrência por plano. O contrato aceita chaves arbitrárias, mas isso não significa que esses limites estejam implementados.
+- Não foi encontrada aplicação de limites comerciais de plano no Armazém, Atelier ou Estúdio, para além do limite de facturas aplicado pelo serviço fiscal central e do limite de utilizadores aplicado pelo Core.
+- O painel apresenta a utilização de utilizadores a partir do snapshot da subscrição; não é, por si só, uma barreira de autorização. A protecção efectiva está nos serviços de convite/aceitação/reactivação.
+- `PlanosSeeder` usa `firstOrCreate`: voltar a executar o seeder não actualiza os limites dos planos que já existam. Os valores do seeder não provam os valores actualmente guardados na base de dados de produção; é necessário comparar os registos reais antes de declarar os planos comerciais conformes.
+- A aplicação de `lockForUpdate()` foi confirmada por leitura do código, mas esta auditoria não executou concorrência real em MySQL para convites, reactivação ou limites mensais de facturas.
+- Não foi demonstrado que todos os caminhos de criação de utilizadores, API, importações, comandos e jobs passem pelos mesmos serviços de aplicação. A cobertura deve ser fechada com pesquisa de todos os pontos de escrita e testes de bypass.
+
+### Próximas verificações necessárias
+
+1. Inventariar todos os pontos de criação/reactivação de utilizadores e emissão de facturas, incluindo API, jobs, comandos e importações.
+2. Executar testes de concorrência real em MySQL para a última vaga de utilizadores e a última factura do mês.
+3. Comparar os limites do seeder, configuração e planos efectivamente persistidos em staging/produção.
+4. Decidir comercialmente se armazenamento, operações, tarefas em fila e concorrência devem ter quotas por plano; só depois definir chaves e pontos de enforcement.
+5. Não tratar o rate limit geral de 60/min como substituto de quotas comerciais por plano.
