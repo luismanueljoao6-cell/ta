@@ -130,3 +130,9 @@ O algoritmo activo passou a `sha256-v2`. CustomerID inclui morada estruturada, c
 | Factura de pacote Estúdio | `projetos_musicais.produto_faturacao_id` (S) | `projetos_musicais.concluido_em` | Exige projecto concluído; sinal/FA permanece bloqueado |
 
 A fachada `FaturacaoGateway::obterProdutoFiscal` valida empresa, estado activo, tipo, ProductNumberCode e taxa IVA permitida. Produtos isentos não podem ser usados nestas integrações sem fundamento fiscal explícito por linha.
+
+## Limite de evidência (2026-12-30)
+
+Esta matriz descreve a origem dos dados observada no código e os requisitos necessários ao snapshot. Não deve ser interpretada como aprovação do XML SAF-T. A existência de snapshots fiscais v4 para facturas/notas e v2 para recibos não significa que o serializador `Payments` os consuma correctamente nem que os documentos sejam aceites pela AGT.
+
+A alteração de snapshots históricos não é permitida por inferência a partir do cadastro actual. Qualquer evolução deve preservar compatibilidade dos snapshots antigos, provar determinismo/reprodutibilidade e manter bloqueios quando faltar um campo obrigatório ou uma origem fiscal verificável.
