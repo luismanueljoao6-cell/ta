@@ -151,6 +151,7 @@
                         <p class="text-sm text-slate-500">Nenhuma prova agendada ainda.</p>
                     @endforelse
                 </div>
+                @can('atelier.provas.gerir')
                 <form method="POST" action="{{ route('atelier.provas.guardar', $pedido) }}" class="grid grid-cols-3 gap-2">
                     @csrf
                     <select name="tipo" required class="rounded-md border-slate-300 text-sm">
@@ -161,6 +162,7 @@
                     <input type="datetime-local" name="data_hora_agendada" required class="rounded-md border-slate-300 text-sm">
                     <button type="submit" class="rounded-md bg-slate-800 text-sm font-medium text-white hover:bg-slate-700">Agendar</button>
                 </form>
+                @endcan
             </div>
 
             @if ($podeVerFinancas && $pedido->materiais->isNotEmpty())
