@@ -1,0 +1,91 @@
+# Estado atual do projeto — auditoria de documentação
+
+**Data de reconciliação:** 30/12/2026  
+**Branch de referência:** main  
+**Última integração confirmada nesta revisão:** PR #281, squash commit 6e65326a3cc4e71678517552e2bd03aee034c88e.
+
+Este documento separa código integrado, testes automatizados, validação em ambiente real e certificação/regulação externa. Uma issue só deve ser fechada quando os seus critérios estiverem satisfeitos ou quando o âmbito tiver sido formalmente substituído.
+
+## Resumo executivo
+
+- A PR #281 está integrada. CSP com nonce por resposta, isolamento de política por módulo, endpoint de relatórios e testes E2E estão no código. CI e auditorias de dependências associados à PR passaram.
+- Não existe ainda staging HTTPS. A observação de relatórios CSP e a validação operacional representativa continuam pendentes. Os módulos fora do Core devem permanecer em Report-Only até validação própria.
+- A issue #283 (advisories de dependências) está tecnicamente resolvida no estado integrado: composer.lock fixa league/commonmark 2.12.0 e nesbot/carbon 3.17.0; os jobs composer-audit e npm-audit da execução #52702025004 passaram. A issue deve ser fechada como concluída, registando a evidência.
+- O catálogo central de capacidades e a matriz Gestor/Operador avançaram através das PRs #257–#263. A issue #67 não deve ser fechada automaticamente: é necessário confirmar os critérios de delegação individual, gestão completa por utilizador e proteções administrativas.
+- A auditoria multiempresa do Activitylog da issue #84 foi integrada pela PR #124. A issue pode ser fechada quanto ao âmbito técnico implementado; interface de consulta continua fora do âmbito e deve ser tratada como requisito separado se for pretendida.
+- O ciclo operacional do Armazém (#100), a conformidade/homologação AGT (#247), reporte bimestral (#79), proteção da branch (#69) e os riscos residuais de jobs/storage (#85) continuam a exigir trabalho ou confirmação.
+- Não há evidência de implantação, backup restaurado, entrega real de e-mail, ProxyPay real ou homologação/certificação AGT. Não declarar produção pronta.
+
+## Evidência de CI da PR #281
+
+Execução [#52702025034](https://github.com/luismanueljoao6-cell/ta/actions/runs/52702025034):
+- qualidade: sucesso; incluiu npm ci, build Vite, composer validate, Pint, testes PHP e auditoria de subscrições SQLite.
+- testes-mysql: sucesso; incluiu suite MySQL, concorrência real e auditoria de subscrições MySQL.
+- e2e-csp: sucesso; incluiu Playwright/Chromium e testes de browser CSP.
+
+Execução [#52702025004](https://github.com/luismanueljoao6-cell/ta/actions/runs/52702025004):
+- composer-audit: sucesso (composer audit --locked).
+- npm-audit: sucesso (npm audit).
+
+Versões confirmadas em composer.lock na main: league/commonmark 2.12.0 e nesbot/carbon 3.17.0.
+Os workflows são evidência dos ambientes CI, não de staging/produção.
+
+## Estado por área
+
+| Área | Estado | Trabalho restante / limite |
+|---|---|---|
+| Core / CSP | Implementado e CI validado | Staging HTTPS, observação/classificação de relatórios e promoção gradual por módulo |
+| 2FA e sessões | Reposição administrativa, sessões e rotação de chave integradas em PRs anteriores | Revalidar no ambiente de destino; manter procedimentos de recuperação |
+| Permissões | Catálogo e capacidades por módulo avançaram nas PRs #257–#263 | Confirmar concessão/revogação individual, limites de delegação, último Administrador e cobertura de todos os módulos |
+| Auditoria multiempresa | PR #124 integrada | UI/endpoint de consulta não faz parte da implementação; qualquer exposição futura requer autorização e desenho próprio |
+| Tenancy em jobs/storage | Correções de contexto integradas em PRs anteriores | Rever jobs/listeners/comandos restantes, storage privado, retries/idempotência e worker persistente |
+| Faturação / AGT | Núcleo implementado com bloqueios de segurança fiscal | Fechar alocações, FA/RC/AR/RG e SAF-T Payments com especificação/homologação; certificação externa |
+| Armazém | Base operacional existente | Divergências, método de valorização, armazém por documento, devoluções e relatórios |
+| Subscrições | Fluxos implementados e testados | Homologar ProxyPay e validar webhooks/reconciliação com fornecedor real |
+| Atelier | Módulo implementado | Rever riscos residuais de jobs, entrega assíncrona, integrações e fluxo fiscal |
+| Estúdio de Música | Módulo implementado | Validar integrações, áudio/ffmpeg, interfaces e fluxos fiscais |
+| Produção | Guia de aceitação documentado | Infraestrutura, HTTPS, backups restauráveis, filas, scheduler, monitorização, e-mail e integrações |
+| Branch main | Estado actual não confirmado nesta revisão | Consultar regras de proteção com permissão administrativa e aplicar política adequada |
+
+## Issues reconciliadas
+
+### #283 — advisories de dependências
+**Estado recomendado: fechar como concluída.** As versões corrigidas estão no lockfile da main e os dois jobs de auditoria da execução #52702025004 passaram. Não manter a descrição antiga que dizia que a PR #281 devia ficar em Draft: a PR #281 foi integrada e a auditoria passou.
+
+### #86 — CSP, 2FA e sessões
+**Estado: manter aberta apenas para validação operacional residual.** A descrição histórica sobre migração de views e scripts inline está desactualizada após a PR #281. Reposição administrativa de 2FA, gestão de sessões e suporte de rotação da APP_KEY já foram integrados em PRs anteriores. CSP com nonce, isolamento por módulo, testes Feature/E2E e relatórios foram integrados na PR #281. Falta staging HTTPS e validação real; não activar Enforce globalmente.
+
+### #67 — matriz e interface de permissões
+**Estado: parcialmente implementada; manter aberta.** As PRs #257–#263 implementaram fases relevantes: permissões da Faturação, restrições do Operador no Armazém, integridade das concessões, catálogo central, registo de capacidades dos módulos, consulta de capacidades efectivas e papéis operacionais de Atelier/Estúdio. Não afirmar que todos os critérios da issue estão fechados sem confirmar concessão/revogação individual completa, política de delegação e protecções contra autoelevação/remoção do último Administrador.
+
+### #84 — auditoria multiempresa
+**Estado: implementação principal integrada pela PR #124; fechar a issue original como concluída quanto ao âmbito descrito.** O contrato, modelo tenant-aware, classificação de eventos, filtragem de dados sensíveis, isolamento fail-closed e testes foram integrados. A UI de consulta não foi criada e permanece fora do âmbito; abrir requisito separado apenas se aprovado.
+
+### #85 — jobs com contexto de empresa e storage
+**Estado: manter aberta.** PRs antigas corrigiram vários jobs e listeners, mas a issue mantém trabalho sobre storage privado, revisão de bypasses restantes, workers persistentes e fiabilidade/idempotência de notificações. Revalidar cada ponto na main antes de fechar.
+
+### #69 — proteção da main
+**Estado: por confirmar.** Os resultados protected:false são históricos e o endpoint detalhado não estava acessível nas consultas anteriores. Não declarar a branch desprotegida nem protegida sem leitura actual com permissões suficientes.
+
+### #100 — ciclo operacional do Armazém
+**Estado: pendente de decisões e implementação.** Permanecem divergências, valorização, seleção de armazém em compras/vendas, devoluções e relatórios. Não escolher método contabilístico sem decisão funcional.
+
+### #247 — alocações fiscais e comunicação AGT
+**Estado: bloqueado por esclarecimento/homologação externa e trabalho técnico.** Manter bloqueios RC/FA/Payments enquanto não houver contrato oficial aplicável, alocações imutáveis completas, validação XSD e ensaios HML. Não declarar conformidade AGT.
+
+### #79 — reporte bimestral / regra dos 60 dias
+**Estado: bloqueado por clarificação operacional AGT.** Não inferir comunicação bem-sucedida a partir da idade de uma submissão pendente. Exigir especificação do evento de sucesso, reporte e comprovativo.
+
+## Critérios para declarar o projecto concluído
+
+1. Código e documentação reconciliados; issues antigas fechadas ou actualizadas com evidência.
+2. Suites PHP/SQLite, MySQL, concorrência, auditorias de dependências e E2E aprovadas no HEAD de integração.
+3. Auditoria final de rotas, policies, jobs, listeners, comandos, tenancy e storage em todos os módulos.
+4. Fluxos fiscais e SAF-T concluídos segundo documentação oficial e homologação AGT; certificação aplicável obtida.
+5. Staging HTTPS exercitado, relatórios CSP classificados e políticas promovidas apenas com evidência.
+6. Integrações externas testadas com sandbox/credenciais próprias.
+7. Infraestrutura de produção, backups restaurados, workers/scheduler, monitorização, rollback e aceitação operacional comprovados.
+
+## Regra de manutenção desta documentação
+
+Actualizar esta matriz sempre que uma PR for integrada ou uma decisão externa for recebida. Cada item marcado como concluído deve apontar para commit, PR, execução CI, teste ou evidência externa verificável. Não usar implementado, testado, homologado e certificado como sinónimos.
