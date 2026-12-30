@@ -435,3 +435,38 @@ A revisão foi estática na branch documental. Não foram alterados ficheiros fu
 - Decidir armazenamento privado multi-instância para Atelier antes de qualquer escala horizontal.
 
 A revisão foi estática, via GitHub. Não foram encontrados nem executados scripts de backup/restauro nesta auditoria; não foram alterados ficheiros funcionais.
+
+## Auditoria — observabilidade, logs, filas e detecção de falhas (30/12/2026)
+
+### Controlos existentes confirmados
+
+- A aplicação expõe `GET /up`. É uma verificação básica de disponibilidade/arranque; não demonstra por si só saúde funcional de MySQL, cache, workers, gateway, AGT ou storage.
+- Core agenda `notifications:recover` a cada minuto, com `withoutOverlapping(10)` e `onOneServer()`. O comando recupera notificações pendentes/retries parados, converte leases abandonados em `unknown_result` sem reenvio automático e emite avisos de log para leases abandonados, dead letters recentes e resultados desconhecidos há mais de uma hora.
+- A Outbox guarda tentativas e estados detalhados, incluindo accepted, delivered, read, failed, dead_letter e unknown_result. Dados de destinatário e payload são cifrados no modelo; esses campos e lock_token estão ocultos na serialização.
+- `subscricoes:saude` corre de hora a hora, verifica heartbeat da rotina diária, webhooks recebidos/falhados há mais de 15 minutos, webhooks rejeitados/ilegíveis, jobs database com mais de 10 minutos e failed_jobs das últimas 24 horas. Emite código de saída 1 e Log::critical quando detecta problemas.
+- `subscricoes:reconciliar` corre de 10 em 10 minutos; a rotina de saúde e a verificação de configuração correm conforme o provider. A sincronização AGT corre de minuto a minuto apenas quando `faturacao.agt.ativo` está ligado e devolve contagens de enviados, rejeitados, erros e pendentes.
+- `config/logging.php` disponibiliza canais single, daily, monthly, Slack, Papertrail, stderr, syslog e errorlog. O canal daily suporta retenção configurável por `LOG_DAILY_DAYS` (por omissão 14). A stack por omissão usa single, e o nível por omissão é debug.
+- O scheduler agenda limpeza de jobs falhados após 720 horas (30 dias), configurável; não é um sistema de alertas e elimina histórico antigo.
+
+### Lacunas e riscos
+
+1. **P1 operacional — alerta não equivale a notificação entregue.** Os comandos de saúde e Outbox escrevem logs e/ou retornam código de saída de falha, mas não foi localizada integração activa que garanta encaminhamento dos eventos críticos para um destinatário operacional, confirmação de recepção, escalonamento ou alerta se o próprio scheduler/worker parar. O canal Slack existe em configuração, mas a stack por omissão é single; não foi encontrada prova de webhook configurado ou de canal Slack usado pelo código.
+2. **P1 — ausência de heartbeat independente do scheduler/worker.** A saúde de Subscrições lê o heartbeat da rotina diária e detecta alguns sintomas de fila parada, mas não prova a execução contínua de todas as tarefas agendadas nem a presença de workers vivos. Se scheduler e worker pararem ao mesmo tempo, o comando horário também deixa de correr e não pode alertar sozinho.
+3. **P2 — `/up` é demasiado básico para SLO operacional.** Não foi localizada uma verificação consolidada de dependências críticas com estado separado para DB, cache/locks, storage, fila, ProxyPay e AGT. Não expor diagnóstico detalhado de infraestrutura publicamente.
+4. **P2 — observabilidade de filas incompleta.** A verificação de Subscrições mede jobs database atrasados e falhados recentes, mas não foi localizado painel/telemetria agregada para profundidade por fila, idade do job mais antigo, taxa de falha/retry, duração p50/p95, throughput, saturação, memória do worker e jobs presos por módulo. A limpeza de failed_jobs após 30 dias pode apagar evidência se não existir exportação/alerta prévio.
+5. **P2 — monitorização AGT não suficientemente independente.** O comando imprime contagens e a documentação pede monitorização, mas não foi localizado alerta persistente específico para submissões rejeitadas, erros repetidos, estados pendentes envelhecidos ou divergência entre estado local e AGT. Definir limiares por antiguidade/estado, não apenas pelo exit code.
+6. **P2 — logs locais por omissão e nível debug.** A configuração default é stack→single com nível debug. O canal daily/rotação só é efectivo se escolhido no ambiente. Definir destino centralizado, retenção, rotação, permissões e redacção, sem enviar payloads, contactos, tokens ou chaves.
+7. **P2 — ausência de métricas/tracing distribuído demonstrado.** Não foi localizada instrumentação de métricas, tracing distribuído ou correlação ponta a ponta entre pedido HTTP, job, webhook, pagamento, documento fiscal e chamada externa.
+8. **P2 — histórico de auditoria não tem retenção operacional definida.** A limpeza de activitylog está deliberadamente fora do scheduler por depender de decisão legal/fiscal. Falta definir retenção, acesso, exportação e capacidade de pesquisa/alerta para eventos administrativos críticos.
+
+### Acções recomendadas
+
+- Configurar monitor externo de `/up`, scheduler heartbeat, worker heartbeat e dependências, com alertas e escalonamento testados.
+- Encaminhar logs críticos para serviço centralizado (ou canal Slack/Papertrail/syslog devidamente configurado), com alertas por dead letter, unknown_result, falhas de pagamento, erros AGT e scheduler parado.
+- Definir métricas e dashboards: disponibilidade, latência, filas por idade/profundidade, failed jobs, Outbox por estado, webhooks pendentes, pagamentos por reconciliar e submissões AGT por estado/antiguidade.
+- Definir política de logs em produção: nível adequado, retenção, rotação, acesso, exportação e mascaramento.
+- Criar health checks internos para dependências sem revelar segredos/infraestrutura ao público.
+- Antes de reduzir retenção de failed_jobs ou logs, exportar os dados necessários para auditoria e suporte.
+- Definir política legal/fiscal de retenção de activitylog e evidência de exportação.
+
+A auditoria foi estática na branch documental. Não foram configurados serviços externos, não foram executados testes nem verificados processos de worker/scheduler em ambiente real.
