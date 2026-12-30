@@ -124,3 +124,13 @@ e AGT; não se declara homologação.
 ## Regra de manutenção desta documentação
 
 Actualizar esta matriz sempre que uma PR for integrada ou uma decisão externa for recebida. Cada item marcado como concluído deve apontar para commit, PR, execução CI, teste ou evidência externa verificável. Não usar implementado, testado, homologado e certificado como sinónimos.
+
+## Integridade do preço, período e renovações (auditoria de 30/12/2026)
+
+A compra inicial copia para a subscrição o preço, a moeda, o período, os limites e os serviços do plano. O pagamento guarda o valor/moeda no momento da criação. Os testes existentes verificam que a alteração posterior do preço do plano não altera o pagamento já gerado e que a alteração de 30 para 60 dias no plano não altera os 30 dias contratados na compra já iniciada.
+
+A confirmação usa o período guardado na subscrição e soma os dias à data de expiração futura quando a empresa ainda está activa; caso contrário, inicia o período em `now()`. A confirmação repetida do mesmo pagamento não estende o prazo uma segunda vez. A política de renovação é configurável: `contratado` mantém o preço original (default), `atual` usa o preço corrente do plano. A opção `atual` exige comunicação prévia, mas não foi encontrada evidência persistida de versão contratual/aceitação pelo cliente.
+
+**Gaps remanescentes:** não existe histórico append-only de versões contratuais e alterações; o modelo comercial de módulos escolhidos livremente ainda não tem tarifário por módulo, prorrata, datas efectivas, acertos ou consentimento; não foi encontrada mudança de plano completa com cotação e vigência; e a correspondência entre valor local e cobrança/liquidação real ProxyPay carece de ensaio com credenciais reais. A subscrição guarda um snapshot actual, não um histórico auditável de todos os termos anteriores.
+
+**Conclusão:** o caminho actual de compra iniciada protege valor e duração contra alteração posterior do plano. A lacuna principal é comercial/contratual e de integração real, não uma falha demonstrada no congelamento da compra. Não foram feitas alterações funcionais nesta revisão. O modelo de módulos livremente combináveis deve ser implementado como contrato modular versionado, sem sobrescrever silenciosamente os termos de períodos já pagos.
