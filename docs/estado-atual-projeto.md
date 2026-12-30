@@ -284,3 +284,20 @@ Consequências:
 5. Executar testes de integração em MySQL para UPDATE/DELETE em massa de cada tipo documental e para os fluxos legítimos de emissão/correcção. A leitura estática desta etapa não executou testes.
 
 Nenhum código funcional foi alterado nesta etapa.
+
+
+### Verificação complementar — linhas fiscais, séries e relações de empresa
+
+A migration `2026_10_09_000010_endurecer_imutabilidade_linhas_series_e_fks.php` acrescenta uma segunda camada que não tinha ficado descrita na primeira passagem:
+
+- `fatura_linhas`: triggers impedem INSERT, UPDATE e DELETE quando a factura pai está emitida.
+- `notas_credito_debito_linhas`: a mesma protecção quando a nota pai está emitida.
+- `series`: triggers impedem retrocesso de `ultimo_numero` e eliminação de uma série já utilizada.
+- Em MySQL, a migration substitui FKs `empresa_id` com `ON DELETE CASCADE` por `RESTRICT` nas tabelas `faturas`, `series`, `notas_credito_debito` e `recibos`, para evitar que apagar uma empresa elimine documentos fiscais/numeração.
+- Os triggers de linhas e séries são implementados para MySQL e SQLite; a troca de FKs para RESTRICT só é executada em MySQL. Outros drivers não recebem estas protecções nesta migration.
+
+A classe `ImutabilidadeLinhasTest` contém testes para alterar/apagar/adicionar linhas de factura emitida, alterar linhas e cabeçalho de nota emitida e impedir retrocesso de série. O teste verifica explicitamente a presença do trigger SQLite de linhas de notas. Esta evidência é de código de teste existente, não de execução nesta auditoria.
+
+A pesquisa de `DB::table('faturas')`, `recibos` e `notas_credito_debito` encontrou no código de aplicação uma leitura na validação de alteração do NIF e leituras na conta corrente; as escritas SQL directas encontradas nos resultados são sobretudo testes que simulam corrupção/legado. Não foi identificado, nesta pesquisa, um caminho de aplicação que actualize directamente os cabeçalhos emitidos.
+
+**Limite importante:** não foram identificados triggers equivalentes para todas as tabelas auxiliares possíveis (por exemplo, evidências do adquirente, submissões AGT, anexos ou pivots de ligação). A revisão dessas tabelas e respectivas FKs permanece necessária. Também falta confirmar as migrations em cada driver efectivamente suportado e executar o grupo de testes em MySQL.
