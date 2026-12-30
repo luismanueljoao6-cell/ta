@@ -698,3 +698,20 @@ Revisão estática de PedidoController, GuardarPedidoRequest, views de criação
 
 ### Limites
 Auditoria estática da main e views encontradas via GitHub; não houve browser, JavaScript real, submissões HTTP, testes ou alterações funcionais. Não foi verificado o comportamento visual em telemóvel nem a acessibilidade com leitor de ecrã.
+## UX — correspondência entre permissões e ações visíveis (30/12/2026)
+
+Revisão cruzada das views com as rotas e matrizes de papéis identificou acções visíveis sem capacidade correspondente. As rotas mantêm middleware de autorização, portanto os casos abaixo são bloqueios de UX/fluxo (403 ao submeter), não bypass de segurança:
+- **UX-04 — Atelier, agendamento de provas (P1):** `pedidos/mostrar.blade.php` apresenta sempre o formulário `atelier.provas.guardar`. A rota exige `atelier.provas.gerir`, mas `PapeisAtelier::PERMISSOES_COSTUREIRA` não inclui essa capacidade. Uma Costureira com acesso ao pedido pode preencher e submeter um formulário que será recusado pelo middleware.
+- **UX-05 — Armazém, inventários (P1):** a view mostra contagem, concluir e cancelar apenas com base no estado `em_contagem`; não verifica `armazem.inventarios.contar`, `.concluir` e `.cancelar`. As rotas exigem cada permissão separadamente. Utilizadores com `inventarios.ver` sem as capacidades operacionais veem botões que resultam em 403.
+- **UX-06 — Estúdio, lista de sessões (P1):** a rota GET da lista aceita qualquer uma das permissões do conjunto geral do Estúdio; o papel Engenheiro recebe `upload-audio` e `atualizar-estado-projeto`, logo pode abrir a lista. A view, porém, mostra check-in, check-out, cancelar e reagendar sem testar `gerir-sessoes`/`checkin-checkout`; esses POST/PUT/DELETE são protegidos e serão recusados ao Engenheiro.
+- **Padrão positivo:** no inventário, aprovar/rejeitar já são condicionados por `$podeAprovarInventario`/`$podeRejeitarInventario`; Faturação também usa `@can` para várias acções. Harmonizar as restantes views com o mesmo princípio, mantendo sempre a autorização no servidor.
+
+### Novos itens
+| ID | Prioridade | Estado | Trabalho necessário |
+|---|---:|---|---|
+| UX-04 | P1 | Pendente | Ocultar ou desactivar agendamento de provas quando o utilizador não tem `atelier.provas.gerir`; acrescentar testes de renderização e HTTP para Costureira/Secretária/Gestor. |
+| UX-05 | P1 | Pendente | Condicionar contagem/conclusão/cancelamento de inventário às permissões específicas e explicar falta de capacidade; testar perfis só de leitura e operacionais. |
+| UX-06 | P1 | Pendente | Condicionar cada ação da lista de sessões às permissões de sessão/check-in-out; testar Recepção, Engenheiro, Gestor e Administrador. |
+
+### Limites
+Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis da main. Não foram feitas submissões HTTP, testes, execução no browser ou alterações funcionais.
