@@ -200,6 +200,12 @@ class CabecalhosDeSegurancaTest extends TestCase
 
             $this->assertSame(
                 0,
+                preg_match('/<style\\b/i', $conteudo),
+                "Foi encontrado um bloco style inline em {$origem}."
+            );
+
+            $this->assertSame(
+                0,
                 preg_match('/\\sstyle\\s*=/i', $conteudo),
                 "Foi encontrado um atributo style inline em {$origem}."
             );
@@ -237,6 +243,12 @@ class CabecalhosDeSegurancaTest extends TestCase
                 preg_match('/<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>/i', $conteudo),
                 "Foi encontrado um script inline em Armazem/{$origem}."
             );
+            $this->assertSame(
+                0,
+                preg_match('/<style\\b/i', $conteudo),
+                "Foi encontrado um bloco style inline em Armazem/{$origem}."
+            );
+
             $this->assertSame(
                 0,
                 preg_match('/\\sstyle\\s*=/i', $conteudo),
@@ -282,6 +294,12 @@ class CabecalhosDeSegurancaTest extends TestCase
                 preg_match('/<script\\b(?![^>]*\\bsrc\\s*=)[^>]*>/i', $conteudo),
                 "Script inline em Atelier/{$origem}."
             );
+            $this->assertSame(
+                0,
+                preg_match('/<style\\b/i', $conteudo),
+                "Foi encontrado um bloco style inline em Atelier/{$origem}."
+            );
+
             $this->assertSame(
                 0,
                 preg_match('/\\sstyle\\s*=/i', $conteudo),
