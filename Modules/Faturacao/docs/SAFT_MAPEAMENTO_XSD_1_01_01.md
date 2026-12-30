@@ -188,3 +188,17 @@ Consequências:
 A enumeração do Anexo I do Decreto Executivo n.º 683/25 e a documentação operacional viva da AGT não coincidem no payload do tipo RC. O Anexo I inclui RC na lista de documentos sem `lines` e com `paymentReceipt`; o schema vivo 2.0 enumera RC como tipo, mas só exclui AR/RG de `lines` e só exige `paymentReceipt` para AR/RG. Não assumir qual das duas estruturas será aceite em produção. A emissão/submissão RC mantém-se bloqueada com AGT activa até clarificação oficial ou homologação documentada.
 
 A restrição de RC ao regime de IVA de caixa mantém-se, independentemente da estrutura final do payload. Esta divergência é específica da API JSON e não altera a enumeração RC em `Payments/PaymentType` do XSD SAF-T.
+
+## Reconciliação do estado (2026-12-30)
+
+As notas de implementação intermédias neste documento não devem ser lidas como prova de conformidade. A adopção do XSD 1.01_01 como referência do projecto é uma decisão técnica; não prova que seja o esquema oficialmente aceite para cada fluxo nem que o ficheiro integral passe na validação.
+
+Estado a preservar:
+- `Payments` permanece bloqueado/incompleto e períodos com recibos não são publicados.
+- FA e regimes especiais sem mapeamento completo permanecem bloqueados.
+- RC permanece bloqueado na API AGT até clarificação da divergência de payload; isto é distinto do enum do XSD SAF-T.
+- O limite de 172 caracteres do campo `Hash` não pode ser contornado truncando ou transformando o JWS.
+- A validação XSD integral deve executar sobre o XML final produzido, usando XSD versionado e checksum registado.
+- Mesmo um XML válido no XSD não prova homologação, aceitação ou certificação AGT.
+
+A execução CI aprovada da PR #281 não altera estes estados fiscais: os seus jobs de MySQL, concorrência, E2E CSP e auditoria de dependências não são evidência de homologação SAF-T.
