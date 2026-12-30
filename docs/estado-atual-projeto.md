@@ -225,3 +225,32 @@ No Atelier, os FormRequests sensíveis inspeccionados usam Acesso::pode() para e
 O modelo ProjetoMusical e SessaoEstudio usa BelongsToTenant; controladores consultam recursos através de modelos tenant-scoped, e o fluxo de recibo verifica também a relação da factura ao projecto/empresa através do serviço fiscal. As Policies de Empresa/Convite e os FormRequests de Atelier/Estúdio não devem ser considerados substitutos dos middleware de serviço nas rotas.
 
 **Limite da cobertura:** a matriz AutorizacaoMatrizTest classifica middleware declarados na rota e mantém baseline das rotas sem permission:/can:, mas não prova por si só a execução de Policies ou authorize() dos FormRequests. A pesquisa não localizou testes dedicados para cada FormRequest do Estúdio nem testes isolados das Policies Empresa/Convite; existem testes de equipa/papéis do Atelier e testes gerais de isolamento/autorização. Não afirmar ausência absoluta de cobertura indirecta. Recomenda-se acrescentar testes HTTP 403/200 por operação crítica, sobretudo para FormRequests de criação/alteração, e manter os testes de tenant cruzado dos recursos. Esta revisão foi estática; não alterou código nem executou testes.
+
+
+## Auditoria dos serviços de domínio financeiros e fronteira de autorização (30/12/2026)
+
+A revisão estática de `FaturaService`, `ReciboService`, `NotaCreditoDebitoService`, `AbatimentoAdiantamentoService` e da fachada `FaturacaoGatewayService` confirmou que as regras de integridade fiscal não dependem apenas dos controladores:
+
+- A criação de rascunhos de factura valida empresa/cliente e linhas; a emissão relê a factura por `empresa_id`, usa lock transaccional, verifica subscrição/limite, recalcula totais, atribui numeração/hash/assinatura e grava o snapshot na mesma transacção. A emissão repetida de uma factura já emitida é idempotente.
+- O serviço de recibos valida valor positivo, meio de pagamento e mapeamento SAF-T; resolve o cliente dentro da empresa indicada; quando há factura de origem, valida empresa, cliente, estado e saldo sob lock. A numeração, assinatura e snapshot são feitos na transacção. Os tipos RC/RG mantêm os bloqueios AGT documentados até existir homologação.
+- O serviço de notas valida cliente e factura de origem no tenant indicado, exige factura emitida para crédito, valida correspondência de cliente/linhas e serializa anulação com lock na factura. A emissão fiscal usa caminho próprio com controlo de estado e integridade.
+- O abatimento de adiantamento recebe explicitamente `empresaId`, verifica que FA e FT pertencem à mesma empresa/cliente e usa locks ordenados e chave idempotente. A operação é saldo interno, não altera documentos fiscais já emitidos.
+- A fachada `FaturacaoGateway` delega nos serviços centrais e não duplica numeração, assinatura, validação fiscal ou regras de saldo.
+
+**Fronteira de autorização:** estes serviços protegem tenant e invariantes de negócio, mas não são uma camada geral de autorização por papel. O gateway não exige por si só `Acesso::pode()` nem uma identidade de actor; a autorização de utilizador é normalmente aplicada nas rotas/controladores/FormRequests dos módulos consumidores. Isto é aceitável para uma API interna se todos os chamadores forem inventariados e protegidos, mas significa que uma chamada interna, comando, job ou futuro endpoint pode invocar operações sem uma decisão de autorização central. Antes de expor o gateway a novos consumidores, definir um contrato explícito de actor/capacidade ou documentar e testar a autoridade de cada chamador. Não se deve inserir autorização HTTP dentro dos serviços fiscais sem considerar os jobs e integrações legítimas.
+
+### Consumidores Atelier e Estúdio
+
+- `PedidoFaturacaoService` bloqueia o Pedido, valida estado/conclusão e associação fiscal de produto/material, cria a factura pelo gateway e grava a relação no Pedido dentro da transacção. O pagamento final volta a validar tenant, factura emitida, associação e saldo; o recibo é emitido pelo gateway. O sinal legado continua bloqueado, evitando recibo sem FA fiscalmente ligada.
+- `FaturacaoEstudioService::registrarRecibo()` confirma que a factura pertence ao projecto e à mesma empresa, calcula o saldo pelo gateway e emite recibo central. A assinatura actual do método usa `string|int|null`, alinhada com o contrato monetário do gateway; a antiga observação documental sobre aceitar `float` deve ser reconciliada como potencialmente desactualizada.
+- `FaturacaoEstudioService::cobrarSessao()` consulta `fatura_id` antes de criar a factura e depois associa a factura à sessão; o comentário remete a serialização para o lock do controlador de check-out. A garantia de idempotência depende, portanto, desse chamador e não fica integralmente encapsulada no serviço. Deve ser confirmado se existe constraint única adequada e se todos os caminhos (controller, comando, job ou chamada interna) obtêm o mesmo lock. Recomenda-se teste concorrente de duas cobranças da mesma sessão e, se a garantia não estiver no esquema, mover o lock/controlo para o próprio serviço. Não classificar como duplicação demonstrada sem teste concorrente.
+- Os fluxos de Estúdio por pacote/sinal permanecem bloqueados onde a FA/regularização não está homologada; não substituir por FT normal. Os testes devem verificar também o tipo documental, não apenas os montantes.
+
+### Conclusão e trabalho pendente
+
+1. Fazer inventário exaustivo dos chamadores do gateway e dos serviços financeiros, incluindo rotas, jobs, comandos, listeners, schedulers e testes; verificar que cada operação tem autorização adequada ao actor.
+2. Confirmar constraints de unicidade e concorrência para ligação sessão→factura, projecto→recibo e pedido→recibo, e acrescentar testes concorrentes reais onde a idempotência hoje depende do controlador.
+3. Rever documentação fiscal antiga que ainda menciona parâmetros `float` quando a assinatura actual já aceita apenas texto decimal/inteiro.
+4. Não alterar a lógica fiscal nem adicionar autorização genérica ao gateway antes de fechar a matriz de chamadores e os requisitos de operações internas.
+
+Esta secção resulta de leitura estática de ficheiros e pesquisas de símbolos na branch de documentação. Não foram executados testes nem alterado código funcional. A cobertura e os chamadores encontrados não constituem ainda inventário exaustivo.
