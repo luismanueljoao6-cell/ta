@@ -11,7 +11,9 @@
             </div>
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('armazem.index') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Armazéns</a>
-                <a href="{{ route('armazem.transferencias.index') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Transferências</a>
+                @can('armazem.transferencias.ver')
+                    <a href="{{ route('armazem.transferencias.index') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800">Transferências</a>
+                @endcan
             </div>
         </div>
 
@@ -25,6 +27,7 @@
             <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300">{{ $errors->first() }}</div>
         @endif
 
+        @can('armazem.inventarios.criar')
         <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <div>
                 <h2 class="font-semibold text-slate-900 dark:text-zinc-100">Abrir novo inventário</h2>
@@ -56,6 +59,7 @@
                 <button type="submit" @disabled($armazens->isEmpty() || $produtos->isEmpty()) class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">Abrir inventário</button>
             </form>
         </section>
+        @endcan
 
         <div class="flex items-center justify-between gap-3">
             <h2 class="text-lg font-semibold text-slate-900 dark:text-zinc-100">Histórico de inventários</h2>
@@ -124,7 +128,7 @@
                                         <td class="py-3 pr-4 font-medium text-slate-800 dark:text-zinc-200">{{ $linha->produto?->nome ?? 'Produto indisponível' }}</td>
                                         <td class="px-3 py-3 text-right tabular-nums text-slate-600 dark:text-zinc-300">{{ number_format((float) $linha->quantidade_sistema, 3, ',', '.') }}</td>
                                         <td class="px-3 py-3">
-                                            @if ($inventario->estado === 'em_contagem')
+                                            @if ($inventario->estado === 'em_contagem' && auth()->user()->can('armazem.inventarios.contar'))
                                                 <form class="flex min-w-44 items-center gap-2" method="POST" action="{{ route('armazem.inventarios.contar', [$inventario->id, $linha->id]) }}">
                                                     @csrf
                                                     <input class="w-28 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950" type="number" name="quantidade_contada" min="0" step="0.001" value="{{ $linha->quantidade_contada }}" required aria-label="Quantidade contada de {{ $linha->produto?->nome }}">
@@ -169,17 +173,21 @@
                         </table>
                     </div>
 
-                    @if ($inventario->estado === 'em_contagem')
+                    @if ($inventario->estado === 'em_contagem' && (auth()->user()->can('armazem.inventarios.concluir') || auth()->user()->can('armazem.inventarios.cancelar')))
                         <div class="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-zinc-800">
                             <p class="w-full text-xs text-slate-500 dark:text-zinc-400">Se existirem diferenças, o stock só será alterado depois da aprovação por outra pessoa.</p>
+                            @can('armazem.inventarios.concluir')
                             <form method="POST" action="{{ route('armazem.inventarios.concluir', $inventario->id) }}">
                                 @csrf
                                 <button class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500" type="submit">Concluir contagem</button>
                             </form>
+                            @endcan
+                            @can('armazem.inventarios.cancelar')
                             <form method="POST" action="{{ route('armazem.inventarios.cancelar', $inventario->id) }}" data-confirmar="Cancelar este inventário? Nenhum ajuste será aplicado.">
                                 @csrf
                                 <button class="rounded-lg border border-red-300 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-500/10" type="submit">Cancelar</button>
                             </form>
+                            @endcan
                         </div>
                     @endif
 
