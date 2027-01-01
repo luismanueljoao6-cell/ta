@@ -497,7 +497,7 @@ A documentação de deployment e CORE-07 já estabelece bons requisitos e um pro
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| MIG-01 | P1 | Pendente | `scripts/verificar-migracoes.sh` usa directamente a BD do `.env` e executa `migrate:fresh --force` antes de qualquer confirmação/validação de APP_ENV, nome ou host; o passo opcional também executa `db:wipe --force`. Tornar fail-closed com confirmação explícita, bloqueio production e allowlist de BD descartável. |
+| MIG-01 | P1 | Pendente | `scripts/verificar-migracoes.sh` usa directamente a BD do `.env` e executa `migrate:fresh --force` sem confirmação/validação de APP_ENV, nome ou host; o passo opcional também executa `db:wipe --force`. Tornar fail-closed com confirmação explícita, bloqueio production e allowlist de BD descartável. |
 | MIG-02 | P1 | Pendente | Criar job MySQL dedicado que execute o script numa BD de serviço descartável, ou equivalente isolado; não ligar o script à BD de produção nem usar credenciais reais. |
 | MIG-03 | P1 | Pendente | Optimizar backfill do ledger Armazém: paginação/chunk, agregações SQL/índices e memória limitada; testar volume elevado, retomada e falha a meio. |
 | MIG-04 | P1 | Pendente | Migração Atelier 2026-10-14 ignora retorno de `writeStream()` e apaga origem se apenas `exists(destino)` for verdadeiro; não verifica tamanho/hash. Uma escrita parcial pode deixar destino incompleto e eliminar origem. Não foi encontrado teste específico da migração. |
@@ -819,7 +819,6 @@ Uma chamada externa lenta pode regressar depois de o pagamento local ter sido ex
 
 ### Limites
 Análise estática de `SubscricaoService::descartarPreparacaoAbandonada()`, `pedirReferenciaAoGateway()`, `criarPagamento()` e `ReconciliarPagamentosCommand`. Sem credenciais ProxyPay, sem cobrança real e sem prova de perda financeira.
-
 
 ## MIG-04 — segurança da migração de fotografias do Atelier (01/01/2027)
 
