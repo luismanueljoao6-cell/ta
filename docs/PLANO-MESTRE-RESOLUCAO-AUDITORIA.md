@@ -584,7 +584,7 @@ Armazém apresenta a protecção de integridade referencial mais completa ao ní
 |---|---:|---|---|
 | FIN-01 | P1 | Pendente | Criar comando de reconciliação de compras: soma linhas vs subtotal/IVA/total, soma pagamentos vs total_pago e estado, por empresa; apenas relatório inicialmente. |
 | FIN-02 | P1 | Pendente | Criar reconciliação de stock: saldos por armazém vs movimentos, soma por armazém vs stock_saldos e livro legado vs livro por armazém; tolerâncias e regras para saldos de abertura. |
-| FIN-03 | P1 | Pendente | Implementar idempotência obrigatória por intenção de recebimento no `ReciboService`, Gateway e formulário central; chave persistente, hash do payload, unicidade e retorno do recibo original após retry/timeout. Abrange Faturação e Estúdio; Atelier tem protecção local parcial. |
+| FIN-03 | P1 | Pendente | Implementar idempotência obrigatória por intenção de recebimento no `ReciboService`, Gateway e formulário central; chave persistente, hash do payload, unicidade e retorno do recibo original após retry/timeout. Abrange Faturação e Estúdio; Atelier tem protecção local parcial. Issue #292. |
 | FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
 | FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
 | FIN-06 | P1 | Pendente | Implementar poller ProxyPay v2 com `GET /payments` e `DELETE /payments/{id}` após processamento durável; correlacionar `reference_id`/`custom_fields.pagamento_id`, validar montante e persistir evento. A v2 consultada não documenta `GET /references`; não assumir endpoints da v1. Liquidação bancária, reembolso/estorno e documento fiscal continuam por reconciliar. |
@@ -774,6 +774,10 @@ Fonte oficial consultada: https://developer.proxypay.co.ao/v2/
 
 
 ## FIN-03 — idempotência de recibos em todos os pontos de entrada (30/12/2026)
+
+### Seguimento actualizado — 01/01/2027
+A evidência foi reconfirmada na `main`: o contrato `FaturacaoGateway::emitirRecibo()` continua sem chave de operação e `ReciboService` não devolve um recibo anterior por repetição. O risco de resposta perdida/retry permanece por resolver. A implementação e os critérios de aceitação estão acompanhados na issue #292. Não marcar como corrigido até existir teste de retry pós-commit e concorrência real MySQL.
+
 
 ### Evidência confirmada
 - `FaturacaoGateway::emitirRecibo()` não recebe chave de idempotência; `FaturacaoGatewayService` encaminha os argumentos directamente para `ReciboService::emitir()`.
