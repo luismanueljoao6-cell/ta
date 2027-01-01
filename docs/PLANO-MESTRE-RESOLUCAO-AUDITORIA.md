@@ -784,6 +784,16 @@ A auditoria npm de PR #290 reportou quatro avisos altos em `ws@8.23.0`. A invest
 
 ## FIN-03 — idempotência de recibos em todos os pontos de entrada (30/12/2026)
 
+
+
+#### Evidência adicional — pontos de entrada e desenho seguro
+- O formulário central não envia chave; `GuardarReciboRequest` não a valida e `ReciboController::guardar()` chama `ReciboService::emitir()` sem identidade de operação.
+- O contrato `FaturacaoGateway` e a fachada `FaturacaoGatewayService` também não aceitam/propagam chave.
+- O recibo é imutável. Não se deve gravar chave/hash no documento depois da emissão. A solução deve usar registo de operação separado, tenant-scoped, com chave única, hash canónico dos parâmetros e `recibo_id`, criado/associado na mesma transacção da emissão.
+- Atelier tem lock e campo `recibo_saldo_final_id`, mas não cobre a resposta perdida antes do chamador receber o ID. Estúdio associa o recibo ao projecto depois da chamada e também não tem identidade persistente de operação.
+- A repetição com a mesma chave e payload deve devolver o recibo existente; a mesma chave com payload diferente deve dar conflito. A constraint única e a re-leitura transaccional devem resolver concorrência. Não usar cache como fonte de verdade.
+- Issue #292 actualizada com estas evidências. Ainda não foi alterado código; a implementação exige migração aditiva, contrato compatível e testes de MySQL concorrente.
+
 ### Seguimento actualizado — 01/01/2027
 A evidência foi reconfirmada na `main`: o contrato `FaturacaoGateway::emitirRecibo()` continua sem chave de operação e `ReciboService` não devolve um recibo anterior por repetição. O risco de resposta perdida/retry permanece por resolver. A implementação e os critérios de aceitação estão acompanhados na issue #292. Não marcar como corrigido até existir teste de retry pós-commit e concorrência real MySQL.
 
