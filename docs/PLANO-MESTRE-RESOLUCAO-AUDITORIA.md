@@ -113,9 +113,9 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 
 | ID | Prioridade | Estado | Achado / trabalho necessário |
 |---|---:|---|---|
-| MOD-01 | P1 | Pendente | `Servico` enum só contempla Faturação, Atelier e Estúdio; não é catálogo dinâmico. Desenhar catálogo extensível administrável, compatibilidade, dependências, estado de adesão e entitlement. |
-| MOD-02 | P1 | Bloqueado por decisão | Definir se Armazém é parte incluída em Faturação ou módulo seleccionável e tarifável. Hoje o provider provisiona Armazém associado a Faturação, mas as rotas não têm middleware explícito de serviço. |
-| MOD-03 | P1 | Pendente | Armazém: adicionar enforcement explícito de entitlement em rotas/API/menu ou documentar e testar formalmente que é componente inseparável de Faturação. Permissões/menu não substituem autorização de serviço. |
+| MOD-01 | P1 | Pendente | `Servico` enum só contempla Faturação, Atelier e Estúdio; Armazém não é serviço seleccionável/entitlement independente. Não existe catálogo dinâmico. Desenhar catálogo extensível administrável, compatibilidade, dependências, estado de adesão e entitlement. |
+| MOD-02 | P1 | Pendente | Reflectir a decisão de produto: Armazém é módulo seleccionável, com dependência técnica de Faturação. Hoje `ArmazemServiceProvider` regista o provisionador com `servico: 'faturacao'` e as rotas exigem `servico:faturacao`, pelo que qualquer empresa com Faturação recebe acesso/provisionamento do Armazém. Criar entitlement `armazem` dependente de Faturação e actualizar provisionamento, menu, rotas e testes. Tarifário modular fica em MOD-05. |
+| MOD-03 | P1 | Resolvido (PR #285) | Rotas web do Armazém exigem `servico:faturacao`; teste negativo confirma bloqueio para empresa sem Faturação. Isto fecha o enforcement actual, mas não torna Armazém um serviço seleccionável independente (ver MOD-01). |
 | MOD-04 | P1 | Pendente | `PagamentoService::confirmar()` reaplica serviços do snapshot antigo da subscrição/plano; pode desfazer módulos adicionados depois de iniciar pagamento/renovação. Separar acesso operacional de termos contratuais versionados. |
 | MOD-05 | P1 | Pendente | Criar modelo de contrato/versão imutável com módulos, dependências, preço, moeda, ciclo, limites, vigência, aceitação, actor e ligação ao pagamento. Evitar sobrescrever combinação actual com snapshot antigo. |
 | MOD-06 | P1 | Bloqueado por decisão | Definir cotação, preço por módulo, prorrata, activação, remoção, renovação, crédito e consentimento antes de implementar cobrança modular. |
@@ -144,7 +144,7 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 
 | ID | Prioridade | Estado | Achado / trabalho necessário |
 |---|---:|---|---|
-| PAY-01 | P1 | Pendente | Implementar reconciliação independente com estado/liquidação real no fornecedor. A reconciliação actual trata inbox, referências e pendências, mas não consulta independentemente o estado real ProxyPay. |
+| PAY-01 | P1 | Pendente | Implementar poller da fila persistente ProxyPay v2 (`GET /payments`) e reconhecimento após processamento (`DELETE /payments/{id}`) para recuperar eventos sem webhook. Separar esta recuperação da reconciliação de liquidação bancária/taxas, que continua sem prova independente. |
 | PAY-02 | P1 | Pendente | Definir e implementar reembolso, estorno, chargeback e devolução parcial/total. DELETE de referência cancela referência, não devolve dinheiro liquidado. |
 | PAY-03 | P1 | Bloqueado por decisão | Definir tratamento de pagamentos parciais/excedentes. Serviço actual exige montante exacto; parcial e excedente são rejeitados, sem acumulação nem crédito. |
 | PAY-04 | P1 | Pendente | Tornar criação de referência remota recuperável/idempotente quando a referência é criada no fornecedor mas falha a gravação local. Há risco estático de referência remota órfã; não é incidente comprovado. |
@@ -170,7 +170,7 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 | TEN-04 | P1 | Pendente | Auditar todos os `withoutGlobalScopes()`, Query Builder, SQL raw, comandos e jobs; exigir empresa explícita e validar entidades secundárias. |
 | TEN-05 | P1 | Pendente | Verificar igualdade de empresa em evidências NC/ND e AGT submissions polimórficas. Algumas relações têm FK simples e a coerência depende da aplicação. |
 | TEN-06 | P1 | Pendente | Corrigir corrida em `UtilizadorController::alternarAtivo()`: revalidar hierarquia do alvo depois do lock/reload dentro da transacção. Corrida inferida estaticamente, não exploração demonstrada. |
-| TEN-07 | P1 | Pendente | Testar e decidir revogação de sessões web após desactivar utilizador; Sanctum é revogado, mas não há limpeza explícita de sessões nem rotação de remember_token neste fluxo. |
+| TEN-07 | P2 | Pendente | O middleware `IdentificarTenant` bloqueia a conta inactiva no pedido seguinte, faz logout e invalida a sessão corrente; Sanctum também é revogado. Falta teste multi-sessão e decisão sobre limpeza imediata de sessões antigas/remember token, sem confundir registos persistentes com acesso ainda autorizado. |
 | TEN-08 | P1 | Pendente | Criar processo seguro de recuperação de tenant sem Administrador activo, com verificação de titularidade, aprovação independente, notificação e auditoria imutável. |
 | TEN-09 | P1 | Pendente | Proteger superadmins: inventário, 2FA forte, revisão periódica, break-glass offline e testes de rotas de segurança sem empresa. |
 | TEN-10 | P2 | Pendente | Testar protecção do último Administrador em despromoção e concorrência; cobertura dedicada não foi localizada. |
@@ -584,10 +584,10 @@ Armazém apresenta a protecção de integridade referencial mais completa ao ní
 |---|---:|---|---|
 | FIN-01 | P1 | Pendente | Criar comando de reconciliação de compras: soma linhas vs subtotal/IVA/total, soma pagamentos vs total_pago e estado, por empresa; apenas relatório inicialmente. |
 | FIN-02 | P1 | Pendente | Criar reconciliação de stock: saldos por armazém vs movimentos, soma por armazém vs stock_saldos e livro legado vs livro por armazém; tolerâncias e regras para saldos de abertura. |
-| FIN-03 | P1 | Pendente | Implementar chave idempotente para emissão de recibo por operação no Gateway/serviço, com payload hash e unicidade, para retries após timeout. |
+| FIN-03 | P1 | Pendente | Implementar idempotência obrigatória por intenção de recebimento no `ReciboService`, Gateway e formulário central; chave persistente, hash do payload, unicidade e retorno do recibo original após retry/timeout. Abrange Faturação e Estúdio; Atelier tem protecção local parcial. |
 | FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
 | FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
-| FIN-06 | P1 | Pendente | Definir e implementar reconciliação ProxyPay independente: referência, estado remoto, montante, liquidação, cancelamento, estorno/reembolso e documento fiscal. |
+| FIN-06 | P1 | Pendente | Implementar poller ProxyPay v2 com `GET /payments` e `DELETE /payments/{id}` após processamento durável; correlacionar `reference_id`/`custom_fields.pagamento_id`, validar montante e persistir evento. A v2 consultada não documenta `GET /references`; não assumir endpoints da v1. Liquidação bancária, reembolso/estorno e documento fiscal continuam por reconciliar. |
 | FIN-07 | P2 | Pendente | Exigir idempotência em operações de stock com retry e testar perda de resposta/repetição para entradas, saídas e ajustes. |
 | FIN-08 | P2 | Pendente | Criar relatório de integridade fiscal: recibos/NC/ND/abatimentos órfãos, associação ao cliente/fatura, saldos negativos e séries/cadeias. |
 | FIN-09 | P2 | Pendente | Testar concorrência MySQL real em recibos, abatimentos, pagamentos de compra e check-out de sessão Estúdio. |
@@ -709,9 +709,18 @@ Revisão cruzada das views com as rotas e matrizes de papéis identificou acçõ
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| UX-04 | P1 | Pendente | Ocultar ou desactivar agendamento de provas quando o utilizador não tem `atelier.provas.gerir`; acrescentar testes de renderização e HTTP para Costureira/Secretária/Gestor. |
-| UX-05 | P1 | Pendente | Condicionar contagem/conclusão/cancelamento de inventário às permissões específicas e explicar falta de capacidade; testar perfis só de leitura e operacionais. |
-| UX-06 | P1 | Pendente | Condicionar cada ação da lista de sessões às permissões de sessão/check-in-out; testar Recepção, Engenheiro, Gestor e Administrador. |
+| UX-04 | P1 | Resolvido (PR #286) | Formulário de agendamento de provas condicionado por `atelier.provas.gerir`; autorização de servidor preservada. |
+| UX-05 | P1 | Resolvido (PR #285) | Inventários e transferências apresentam acções conforme permissões específicas; servidor mantém middleware de autorização. |
+| UX-06 | P1 | Resolvido (PR #287) | Acções de agendamento, gestão, check-in/out e faturação condicionadas às permissões correspondentes. |
+
+### Estado após integração das correções (30/12/2026)
+
+- **PR #285 — Armazém** (merge squash `a5dd3f22f1d7664e26bdb2034d797f151498f45a`): adiciona `servico:faturacao` às rotas web do Armazém, mantém as protecções de tenant/subscrição/permissões e condiciona as acções de inventários e transferências às permissões correspondentes. Acrescenta teste negativo para empresa sem Faturação.
+- **PR #286 — Atelier / UX-04** (merge squash `d24645dd5a67a19d1229543cb46a5714a0fb759a`): oculta o formulário «Agendar prova» quando falta `atelier.provas.gerir`; a rota e o FormRequest mantêm a autorização. Não foi acrescentado teste específico de renderização para este caso.
+- **PR #287 — Estúdio / UX-06** (merge squash `4ee02f53760faf8a2f047e4bf60eb7be8f022d13`): condiciona as acções da lista de sessões às permissões de gestão e check-in/check-out; as rotas do servidor mantêm as protecções. Não foi acrescentado teste específico de renderização para este caso.
+- **PR #281 — CSP com nonce por resposta** (merge commit `6e65326a3cc4e71678517552e2bd03aee034c88e`): integrada com CI e auditoria de dependências aprovados; `composer.lock` contém `egulias/email-validator` 4.0.7. A integração não conclui a validação operacional: staging HTTPS ainda não existe, pelo que OBS-03/OBS-04 permanecem pendentes e os módulos fora do Core continuam em Report-Only.
+- As três PRs foram integradas na `main`. CI (qualidade, testes MySQL e E2E CSP) e auditoria de dependências terminaram com sucesso em cada PR.
+- Não reabrir UX-04/05/06 sem regressão ou evidência nova. A cobertura dedicada de renderização continua a ser uma melhoria de testes, não um bloqueio de integração.
 
 ### Limites
 Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis da main. Não foram feitas submissões HTTP, testes, execução no browser ou alterações funcionais.
@@ -729,3 +738,61 @@ Conclusões baseadas em leitura estática das views, rotas e matrizes de papéis
 
 ### Limites
 Revisão estática dos controladores/serviços em `main`. Não foram simuladas corridas, submetidos formulários, executados testes, nem alterado código funcional. As conclusões positivas não substituem teste concorrente real em MySQL.
+
+
+## PAY-04 — recuperação de pagamentos via fila oficial ProxyPay v2 (30/12/2026)
+
+### Evidência na documentação do fornecedor
+Fonte oficial consultada: https://developer.proxypay.co.ao/v2/
+
+- A API v2 documenta `GET /payments`, que devolve até 100 eventos de pagamento ainda não reconhecidos pelo cliente. A fila é persistente.
+- Depois de processar o evento, a aplicação deve chamar `DELETE /payments/{id}` para o reconhecer e removê-lo da fila.
+- O webhook é apresentado como alternativa à consulta periódica. A ProxyPay avisa que o mesmo pagamento pode ser enviado mais de uma vez em situações como timeout.
+- `PUT /references/{id}` aceita `custom_fields`, e a documentação afirma que estes campos são copiados para o evento de pagamento.
+- A documentação v2 consultada lista criação/actualização e eliminação de referências, mas não lista operação `GET /references`. A documentação v1 tem endpoints de consulta de referências; não os tratar como parte do contrato v2 sem confirmação explícita do fornecedor.
+
+### Evidência no código actual
+- `ProxyPayGateway` implementa `POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}` e processamento de webhook.
+- A criação da referência já inclui `custom_fields.pagamento_id` e `custom_fields.empresa_id`, o que permite correlacionar um evento recuperado com o pagamento local.
+- `GatewayPagamentoInterface` não define consulta da fila de pagamentos nem reconhecimento de evento.
+- `ReconciliarPagamentosCommand` reprocessa a inbox local, repete cancelamentos e lista anomalias; não consulta `GET /payments` nem chama `DELETE /payments/{id}`.
+- A inbox local deduplica pelo hash do corpo bruto. Para a fila v2, o identificador numérico `id` do evento do fornecedor deve ser persistido com unicidade por gateway, para evitar depender apenas da serialização JSON.
+
+### Trabalho necessário
+1. Acrescentar ao contrato do gateway operações explícitas para listar eventos de pagamento e reconhecer um evento processado.
+2. Criar poller agendado e seguro contra concorrência, com paginação/tamanho máximo suportado e limites de tentativas.
+3. Persistir cada evento remoto antes de o reconhecer, com `gateway`, ID remoto único, referência, montante, data, payload e estado de processamento.
+4. Correlacionar por `reference_id` e `custom_fields.pagamento_id`; validar empresa, referência e valor com `PagamentoService`.
+5. Reutilizar o mesmo caminho de confirmação dos webhooks. Um evento repetido deve ser inofensivo; reconhecer apenas depois de confirmado ou colocado numa fila de revisão durável, conforme política definida.
+6. Não reconhecer silenciosamente eventos desconhecidos, com valor divergente ou sem referência local; mantê-los disponíveis para revisão e alertar.
+7. Manter a reconciliação de liquidação bancária, taxas, reembolsos/estornos e documento fiscal como fluxos distintos. A fila de eventos de pagamento não prova, por si só, liquidação líquida no banco nem reembolso.
+
+### Classificação e limites
+- **P1 antes de produção:** existe uma capacidade oficial v2 para recuperar eventos que não chegaram pelo webhook, mas a aplicação ainda não a utiliza.
+- A documentação foi consultada; não foram usadas credenciais reais, não foi feita chamada ao sandbox e não há evidência de pagamento perdido em produção.
+- A fila v2 pode recuperar um pagamento efectuado mesmo quando a referência ficou órfã localmente, desde que o evento ainda esteja disponível e os `custom_fields` sejam preservados. Não resolve, por si só, referências órfãs que nunca foram pagas nem fornece consulta de estado da referência pela API v2 documentada.
+
+
+## FIN-03 — idempotência de recibos em todos os pontos de entrada (30/12/2026)
+
+### Evidência confirmada
+- `FaturacaoGateway::emitirRecibo()` não recebe chave de idempotência; `FaturacaoGatewayService` encaminha os argumentos directamente para `ReciboService::emitir()`.
+- `ReciboService::emitirTipo()` valida saldo sob lock da factura e emite documento fiscal dentro de transacção, mas não procura uma operação anterior por chave. A tabela/modelo `recibos` não guardam chave nem hash da intenção de recebimento e não existe constraint única correspondente.
+- O formulário central `Modules/Faturacao/resources/views/recibos/criar.blade.php` envia factura, valor, meio e mecanismo SAF-T, sem chave. `GuardarReciboRequest` também não a valida e `ReciboController::guardar()` chama directamente `ReciboService`.
+- O Estúdio tem formulário e rota para registar pagamentos parciais; a request não exige chave e `FaturacaoEstudioService::registrarRecibo()` chama o Gateway sem uma identidade persistente da operação.
+- O Atelier tem protecção parcial no pagamento final: bloqueia o pedido, verifica `recibo_saldo_final_id` e grava essa referência na mesma transacção. O teste `FaturacaoConcorrenciaTest` cobre a repetição com modelo desactualizado. Esta protecção específica não resolve o contrato geral nem os restantes chamadores.
+- Os testes de recibos cobrem pagamentos parciais, saldo, excesso e isolamento entre empresas, mas não foi localizado teste HTTP que simule resposta perdida depois do commit e reenvio da mesma intenção com saldo ainda disponível.
+
+### Cenário de risco
+Se uma emissão parcial for confirmada na BD e a resposta HTTP se perder, repetir a submissão com o mesmo valor/meio pode criar outro recibo válido quando ainda existir saldo. O lock da factura serializa as emissões e impede excesso, mas não identifica que a segunda chamada é repetição da primeira. Não há prova de incidente real; a lacuna é estrutural e demonstrada pelo contrato e pelos pontos de entrada.
+
+### Correcção central necessária
+1. Definir uma chave obrigatória e estável por intenção de recebimento, gerada e persistida antes da submissão; não gerar uma nova chave automaticamente a cada GET/reload.
+2. Calcular hash canónico incluindo empresa, cliente, tipo documental, factura (quando aplicável), valor em cêntimos, meio e mecanismo SAF-T.
+3. Persistir chave/hash com unicidade por empresa e operação dentro da mesma transacção da emissão fiscal.
+4. Repetição da mesma chave e payload devolve o recibo original; a mesma chave com payload diferente é rejeitada sem consumir numeração.
+5. Propagar o contrato a `FaturacaoGateway`, `FaturacaoGatewayService`, formulário central, Estúdio e outros chamadores; manter toda a lógica fiscal em Faturação.
+6. Testar retry HTTP após resposta perdida, chave reutilizada com payload alterado, duas chamadas concorrentes reais em MySQL, cadeia de hash/numeração e preservação de saldo. O teste deve provar um único recibo e um único movimento financeiro.
+
+### Limites
+A análise foi estática sobre contrato, serviço, modelo, migration, controlador, FormRequest, view e testes. Não foram executados testes nem emitidos recibos reais nesta ronda. A correcção não deve alterar documentos já emitidos nem tentar deduplicar retroactivamente sem evidência e política de reconciliação.

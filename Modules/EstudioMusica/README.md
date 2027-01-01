@@ -44,7 +44,7 @@ php artisan test                             # inclui os testes do módulo
   `ESTUDIOMUSICA_APD_AUTORIZACAO` estar definido.
 - **Termos de Serviço**: versionados, publicados em *Termos e Privacidade*; o cliente aceita no portal antes de aprovar/descarregar.
 - **Reclamações**: canal digital na landing + lista em *Reclamações* (não substitui o Livro de Reclamações físico).
-- **Recebimentos**: `FaturacaoEstudioService::registrarRecibo()` emite recibos pelo gateway, mas não há ecrã que chame este método; o registo é feito por código/integração.
+- **Recebimentos**: `FaturacaoEstudioService::registrarRecibo()` emite recibos pelo Gateway central. Existe formulário na ficha do projecto (`resources/views/projetos/show.blade.php`), servido pela rota `estudiomusica.projetos.recibos` e protegido por `estudiomusica.emitir-cobranca`. A rota ainda não envia chave de idempotência de negócio; ver FIN-03 no plano mestre.
 - **Pedidos de orçamento**: "Converter em cliente" cria (ou reaproveita) o cliente e leva o consentimento de marketing.
 - **`valor_pacote` é SEM IVA**: o IVA é acrescentado na factura final do pacote; o sinal/adiantamento permanece bloqueado até à integração fiscal de FA e abatimento.
 - **Upload de áudio**: o limite do módulo é 50 MB, mas o PHP por omissão só aceita 2 MB — sobe
@@ -80,8 +80,7 @@ php artisan test                             # inclui os testes do módulo
 3. **Quitação** (`ProjetoMusical::financeiramenteQuitado()`): mede contra o **valor do pacote**, não só
    contra o faturado — o sinal/adiantamento continua bloqueado até existir FA/abatimento fiscal. Projetos
    por hora: quitado quando tudo o que já foi faturado está recebido. A audição é livre; só o **download** é bloqueado.
-4. **Recibos**: `registrarRecibo()` usa `FaturacaoGateway`, que encaminha para o serviço fiscal central. Não há ecrã
-   que o chame ainda — regista-se hoje por código/tinker.
+4. **Recibos**: `registrarRecibo()` usa `FaturacaoGateway`, que encaminha para o serviço fiscal central. Existe formulário na ficha do projecto (`resources/views/projetos/show.blade.php`), servido pela rota `estudiomusica.projetos.recibos` e protegido por `estudiomusica.emitir-cobranca`. A operação emite pelo Gateway central; a chave de idempotência de negócio ainda não faz parte do contrato e está registada como FIN-03 no plano mestre.
 5. **Jobs multi-empresa** usam `TenantManager::semTenant()` e passam sempre `empresa_id` explícito nos
    `create()` (o bypass desliga a atribuição automática).
 

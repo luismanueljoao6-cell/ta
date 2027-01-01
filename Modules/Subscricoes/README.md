@@ -232,14 +232,16 @@ considerados antes de tratar o módulo como um sistema completo de pagamentos:
 - **Reconciliação actual:** `subscricoes:reconciliar` reprocessa eventos
   recebidos/falhados, repete cancelamentos remotos pendentes e lista eventos
   rejeitados/ilegíveis, pagamentos sem referência, pagamentos confirmados com
-  subscrição pendente e referências por cancelar. Não consulta de forma
-  independente o estado financeiro do fornecedor para descobrir pagamentos sem
-  webhook, nem reconcilia liquidações, reembolsos ou chargebacks com o saldo
-  bancário/ProxyPay.
+  subscrição pendente e referências por cancelar. Ainda não consulta a fila
+  persistente de eventos da API v2 (`GET /payments`) nem reconhece eventos
+  processados com `DELETE /payments/{id}`. A documentação v2 consultada não
+  lista consulta `GET /references`; não assumir endpoints da v1. Também não
+  reconcilia liquidações, reembolsos ou chargebacks com o saldo bancário/ProxyPay.
 - **Contrato do gateway:** `GatewayPagamentoInterface` define criação de
-  referência e validação/interpretação de webhook, mas não define operações
-  normalizadas de consulta de estado, cancelamento, reembolso ou estorno. O
-  cancelamento é actualmente chamado por capacidade opcional (`method_exists`).
+  referência e validação/interpretação de webhook, mas ainda não define
+  operações normalizadas para listar/reconhecer eventos de pagamento, consultar
+  referências, cancelar, reembolsar ou estornar. O cancelamento é actualmente
+  chamado por capacidade opcional (`method_exists`).
 
 **Trabalho necessário antes de produção:** definir com o fornecedor e com a
 contabilidade a política para pagamentos parciais/excedentes, devoluções,
