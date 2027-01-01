@@ -148,7 +148,7 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 | PAY-02 | P1 | Pendente | Definir e implementar reembolso, estorno, chargeback e devolução parcial/total. DELETE de referência cancela referência, não devolve dinheiro liquidado. |
 | PAY-03 | P1 | Bloqueado por decisão | Definir tratamento de pagamentos parciais/excedentes. Serviço actual exige montante exacto; parcial e excedente são rejeitados, sem acumulação nem crédito. |
 | PAY-04 | P1 | Pendente | Tornar criação de referência remota recuperável/idempotente quando a referência é criada no fornecedor mas falha a gravação local. Há risco estático de referência remota órfã; não é incidente comprovado. |
-| PAY-05 | P1 | Pendente | Rever janela concorrente entre criação local, chamada externa e expiração de pagamento; revalidar estado antes de guardar referência externa. |
+| PAY-05 | P1 | Pendente | Corrigir corrida: `pedirReferenciaAoGateway()` grava referência sem lock/revalidar pagamento e subscrição após a chamada externa; pode gravar referência num pagamento expirado/cancelado após `descartarPreparacaoAbandonada()`. Revalidar sob lock e cancelar referência remota obsoleta. |
 | PAY-06 | P1 | Pendente | Acrescentar reconciliação/auditoria de pagamento confirmado sem subscrição activada e vice-versa, incluindo actor, justificação e prova. |
 | PAY-07 | P1 | Pendente | Fortalecer `subscricoes:reconciliar --resolver=ID`: resolução manual precisa de actor identificável, motivo, evidência e trilho auditável. |
 | PAY-08 | P2 | Pendente | Definir idempotência semântica de webhook: inbox actual deduplica hash do corpo bruto; JSON semanticamente igual com serialização diferente pode criar eventos distintos. |
@@ -497,7 +497,7 @@ A documentação de deployment e CORE-07 já estabelece bons requisitos e um pro
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| MIG-01 | P1 | Pendente | Tornar `verificar-migracoes.sh` fail-closed: exigir variável explícita de confirmação, bloquear APP_ENV=production, validar nome/host da BD e exigir allowlist de base descartável antes de qualquer `migrate:fresh`/`db:wipe`. |
+| MIG-01 | P1 | Pendente | `scripts/verificar-migracoes.sh` usa directamente a BD do `.env` e executa `migrate:fresh --force` antes de qualquer confirmação/validação de APP_ENV, nome ou host; o passo opcional também executa `db:wipe --force`. Tornar fail-closed com confirmação explícita, bloqueio production e allowlist de BD descartável. |
 | MIG-02 | P1 | Pendente | Criar job MySQL dedicado que execute o script numa BD de serviço descartável, ou equivalente isolado; não ligar o script à BD de produção nem usar credenciais reais. |
 | MIG-03 | P1 | Pendente | Optimizar backfill do ledger Armazém: paginação/chunk, agregações SQL/índices e memória limitada; testar volume elevado, retomada e falha a meio. |
 | MIG-04 | P1 | Pendente | Corrigir migração Atelier 2026-10-14: confirmar stream/retorno, tamanho e SHA-256 do destino antes de apagar origem; preservar origem em falha e produzir relatório de órfãos. |
@@ -796,3 +796,26 @@ Se uma emissão parcial for confirmada na BD e a resposta HTTP se perder, repeti
 
 ### Limites
 A análise foi estática sobre contrato, serviço, modelo, migration, controlador, FormRequest, view e testes. Não foram executados testes nem emitidos recibos reais nesta ronda. A correcção não deve alterar documentos já emitidos nem tentar deduplicar retroactivamente sem evidência e política de reconciliação.
+
+
+## PAY-05 — concorrência entre criação de pagamento e referência ProxyPay (01/01/2027)
+
+### Sequência observada no código
+1. `SubscricaoService::criarPagamento()` grava o pagamento local com estado `pendente` e sem referência externa.
+2. `pedirReferenciaAoGateway()` chama `gerarReferencia()` no fornecedor fora de uma transacção/lock local.
+3. `descartarPreparacaoAbandonada()` pode expirar pagamentos sem referência depois de `subscricoes.preparacao_abandonada_minutos` (mínimo 1; omissão 2).
+4. Quando o gateway responde, `pedirReferenciaAoGateway()` actualiza `referencia_externa` e `payload_bruto` directamente, sem recarregar sob lock nem confirmar que pagamento e subscrição continuam elegíveis.
+5. A rotina de reconciliação que descarta pagamentos sem referência também precisa de condição atómica e locks para não concorrer com a chamada externa.
+
+### Consequência possível
+Uma chamada externa lenta pode regressar depois de o pagamento local ter sido expirado ou a subscrição ter sido substituída/cancelada. O código pode então gravar uma referência utilizável num pagamento já expirado. Isto pode gerar cobrança órfã ou duas referências para uma mesma intenção. Não foi demonstrado incidente real nem executado teste concorrente nesta ronda.
+
+### Correcção necessária
+- Introduzir estado explícito de preparação/lease com token de operação e expiração, e não usar apenas `created_at` como prova de que a chamada morreu.
+- Após resposta do gateway, abrir transacção, bloquear pagamento e subscrição, validar estado, empresa, subscrição e token da operação antes de persistir a referência.
+- Se a referência remota regressar mas o pagamento já não for elegível, tentar cancelá-la imediatamente; se falhar, gravar pendência de cancelamento para reconciliação e alertar.
+- Fazer a expiração/reconciliação com `SELECT ... FOR UPDATE` e condição de estado/ausência de referência dentro da mesma transacção.
+- Testar atraso simulado do gateway maior que o limite de preparação, cancelamento concorrente, resposta após expiração e falha de cancelamento remoto, em MySQL real.
+
+### Limites
+Análise estática de `SubscricaoService::descartarPreparacaoAbandonada()`, `pedirReferenciaAoGateway()`, `criarPagamento()` e `ReconciliarPagamentosCommand`. Sem credenciais ProxyPay, sem cobrança real e sem prova de perda financeira.
