@@ -674,7 +674,7 @@ As queries principais inspeccionadas respeitam o isolamento de tenant por Tenant
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| FLOW-01 Issue #295. | P1 | Pendente | Tornar a chave idempotente da receção parcial estável entre submissão, timeout e recarga; impedir crédito duplicado por retry manual. |
+| FLOW-01 | P1 | Pendente | Tornar a chave idempotente da receção parcial estável entre submissão, timeout e recarga; impedir crédito duplicado por retry manual. Issue #295. |
 | FLOW-02 | P1 | Pendente | Teste HTTP que simula resposta perdida/reenvio da receção parcial, incluindo reload, comprovando um único crédito. |
 | FLOW-03 | P2 | Pendente | Tratar DomainException/InvalidArgumentException na criação de transferência e devolver mensagem recuperável, com log técnico sem dados sensíveis. |
 | FLOW-04 | P2 | Pendente | Confirmar UX/decisão para inventário rejeitado: abrir novo inventário, recontagem controlada ou reabrir com histórico. |
