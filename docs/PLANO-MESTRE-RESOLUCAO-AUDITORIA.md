@@ -148,7 +148,11 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 | PAY-02 | P1 | Pendente | Definir e implementar reembolso, estorno, chargeback e devolução parcial/total. DELETE de referência cancela referência, não devolve dinheiro liquidado. |
 | PAY-03 | P1 | Bloqueado por decisão | Definir tratamento de pagamentos parciais/excedentes. Serviço actual exige montante exacto; parcial e excedente são rejeitados, sem acumulação nem crédito. |
 | PAY-04 | P1 | Pendente | Tornar criação de referência remota recuperável/idempotente quando a referência é criada no fornecedor mas falha a gravação local. Há risco estático de referência remota órfã; não é incidente comprovado. |
-| PAY-05 | P1 | Pendente | Corrigir corrida: `pedirReferenciaAoGateway()` grava referência sem lock/revalidar pagamento e subscrição após a chamada externa; pode gravar referência num pagamento expirado/cancelado após `descartarPreparacaoAbandonada()`. Revalidar sob lock e cancelar referência remota obsoleta. |
+
+
+### PAY-05 — acompanhamento em issue (01/01/2027)
+A corrida foi formalizada na issue #294 com cenário tardio A/B, lease/token de preparação, revalidação transaccional após a resposta externa, cancelamento remoto e reconciliação durável se o cancelamento falhar. A issue inclui testes de gateway lento, expiração, webhook obsoleto e concorrência MySQL. Nenhuma correcção de código foi integrada nesta etapa.
+| PAY-05 | P1 | Pendente | Corrigir corrida: `pedirReferenciaAoGateway()` grava referência sem lock/revalidar pagamento e subscrição após a chamada externa; pode gravar referência num pagamento expirado/cancelado após `descartarPreparacaoAbandonada()`. Revalidar sob lock e cancelar referência remota obsoleta. Issue #294. |
 | PAY-06 | P1 | Pendente | Acrescentar reconciliação/auditoria de pagamento confirmado sem subscrição activada e vice-versa, incluindo actor, justificação e prova. |
 | PAY-07 | P1 | Pendente | Fortalecer `subscricoes:reconciliar --resolver=ID`: resolução manual precisa de actor identificável, motivo, evidência e trilho auditável. |
 | PAY-08 | P2 | Pendente | Definir idempotência semântica de webhook: inbox actual deduplica hash do corpo bruto; JSON semanticamente igual com serialização diferente pode criar eventos distintos. |
