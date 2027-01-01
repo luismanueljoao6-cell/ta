@@ -773,6 +773,11 @@ Fonte oficial consultada: https://developer.proxypay.co.ao/v2/
 - A fila v2 pode recuperar um pagamento efectuado mesmo quando a referência ficou órfã localmente, desde que o evento ainda esteja disponível e os `custom_fields` sejam preservados. Não resolve, por si só, referências órfãs que nunca foram pagas nem fornece consulta de estado da referência pela API v2 documentada.
 
 
+
+
+### Seguimento de dependências — 01/01/2027
+A auditoria npm de PR #290 reportou quatro avisos altos em `ws@8.23.0`. A investigação do lockfile identificou `ws` no ramo de `ink@7.1.1`, associado à dependência opcional `@laravel/multiplex`; `package.json` não declara `ws` directamente. A release oficial de `ws@8.23.4` corrige GHSA-8862-65x6-997w e GHSA-25qv-j4h4-x525; 8.23.2 corrige os dois avisos anteriores. O alvo mínimo confirmado para a linha 8.x é, portanto, 8.23.4. Issue #293 acompanha a actualização e regeneração do lockfile. Não foi alterada a dependência nem executado npm install nesta etapa.
+
 ## FIN-03 — idempotência de recibos em todos os pontos de entrada (30/12/2026)
 
 ### Seguimento actualizado — 01/01/2027
