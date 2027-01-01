@@ -674,7 +674,7 @@ As queries principais inspeccionadas respeitam o isolamento de tenant por Tenant
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| FLOW-01 | P1 | Pendente | Tornar a chave idempotente da receção parcial estável entre submissão, timeout e recarga; impedir crédito duplicado por retry manual. |
+| FLOW-01 Issue #295. | P1 | Pendente | Tornar a chave idempotente da receção parcial estável entre submissão, timeout e recarga; impedir crédito duplicado por retry manual. |
 | FLOW-02 | P1 | Pendente | Teste HTTP que simula resposta perdida/reenvio da receção parcial, incluindo reload, comprovando um único crédito. |
 | FLOW-03 | P2 | Pendente | Tratar DomainException/InvalidArgumentException na criação de transferência e devolver mensagem recuperável, com log técnico sem dados sensíveis. |
 | FLOW-04 | P2 | Pendente | Confirmar UX/decisão para inventário rejeitado: abrir novo inventário, recontagem controlada ou reabrir com histórico. |
@@ -854,3 +854,7 @@ Ficheiro: `Modules/Atelier/database/migrations/2026_10_14_000002_atelier_mover_f
 
 ### Limites
 Análise estática da migration. Não foram examinados os ficheiros reais nem há evidência de que uma fotografia tenha sido perdida. Não executar novamente a migration nem apagar ficheiros para testar em produção.
+
+### FLOW-01 — acompanhamento em issue (01/01/2027)
+A lacuna entre retry com a mesma chave e reload que gera nova UUID foi formalizada na issue #295. A correcção deve persistir a intenção de recepção no servidor, reutilizar a chave após resposta perdida e permitir nova recepção parcial apenas como intenção explícita distinta. Exigir teste de resposta perdida/reload e concorrência MySQL.
+
