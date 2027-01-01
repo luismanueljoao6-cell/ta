@@ -148,7 +148,7 @@ Os códigos abaixo são identificadores estáveis para acompanhamento. **Todos c
 | PAY-02 | P1 | Pendente | Definir e implementar reembolso, estorno, chargeback e devolução parcial/total. DELETE de referência cancela referência, não devolve dinheiro liquidado. |
 | PAY-03 | P1 | Bloqueado por decisão | Definir tratamento de pagamentos parciais/excedentes. Serviço actual exige montante exacto; parcial e excedente são rejeitados, sem acumulação nem crédito. |
 | PAY-04 | P1 | Pendente | Tornar criação de referência remota recuperável/idempotente quando a referência é criada no fornecedor mas falha a gravação local. Há risco estático de referência remota órfã; não é incidente comprovado. |
-| PAY-05 | P1 | Pendente | Rever janela concorrente entre criação local, chamada externa e expiração de pagamento; revalidar estado antes de guardar referência externa. |
+| PAY-05 | P1 | Pendente | Corrigir corrida: `pedirReferenciaAoGateway()` grava referência sem lock/revalidar pagamento e subscrição após a chamada externa; pode gravar referência num pagamento expirado/cancelado após `descartarPreparacaoAbandonada()`. Revalidar sob lock e cancelar referência remota obsoleta. |
 | PAY-06 | P1 | Pendente | Acrescentar reconciliação/auditoria de pagamento confirmado sem subscrição activada e vice-versa, incluindo actor, justificação e prova. |
 | PAY-07 | P1 | Pendente | Fortalecer `subscricoes:reconciliar --resolver=ID`: resolução manual precisa de actor identificável, motivo, evidência e trilho auditável. |
 | PAY-08 | P2 | Pendente | Definir idempotência semântica de webhook: inbox actual deduplica hash do corpo bruto; JSON semanticamente igual com serialização diferente pode criar eventos distintos. |
@@ -497,10 +497,10 @@ A documentação de deployment e CORE-07 já estabelece bons requisitos e um pro
 ### Novos itens
 | ID | Prioridade | Estado | Trabalho necessário |
 |---|---:|---|---|
-| MIG-01 | P1 | Pendente | Tornar `verificar-migracoes.sh` fail-closed: exigir variável explícita de confirmação, bloquear APP_ENV=production, validar nome/host da BD e exigir allowlist de base descartável antes de qualquer `migrate:fresh`/`db:wipe`. |
+| MIG-01 | P1 | Pendente | `scripts/verificar-migracoes.sh` usa directamente a BD do `.env` e executa `migrate:fresh --force` sem confirmação/validação de APP_ENV, nome ou host; o passo opcional também executa `db:wipe --force`. Tornar fail-closed com confirmação explícita, bloqueio production e allowlist de BD descartável. |
 | MIG-02 | P1 | Pendente | Criar job MySQL dedicado que execute o script numa BD de serviço descartável, ou equivalente isolado; não ligar o script à BD de produção nem usar credenciais reais. |
 | MIG-03 | P1 | Pendente | Optimizar backfill do ledger Armazém: paginação/chunk, agregações SQL/índices e memória limitada; testar volume elevado, retomada e falha a meio. |
-| MIG-04 | P1 | Pendente | Corrigir migração Atelier 2026-10-14: confirmar stream/retorno, tamanho e SHA-256 do destino antes de apagar origem; preservar origem em falha e produzir relatório de órfãos. |
+| MIG-04 | P1 | Pendente | Migração Atelier 2026-10-14 ignora retorno de `writeStream()` e apaga origem se apenas `exists(destino)` for verdadeiro; não verifica tamanho/hash. Uma escrita parcial pode deixar destino incompleto e eliminar origem. Não foi encontrado teste específico da migração. |
 | MIG-05 | P1 | Pendente | Documentar para cada migration não reversível a estratégia forward-fix/restauro e ponto seguro de paragem; não depender de `migrate:rollback` para dados irreversíveis. |
 | MIG-06 | P1 | Pendente | Definir cutover de upgrade: manutenção, bloquear escritas, parar/suspender workers e scheduler que alteram tabelas/ficheiros, backup, migrate, validação e reactivação controlada. |
 | MIG-07 | P1 | Pendente | Exercitar upgrade da main para branch em MySQL com dump anonimizado representativo; confirmar contagens, totais, FKs, triggers, checksums e documentos históricos. |
@@ -796,3 +796,48 @@ Se uma emissão parcial for confirmada na BD e a resposta HTTP se perder, repeti
 
 ### Limites
 A análise foi estática sobre contrato, serviço, modelo, migration, controlador, FormRequest, view e testes. Não foram executados testes nem emitidos recibos reais nesta ronda. A correcção não deve alterar documentos já emitidos nem tentar deduplicar retroactivamente sem evidência e política de reconciliação.
+
+
+## PAY-05 — concorrência entre criação de pagamento e referência ProxyPay (01/01/2027)
+
+### Sequência observada no código
+1. `SubscricaoService::criarPagamento()` grava o pagamento local com estado `pendente` e sem referência externa.
+2. `pedirReferenciaAoGateway()` chama `gerarReferencia()` no fornecedor fora de uma transacção/lock local.
+3. `descartarPreparacaoAbandonada()` pode expirar pagamentos sem referência depois de `subscricoes.preparacao_abandonada_minutos` (mínimo 1; omissão 2).
+4. Quando o gateway responde, `pedirReferenciaAoGateway()` actualiza `referencia_externa` e `payload_bruto` directamente, sem recarregar sob lock nem confirmar que pagamento e subscrição continuam elegíveis.
+5. A rotina de reconciliação que descarta pagamentos sem referência também precisa de condição atómica e locks para não concorrer com a chamada externa.
+
+### Consequência possível
+Uma chamada externa lenta pode regressar depois de o pagamento local ter sido expirado ou a subscrição ter sido substituída/cancelada. O código pode então gravar uma referência utilizável num pagamento já expirado. Isto pode gerar cobrança órfã ou duas referências para uma mesma intenção. Não foi demonstrado incidente real nem executado teste concorrente nesta ronda.
+
+### Correcção necessária
+- Introduzir estado explícito de preparação/lease com token de operação e expiração, e não usar apenas `created_at` como prova de que a chamada morreu.
+- Após resposta do gateway, abrir transacção, bloquear pagamento e subscrição, validar estado, empresa, subscrição e token da operação antes de persistir a referência.
+- Se a referência remota regressar mas o pagamento já não for elegível, tentar cancelá-la imediatamente; se falhar, gravar pendência de cancelamento para reconciliação e alertar.
+- Fazer a expiração/reconciliação com `SELECT ... FOR UPDATE` e condição de estado/ausência de referência dentro da mesma transacção.
+- Testar atraso simulado do gateway maior que o limite de preparação, cancelamento concorrente, resposta após expiração e falha de cancelamento remoto, em MySQL real.
+
+### Limites
+Análise estática de `SubscricaoService::descartarPreparacaoAbandonada()`, `pedirReferenciaAoGateway()`, `criarPagamento()` e `ReconciliarPagamentosCommand`. Sem credenciais ProxyPay, sem cobrança real e sem prova de perda financeira.
+
+## MIG-04 — segurança da migração de fotografias do Atelier (01/01/2027)
+
+Ficheiro: `Modules/Atelier/database/migrations/2026_10_14_000002_atelier_mover_fotos_para_disco_privado.php`.
+
+### Evidência no código
+- A migração lê a origem com `readStream()` e chama `writeStream()`, mas não verifica o valor devolvido pela escrita.
+- Depois fecha o stream e apaga a origem sempre que `$privado->exists($caminho)` devolve verdadeiro.
+- A existência do destino não prova que a escrita terminou nem que o conteúdo está completo. Não há comparação de bytes/tamanho ou SHA-256.
+- Se o destino já existir, a migração salta o ficheiro e mantém a origem; este caso não é a falha principal.
+- As falhas que lançam excepção são registadas e a migração continua, mas uma escrita que devolva `false` ou deixe um destino parcial pode não lançar excepção e ainda assim satisfazer a verificação de existência.
+
+### Correcção necessária
+1. Validar que o stream de origem foi aberto correctamente.
+2. Verificar o retorno de `writeStream()`; em falha, não apagar origem e remover/colocar em quarentena destino parcial.
+3. Comparar tamanho e SHA-256 de origem e destino antes de apagar a origem.
+4. Persistir um relatório de cada foto: movida, já existente, falhada, destino inválido, origem ausente; incluir IDs e caminho sem expor conteúdo pessoal nos logs.
+5. Tornar a operação reexecutável e segura; validar que o controlador serve a cópia privada e que a cópia pública foi removida apenas após confirmação integral.
+6. Criar testes com stream inválido, escrita false, destino parcial, hash divergente, destino já existente e sucesso integral.
+
+### Limites
+Análise estática da migration. Não foram examinados os ficheiros reais nem há evidência de que uma fotografia tenha sido perdida. Não executar novamente a migration nem apagar ficheiros para testar em produção.
