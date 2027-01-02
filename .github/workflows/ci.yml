@@ -35,7 +35,7 @@ jobs:
             echo "ERRO: o script aceitou execução sem autorização destrutiva."
             exit 1
           fi
-          if SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS=1 SAAS1_DISPOSABLE_DB_NAME=saas_test SAAS1_WORKTREE_DB_NAME=saas_test SAAS1_DISPOSABLE_DB_HOST=127.0.0.1 bash scripts/verificar-migracoes.sh; then
+          if SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS=1 SAAS1_DISPOSABLE_DB_NAME=saas_test SAAS1_WORKTREE_DB_NAME=saas_test SAAS1_DISPOSABLE_DB_HOST=127.0.0.1 SAAS1_DISPOSABLE_DB_ALLOWLIST=saas_test SAAS1_DISPOSABLE_DB_HOST_ALLOWLIST=127.0.0.1 bash scripts/verificar-migracoes.sh; then
             echo "ERRO: o script aceitou a mesma base para raiz e worktree."
             exit 1
           fi
