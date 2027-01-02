@@ -882,6 +882,11 @@ Ficheiro: `Modules/Atelier/database/migrations/2026_10_14_000002_atelier_mover_f
 ### Limites
 Análise estática da migration. Não foram examinados os ficheiros reais nem há evidência de que uma fotografia tenha sido perdida. Não executar novamente a migration nem apagar ficheiros para testar em produção.
 
+
+
+### MIG-04 — acompanhamento em issue (02/01/2027)
+A vulnerabilidade potencial de apagar a origem pública após uma escrita não validada foi formalizada na issue #297. A correcção exige validar stream, retorno de escrita, tamanho e SHA-256 antes da eliminação da origem; destino pré-existente também precisa de validação, não apenas `exists()`. A issue inclui testes para falha parcial e reexecução segura. Não foram inspeccionadas fotos reais nem executada a migration.
+
 ### FLOW-01 — acompanhamento em issue (01/01/2027)
 A lacuna entre retry com a mesma chave e reload que gera nova UUID foi formalizada na issue #295. A correcção deve persistir a intenção de recepção no servidor, reutilizar a chave após resposta perdida e permitir nova recepção parcial apenas como intenção explícita distinta. Exigir teste de resposta perdida/reload e concorrência MySQL.
 
