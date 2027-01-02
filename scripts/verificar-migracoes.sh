@@ -104,10 +104,14 @@ verificar_triggers_e_fks
 
 if [ -n "${DUMP_SQL:-}" ]; then
   echo "5/5 Atualização com dados reais de teste ($DUMP_SQL)"
-  DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan db:wipe --force
+  [[ -f "$DUMP_SQL" && -r "$DUMP_SQL" ]] || {
+    echo "O dump SQL não existe ou não pode ser lido; nenhuma base foi alterada."
+    exit 1
+  }
   : "${SAAS1_MYSQL_USER:?Define o utilizador MySQL para importar o dump}"
   : "${SAAS1_MYSQL_PASSWORD:?Define a palavra-passe MySQL para importar o dump}"
   : "${SAAS1_MYSQL_PORT:?Define a porta MySQL para importar o dump}"
+  DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan db:wipe --force
   mysql -h "$SAAS1_DISPOSABLE_DB_HOST" -P "$SAAS1_MYSQL_PORT" -u "$SAAS1_MYSQL_USER" -p"$SAAS1_MYSQL_PASSWORD" "$SAAS1_DISPOSABLE_DB_NAME" < "$DUMP_SQL"
   ANTES="$(consulta 'SELECT (SELECT COUNT(*) FROM faturas) f, (SELECT COUNT(*) FROM recibos) r, (SELECT COUNT(*) FROM fatura_linhas) l')"
   DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate --force
