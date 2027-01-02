@@ -896,3 +896,44 @@ A vulnerabilidade potencial de apagar a origem pública após uma escrita não v
 ### FLOW-01 — acompanhamento em issue (01/01/2027)
 A lacuna entre retry com a mesma chave e reload que gera nova UUID foi formalizada na issue #295. A correcção deve persistir a intenção de recepção no servidor, reutilizar a chave após resposta perdida e permitir nova recepção parcial apenas como intenção explícita distinta. Exigir teste de resposta perdida/reload e concorrência MySQL.
 
+
+
+
+## TEN-REL-02 — integridade relacional das compras (02/01/2027)
+
+### Evidência confirmada na migration e nos modelos
+
+A revisão da migration `2026_11_13_000030_create_fornecedores_compras_tables.php`, da migration `2026_11_13_000031_add_pagamentos_compras.php` e da migration `2026_11_14_000003_add_idempotencia_compra_pagamentos.php` confirmou:
+
+- `compras` contém `empresa_id` e `fornecedor_id`, mas as FKs são independentes: `empresa_id → empresas.id` e `fornecedor_id → fornecedores.id`. Não existe FK composta que obrigue o fornecedor a ter o mesmo `empresa_id` da compra.
+- `compra_linhas` contém `empresa_id`, `compra_id` e `produto_id`, também com FKs independentes. Não existe garantia relacional de que a compra e o produto referenciados pertencem à mesma empresa da linha.
+- `compra_pagamentos` contém `empresa_id` e `compra_id`, com FKs independentes. O índice de idempotência é único por `(empresa_id, chave_idempotencia)`, mas não garante que `compra_id` pertença à mesma empresa.
+- Os modelos `Compra`, `CompraLinha` e `CompraPagamento` usam `BelongsToTenant`, o que ajuda nas consultas Eloquent normais, mas não substitui uma constraint na base de dados contra inserts/updates directos, Query Builder, jobs ou outros caminhos que não apliquem o scope.
+
+### Protecções existentes na aplicação
+
+- `CompraService::criarRascunho()` procura fornecedor e produtos com filtro explícito por `empresa_id`, além de validar estado activo e controlo de stock. O caminho normal de criação não aceita fornecedor/produto de outro tenant.
+- `CompraService::receber()` volta a carregar a compra por `empresa_id`, e selecciona os produtos das linhas com o mesmo filtro de empresa antes de movimentar stock.
+- `CompraService::registarPagamento()` volta a carregar/bloquear a compra por `empresa_id` antes de registar o pagamento.
+- Estas validações reduzem o risco nos fluxos observados, mas não tornam a base de dados auto-protectora. Uma linha criada por caminho alternativo pode ter `empresa_id` do tenant A e `compra_id` ou `produto_id` do tenant B; as FKs simples aceitam-na se ambos os IDs existirem.
+
+### Avaliação e alcance
+
+A lacuna é de integridade estrutural, não prova de exploração nem de dados actualmente corrompidos. Nesta ronda não foi feita consulta a uma base de dados real para procurar relações cruzadas, nem foram executados testes. A migration de produtos observada cria `empresa_id` e FK simples para empresas; não cria, nessa migration, índice único composto `(empresa_id,id)` necessário para ser alvo de FKs compostas.
+
+### Correcção necessária antes de adicionar constraints
+
+1. Inventariar todas as migrations posteriores e os drivers suportados para confirmar que não existe constraint composta acrescentada noutra migration.
+2. Fazer diagnóstico read-only de relações cruzadas existentes: compra↔fornecedor, linha↔compra, linha↔produto e pagamento↔compra. Reportar IDs e empresas sem alterar dados.
+3. Confirmar índices/constraints existentes e preparar índices únicos compostos `(empresa_id,id)` nas tabelas-pai necessárias.
+4. Adicionar FKs compostas selectivas:
+   - `compras(empresa_id, fornecedor_id) → fornecedores(empresa_id, id)`;
+   - `compra_linhas(empresa_id, compra_id) → compras(empresa_id, id)`;
+   - `compra_linhas(empresa_id, produto_id) → produtos(empresa_id, id)`;
+   - `compra_pagamentos(empresa_id, compra_id) → compras(empresa_id, id)`.
+5. Rever nulabilidade, nomes de índices, regras `ON DELETE`, dados legados e compatibilidade de migrations em MySQL e SQLite antes de aplicar.
+6. Acrescentar testes negativos que tentem inserir/actualizar cada combinação cross-tenant directamente na BD, além de testes de regressão dos fluxos normais de compra, recepção, pagamento e idempotência.
+
+### Limites
+
+A revisão foi estática sobre migrations e modelos/serviço em `main`. Não se afirma que existam registos cross-tenant, nem que o risco tenha sido explorado. Não foram criadas migrations funcionais, executados testes ou alterados dados. O item continua **Pendente** e é acompanhado pela linha TEN-REL-02; não foi criada issue duplicada.
