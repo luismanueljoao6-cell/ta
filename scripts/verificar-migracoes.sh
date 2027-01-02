@@ -6,7 +6,9 @@
 #
 # Exige duas bases MySQL descartáveis, isoladas e previamente criadas.
 # Variáveis: SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS=1, SAAS1_DISPOSABLE_DB_NAME,
-# SAAS1_WORKTREE_DB_NAME, SAAS1_DISPOSABLE_DB_HOST. BASE_REF é opcional.
+# SAAS1_WORKTREE_DB_NAME, SAAS1_DISPOSABLE_DB_HOST,
+# SAAS1_DISPOSABLE_DB_ALLOWLIST e SAAS1_DISPOSABLE_DB_HOST_ALLOWLIST.
+# As duas allowlists são listas CSV exactas, configuradas separadamente.
 # Para DUMP_SQL: SAAS1_MYSQL_USER, SAAS1_MYSQL_PASSWORD e SAAS1_MYSQL_PORT.
 set -euo pipefail
 
@@ -19,6 +21,8 @@ cd "$RAIZ"
 : "${SAAS1_DISPOSABLE_DB_NAME:?Indica o nome exacto da base descartável principal}"
 : "${SAAS1_DISPOSABLE_DB_HOST:?Indica o host exacto autorizado para as bases descartáveis}"
 : "${SAAS1_WORKTREE_DB_NAME:?Indica uma segunda base descartável, exclusiva da worktree}"
+: "${SAAS1_DISPOSABLE_DB_ALLOWLIST:?Indica a allowlist CSV exacta das bases descartáveis}"
+: "${SAAS1_DISPOSABLE_DB_HOST_ALLOWLIST:?Indica a allowlist CSV exacta dos hosts descartáveis}"
 
 [ "$SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS" = "1" ] || {
   echo "Operações destrutivas bloqueadas: autorização explícita ausente."
@@ -26,6 +30,31 @@ cd "$RAIZ"
 }
 [ "$SAAS1_DISPOSABLE_DB_NAME" != "$SAAS1_WORKTREE_DB_NAME" ] || {
   echo "A base da worktree tem de ser diferente da base principal."
+  exit 1
+}
+em_allowlist_csv() {
+  local procurado="$1"
+  local lista="$2"
+  local item
+  IFS=',' read -r -a itens <<< "$lista"
+  for item in "${itens[@]}"; do
+    item="${item#" ${item%%[! ]*}"}"
+    item="${item%" ${item##*[! ]}"}"
+    [ "$item" = "$procurado" ] && return 0
+  done
+  return 1
+}
+
+em_allowlist_csv "$SAAS1_DISPOSABLE_DB_NAME" "$SAAS1_DISPOSABLE_DB_ALLOWLIST" || {
+  echo "A base principal não consta da allowlist explícita."
+  exit 1
+}
+em_allowlist_csv "$SAAS1_WORKTREE_DB_NAME" "$SAAS1_DISPOSABLE_DB_ALLOWLIST" || {
+  echo "A base da worktree não consta da allowlist explícita."
+  exit 1
+}
+em_allowlist_csv "$SAAS1_DISPOSABLE_DB_HOST" "$SAAS1_DISPOSABLE_DB_HOST_ALLOWLIST" || {
+  echo "O host não consta da allowlist explícita."
   exit 1
 }
 [[ "$SAAS1_DISPOSABLE_DB_NAME" =~ ^[A-Za-z0-9_]+$ && "$SAAS1_WORKTREE_DB_NAME" =~ ^[A-Za-z0-9_]+$ ]] || {
