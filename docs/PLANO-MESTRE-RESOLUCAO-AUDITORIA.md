@@ -997,3 +997,53 @@ Na pesquisa estática realizada não foi localizada cobertura negativa dedicada 
 #### Confirmação adicional — tabela de salas
 
 A migration `2026_04_01_000002_create_salas_estudio_table.php` confirma que `salas_estudio` tem FK simples `empresa_id → empresas.id` e índice `(empresa_id, ativa)`, mas não índice único `(empresa_id,id)`. Portanto, antes de adicionar FK composta de `sessoes_estudio(empresa_id,sala_estudio_id)`, será necessário criar a chave única composta compatível no pai e verificar primeiro que não existem referências cruzadas. A sala também tem soft delete; a constraint deve preservar o histórico de sessões sem confundir apagamento lógico com remoção física.
+
+
+### TEN-REL-03 — pedidos do Atelier: integridade de cliente, medida, responsável, produtos e documentos (02/01/2027)
+
+#### Estrutura confirmada nas migrations
+
+A leitura de `2026_04_01_000004_create_atelier_pedidos_table.php` confirmou que `atelier_pedidos` possui `empresa_id` e FKs individuais para:
+- `cliente_id → clientes.id`;
+- `medida_id → atelier_medidas.id` (nullable);
+- `responsavel_id → users.id` (nullable);
+- `recibo_sinal_id` e `recibo_saldo_final_id → recibos.id` (nullable);
+- `fatura_id → faturas.id` (nullable).
+
+A migration `2026_12_07_000005_add_saft_product_mapping_to_atelier_pedidos.php` acrescenta `produto_faturacao_id → produtos.id` como FK simples. Não foi observada, nestas migrations, constraint composta nem trigger que garanta que as referências pertencem à empresa do pedido.
+
+A migration `2026_04_01_000003_create_atelier_medidas_table.php` cria `atelier_medidas(empresa_id, cliente_id, registado_por_id)` com FKs individuais e índice `(empresa_id, cliente_id)`, sem FK composta que obrigue cliente e medida à mesma empresa. A migration `2026_04_01_000006_create_atelier_pedido_materiais_table.php` liga material ao pedido por `pedido_id`; a migration de 7 Dezembro acrescenta `produto_faturacao_id` com FK simples, sem `empresa_id` próprio. O material herda a empresa pelo pedido, mas a BD não obriga o produto referenciado a pertencer a essa empresa.
+
+#### Protecções do caminho HTTP inspeccionado
+
+`GuardarPedidoRequest` valida:
+- cliente da empresa autenticada;
+- produto de serviço da empresa, activo e com classificação/código SAF-T exigidos;
+- medida da empresa e do mesmo cliente escolhido para o pedido;
+- responsável com `empresa_id` igual ao do utilizador autenticado;
+- cada produto de material da empresa, activo e classificado como produto SAF-T.
+
+`PedidoController::guardar()` utiliza os dados validados e cria pedido, materiais e referências de fotos dentro de uma transacção. O model `Pedido` usa `BelongsToTenant`, que fixa o tenant do pedido nos fluxos Eloquent normais. A acção `atualizarProdutoMaterial()` volta a validar o produto contra a empresa do pedido antes de actualizar o material.
+
+#### Limites identificados
+
+- A validação está concentrada no FormRequest/controller; não foi identificado um serviço de domínio central para criação que volte a verificar todas as relações. Um novo caller interno, job, comando ou escrita directa pode omitir as mesmas regras.
+- As FKs simples não impedem pedido da empresa A ligado a cliente, medida, responsável, produto, fatura ou recibo da empresa B, desde que os IDs existam.
+- A pivot/filhos de materiais não têm `empresa_id` próprio; a sua integridade de tenant depende da relação com o pedido e da validação do produto no momento de criação/actualização.
+- As referências fiscais são especialmente importantes: não se deve acrescentar constraints sem confirmar a coluna `empresa_id` e a chave composta correspondente em `faturas` e `recibos`, e sem respeitar a imutabilidade e o ciclo de vida fiscal.
+- A relação `medida_id` deve respeitar simultaneamente a empresa e o cliente do pedido, não apenas a empresa.
+
+#### Testes encontrados e lacunas
+
+A pesquisa estática não localizou testes negativos dedicados para cada combinação de pedido com cliente, medida, responsável, produto, fatura, recibo e material de outra empresa, nem testes de inserção/actualização directa na BD que tentem violar essas relações. Não se conclui ausência absoluta de cobertura sem revisão de todas as suites. Não foram executados testes nesta ronda.
+
+#### Correcção recomendada
+
+1. Criar diagnóstico read-only de relações cruzadas existentes: pedido↔cliente, pedido↔medida (incluindo cliente da medida), pedido↔responsável, pedido↔produto de serviço, pedido↔fatura/recibos, material↔pedido e material↔produto.
+2. Reforçar uma camada de serviço de domínio para criação/actualização do pedido, reutilizada por HTTP, jobs e comandos, validando explicitamente todos os IDs contra `empresa_id` do pedido; validar também que a medida pertence ao mesmo cliente.
+3. Confirmar como `users` representa pertença a empresas antes de definir FK composta para responsável (coluna `empresa_id` vs associação multiempresa).
+4. Confirmar índices únicos compostos nos pais e acrescentar constraints compostas onde suportadas e semanticamente correctas. Para materiais, considerar trigger/constraint que compare o produto com a empresa do pedido, uma vez que a tabela filha não contém `empresa_id`; não duplicar tenant sem necessidade.
+5. Para faturas/recibos, usar a empresa do documento como parte da relação e preservar as regras de nulabilidade e `ON DELETE SET NULL` existentes; validar que a constraint não interfere com correcções fiscais legítimas.
+6. Acrescentar testes negativos HTTP, serviço e BD para todas as referências e drivers suportados, além de regressão de criação, edição, materiais, fotos e faturação.
+
+**Estado:** TEN-REL-03 continua Pendente. A revisão foi estática sobre migrations, models, FormRequest, controller e pesquisa de testes. Não foi consultada base de dados real, não foram criadas migrations funcionais e não foram executados testes.
