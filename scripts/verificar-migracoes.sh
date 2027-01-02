@@ -64,17 +64,19 @@ validar_base_descartavel "$SAAS1_DISPOSABLE_DB_NAME"
 validar_base_descartavel "$SAAS1_WORKTREE_DB_NAME"
 
 consulta() {
-  DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan tinker --execute="echo json_encode(DB::select(\"$1\"));" 2>/dev/null | tail -1
+  local base="${2:-$SAAS1_DISPOSABLE_DB_NAME}"
+  DB_DATABASE="$base" php artisan tinker --execute="echo json_encode(DB::select(\"$1\"));" 2>/dev/null | tail -1
 }
 
 verificar_triggers_e_fks() {
+  local base="${1:-$SAAS1_DISPOSABLE_DB_NAME}"
   local esperados=(adiantamento_abatimentos_sem_update adiantamento_abatimentos_sem_delete adiantamento_abatimentos_mesma_empresa \
     faturas_impedir_alteracao faturas_impedir_exclusao recibos_impedir_alteracao series_impedir_retrocesso)
-  local triggers; triggers="$(consulta 'SHOW TRIGGERS')"
+  local triggers; triggers="$(consulta 'SHOW TRIGGERS' "$base")"
   for t in "${esperados[@]}"; do
     [[ "$triggers" == *"$t"* ]] || { echo "FALTA o trigger $t"; exit 1; }
   done
-  local fks; fks="$(consulta "SELECT TABLE_NAME t, DELETE_RULE r FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'empresas' AND TABLE_NAME IN ('faturas','series','notas_credito_debito','recibos','agt_submissoes','adiantamento_abatimentos') AND DELETE_RULE <> 'RESTRICT'")"
+  local fks; fks="$(consulta "SELECT TABLE_NAME t, DELETE_RULE r FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'empresas' AND TABLE_NAME IN ('faturas','series','notas_credito_debito','recibos','agt_submissoes','adiantamento_abatimentos') AND DELETE_RULE <> 'RESTRICT'" "$base")"
   [ "$fks" = "[]" ] || { echo "FK da empresa ainda em CASCADE/SET NULL: $fks"; exit 1; }
   echo "   triggers e FKs OK"
 }
@@ -99,8 +101,8 @@ TMP="$(mktemp -d)"; trap 'git worktree remove --force "$TMP" 2>/dev/null || true
 git worktree add -q --detach "$TMP" "$BASE_REF"
 ln -s "$RAIZ/vendor" "$TMP/vendor"; cp "$RAIZ/.env" "$TMP/.env"
 ( cd "$TMP" && validar_base_descartavel "$SAAS1_WORKTREE_DB_NAME" && DB_DATABASE="$SAAS1_WORKTREE_DB_NAME" php artisan migrate:fresh --force )
-DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate --force
-verificar_triggers_e_fks
+DB_DATABASE="$SAAS1_WORKTREE_DB_NAME" php artisan migrate --force
+verificar_triggers_e_fks "$SAAS1_WORKTREE_DB_NAME"
 
 if [ -n "${DUMP_SQL:-}" ]; then
   echo "5/5 Atualização com dados reais de teste ($DUMP_SQL)"
