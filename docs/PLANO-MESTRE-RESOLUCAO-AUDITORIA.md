@@ -885,6 +885,7 @@ Análise estática da migration. Não foram examinados os ficheiros reais nem h�
 
 
 ### MIG-04 — acompanhamento em issue (02/01/2027)
+A revisão da migration posterior `2026_12_01_000001_atelier_isolar_fotos_por_empresa.php` encontrou validação por SHA-256 e preservação das origens, mas ela não corrige retroactivamente uma cópia parcial que a migration de 14/10 já tenha colocado no disco privado e cuja origem pública já tenha apagado. A cadeia histórica completa deve ser testada; os testes actuais observados exercitam a migration de 01/12, não os caminhos de falha da migration de 14/10.
 A vulnerabilidade potencial de apagar a origem pública após uma escrita não validada foi formalizada na issue #297. A correcção exige validar stream, retorno de escrita, tamanho e SHA-256 antes da eliminação da origem; destino pré-existente também precisa de validação, não apenas `exists()`. A issue inclui testes para falha parcial e reexecução segura. Não foram inspeccionadas fotos reais nem executada a migration.
 
 ### FLOW-01 — acompanhamento em issue (01/01/2027)
