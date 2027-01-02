@@ -992,3 +992,8 @@ Na pesquisa estática realizada não foi localizada cobertura negativa dedicada 
 6. Acrescentar testes negativos no nível HTTP, serviço e base de dados para todos os pares, em SQLite e MySQL.
 
 **Estado:** TEN-REL-04 continua Pendente. A evidência foi obtida por leitura estática de migrations, FormRequest, controller, serviço, modelos e teste HTTP. Não foram executados testes nem consultada base de dados real.
+
+
+#### Confirmação adicional — tabela de salas
+
+A migration `2026_04_01_000002_create_salas_estudio_table.php` confirma que `salas_estudio` tem FK simples `empresa_id → empresas.id` e índice `(empresa_id, ativa)`, mas não índice único `(empresa_id,id)`. Portanto, antes de adicionar FK composta de `sessoes_estudio(empresa_id,sala_estudio_id)`, será necessário criar a chave única composta compatível no pai e verificar primeiro que não existem referências cruzadas. A sala também tem soft delete; a constraint deve preservar o histórico de sessões sem confundir apagamento lógico com remoção física.
