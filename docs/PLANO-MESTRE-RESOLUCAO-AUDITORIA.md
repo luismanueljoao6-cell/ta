@@ -817,6 +817,18 @@ Se uma emissão parcial for confirmada na BD e a resposta HTTP se perder, repeti
 5. Propagar o contrato a `FaturacaoGateway`, `FaturacaoGatewayService`, formulário central, Estúdio e outros chamadores; manter toda a lógica fiscal em Faturação.
 6. Testar retry HTTP após resposta perdida, chave reutilizada com payload alterado, duas chamadas concorrentes reais em MySQL, cadeia de hash/numeração e preservação de saldo. O teste deve provar um único recibo e um único movimento financeiro.
 
+
+
+### Mapeamento completo dos chamadores — 02/01/2027
+A pesquisa de código na `main` encontrou os chamadores de emissão do contrato:
+- `Modules/Faturacao/Http/Controllers/ReciboController::guardar()` chama directamente `ReciboService::emitir()` e depende do `GuardarReciboRequest`; o formulário central não transporta uma chave persistente.
+- `Modules/Atelier/Services/PedidoFaturacaoService::registarPagamentoFinal()` chama `FaturacaoGateway::emitirRecibo()` dentro de transacção e bloqueia o pedido. A associação `recibo_saldo_final_id` só é gravada depois de o gateway devolver o recibo; se a resposta se perder após o commit fiscal mas antes da associação, o retry pode voltar a entrar.
+- `Modules/EstudioMusica/Services/FaturacaoEstudioService::registrarRecibo()` chama o gateway e associa depois o recibo ao projecto, também sem chave de negócio persistida.
+- `FaturacaoGatewayService` apenas encaminha os argumentos para `ReciboService`. A pesquisa não identificou outro chamador de produção de `emitirRecibo()`; as restantes ocorrências encontradas são testes, documentação ou o método central.
+- `emitirRegularizacao()` está exposto no contrato e encaminhado pela fachada, mas a pesquisa não encontrou consumidor de produção; existem chamadas directas em testes. Deve continuar no âmbito de desenho, mas não se deve afirmar que já há integração de negócio activa.
+
+A compatibilidade exige decidir como evoluir o contrato sem deixar chamadas sem chave: tornar a chave obrigatória e actualizar todos os chamadores de produção/testes no mesmo conjunto de alterações, ou introduzir uma versão transitória explicitamente limitada a chamadas internas não repetíveis. Não aceitar uma chave gerada apenas dentro do método, porque isso não sobrevive a retry. Nenhum código foi alterado nesta revisão; não foram executados testes.
+
 ### Limites
 A análise foi estática sobre contrato, serviço, modelo, migration, controlador, FormRequest, view e testes. Não foram executados testes nem emitidos recibos reais nesta ronda. A correcção não deve alterar documentos já emitidos nem tentar deduplicar retroactivamente sem evidência e política de reconciliação.
 
