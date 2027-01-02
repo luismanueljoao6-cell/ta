@@ -1058,3 +1058,52 @@ A leitura adicional das migrations confirmou três situações distintas:
 - `atelier_clientes_crm` contém `empresa_id` e `cliente_id`, sendo `cliente_id` único global. A unicidade global impede duas linhas CRM para o mesmo cliente, mas não prova que `empresa_id` da linha corresponde à empresa proprietária do cliente. A FK composta continua relevante para consistência, embora a unicidade global já evite duplicação por tenant.
 
 As fotos não foram classificadas como defeito de FK cross-tenant autónomo porque não têm coluna de empresa e herdam o pedido. A rota/controlador de ficheiros continua a precisar de validar propriedade do pedido e caminho físico, matéria que permanece acompanhada separadamente em MIG-04/FLOW-07.
+
+
+### TEN-REL-06 — documentos fiscais: faturas, séries, recibos, notas e linhas (02/01/2027)
+
+#### Estrutura de base de dados confirmada
+
+Migrations consultadas:
+- `2026_03_01_000001_create_series_table.php`: `series` contém `empresa_id` e unicidade `(empresa_id,tipo_documento,ano,prefixo)`.
+- `2026_03_01_000004_create_faturas_table.php`: `faturas` contém `empresa_id`, `serie_id` e `cliente_id`, com FKs individuais. A unicidade do número é `(serie_id,numero_sequencial)`; não obriga por si só a série e o cliente a pertencerem à empresa da fatura.
+- `2026_03_01_000005_create_fatura_linhas_table.php`: cada linha tem FK para fatura e FK opcional para produto, sem `empresa_id` nem garantia composta de que o produto pertence à empresa da fatura.
+- `2026_03_01_000006_create_notas_credito_debito_table.php`: notas têm FKs individuais para empresa, série, cliente e fatura de origem. Não foi observada constraint composta a exigir correspondência entre nota, série, cliente e fatura original.
+- `2026_03_01_000007_create_notas_credito_debito_linhas_table.php`: linhas ligam à nota por FK simples. A associação à linha original da fatura, quando usada, carece de validação de pertença ao documento de origem no serviço.
+- `2026_03_01_000008_create_recibos_table.php`: recibos têm FKs individuais para empresa, série, cliente e fatura opcional; não há constraint composta visível que garanta a correspondência entre essas referências.
+- `2026_10_09_000010_endurecer_imutabilidade_linhas_series_e_fks.php`: cria triggers MySQL/SQLite que impedem inserir/alterar/apagar linhas de documentos já emitidos e impede retrocesso/exclusão de séries utilizadas. Em MySQL, altera FKs de empresa de faturas, séries, notas e recibos de CASCADE para RESTRICT. Esta migration reforça imutabilidade, mas não estabelece igualdade de tenant entre documento e referências.
+
+#### Validações encontradas nos serviços
+
+- `FaturaService::criarRascunhoTipo()` exige cliente da mesma empresa, chama `GuardaEmissao::garantirTenant()` e `ValidacaoLinhas::validar()` com o ID da empresa antes de criar rascunho e linhas. A emissão volta a carregar a fatura por empresa, bloqueia a linha e usa a série obtida pelo serviço de numeração.
+- `FaturaService::atualizarRascunho()` repete a validação do cliente e das linhas antes de alterar o rascunho. A emissão é transaccional, serializada por lock e idempotente para a mesma fatura.
+- `ReciboService::emitirTipo()` resolve cliente com filtro de empresa e, quando existe `fatura_id`, chama validação própria da fatura antes de criar e numerar o recibo. O serviço centraliza a emissão, assinatura e cadeia fiscal. A emissão RC com AGT activa permanece bloqueada pela divergência documental/schema já registada; não se deve contornar esse bloqueio.
+- `NotaCreditoDebitoService` aplica validações de documento de origem, cliente, linhas e limites de crédito, incluindo lock da fatura original para serializar notas concorrentes. A revisão integral de todos os métodos públicos e todos os chamadores continua necessária antes de desenhar a migration final.
+- A migration de imutabilidade cria triggers para as linhas de faturas e notas, mas os triggers verificam estado do documento pai, não a correspondência de tenant de todas as FKs.
+
+#### Riscos e limites
+
+1. Escrita directa na BD, novo job/caller ou código que contorne os serviços pode ligar documento de uma empresa a cliente/série/fatura/produto de outra empresa, porque as FKs individuais só garantem existência.
+2. As linhas de fatura não têm `empresa_id`; o produto opcional é uma referência secundária que deve pertencer à empresa da fatura. A cadeia de propriedade passa pela fatura.
+3. A nota de crédito/débito deve referir fatura da mesma empresa e cliente, e série do tipo/documento e empresa correctos. Linhas de crédito devem referir linhas da fatura de origem, quando aplicável.
+4. O recibo com fatura associada deve coincidir em empresa e cliente; a série também deve pertencer à empresa e ao tipo documental correcto.
+5. Não se deve adicionar `empresa_id` redundante às tabelas de linhas só para facilitar constraints sem antes avaliar triggers ou chaves compostas. A imutabilidade fiscal e o comportamento de anulação/RESTRICT têm de ser preservados.
+6. A unicidade actual `(serie_id,numero_sequencial)` protege contra duplicação de número na série, mas não substitui a correspondência empresa↔série.
+
+#### Cobertura de testes localizada
+
+- `VerificarCadeiaMultiEmpresaTest` cobre cadeia/assinatura por empresa e uso da chave de cada empresa; não é um teste de constraints cross-tenant nas FKs.
+- `EmissaoSegurancaTest`, `ValidacaoLinhasTest`, `CadeiaFiscalTest`, `SafTPreValidacaoTest` e outros testes exercitam serviços e regras fiscais. A pesquisa desta ronda não confirmou uma matriz completa de tentativas de INSERT/UPDATE directos para todas as combinações de FKs cross-tenant em MySQL e SQLite.
+- Não foram executados testes nesta ronda e não foi consultada base de dados real. Não foi demonstrada existência de documentos fiscais cruzados.
+
+#### Correcção recomendada
+
+1. Criar diagnóstico read-only que liste, sem alterar dados, faturas com série/cliente de outra empresa; linhas com produto de outra empresa; notas com série/cliente/fatura de outra empresa; linhas de nota ligadas a linhas de outra fatura; recibos com série/cliente/fatura de outra empresa.
+2. Confirmar índices únicos compostos `(empresa_id,id)` nas tabelas-pai necessárias e verificar compatibilidade/ordem de criação das migrations em MySQL e SQLite.
+3. Adicionar FKs compostas onde o schema e os drivers suportem sem quebrar dados existentes: documento↔série, documento↔cliente, nota↔fatura, recibo↔fatura, linha↔produto e linha de nota↔linha de fatura.
+4. Onde FK composta não for viável ou alterar a semântica de nulabilidade, avaliar triggers BEFORE INSERT/UPDATE em ambos os drivers, com mensagens e testes explícitos.
+5. Antes de aplicar constraints, executar diagnóstico e bloquear a migration com relatório claro se existirem associações inválidas; nunca corrigir automaticamente empresa, cliente, série ou documento de origem.
+6. Criar testes negativos de escrita directa para cada relação, além de testes de emissão normal, notas parciais/totais, recibos, adiantamentos/abatimentos, anulação de rascunhos, imutabilidade pós-emissão e cadeia de hash.
+7. Preservar o bloqueio actual de RC com AGT activa, a numeração sem lacunas, assinatura/hash, snapshots fiscais e exportação SAF-T.
+
+**Estado:** TEN-REL-06 — diagnóstico estático documentado; correcção estrutural pendente. Nenhuma migration funcional ou alteração de dados foi realizada.
