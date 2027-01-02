@@ -45,6 +45,7 @@ em_allowlist_csv() {
   done
   return 1
 }
+
 em_allowlist_csv "$SAAS1_DISPOSABLE_DB_NAME" "$SAAS1_DISPOSABLE_DB_ALLOWLIST" || {
   echo "A base principal não consta da allowlist explícita."
   exit 1
