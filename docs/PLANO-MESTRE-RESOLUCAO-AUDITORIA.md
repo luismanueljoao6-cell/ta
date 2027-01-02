@@ -1160,3 +1160,57 @@ A migration inicial declara FK `empresa_id → empresas` com CASCADE. A migratio
 7. Preservar a regra de que apenas estado AGT `valido` confirma validação; nunca inferir validação a partir de HTTP 200 ou `enviado`.
 
 **Estado:** TEN-REL-07 — diagnóstico estático documentado; correcção estrutural e eventual histórico de transições pendentes. Não foi consultada base de dados real, não foram executados testes nem alterados documentos fiscais/submissões.
+
+
+### TEN-REL-08 — arquivo histórico de chaves públicas e artefactos SAF-T (02/01/2027)
+
+#### Arquivo histórico de chaves públicas
+
+Inspeccionados:
+- `Modules/Faturacao/database/migrations/2026_11_14_220000_create_faturacao_chaves_publicas_table.php`
+- `Modules/Faturacao/app/Services/AssinaturaFiscalService.php`
+- `Modules/Faturacao/app/Console/VerificarChavesCommand.php`
+- `Modules/Faturacao/tests/Feature/ChavesVerificacaoTest.php`
+- `docs/CHAVES.md` e secção H10 de `docs/homologacao-agt.md`.
+
+Garantias confirmadas:
+- A chave privada não é guardada na tabela; a tabela contém PEM público e fingerprint SHA-256.
+- A unicidade `(empresa_id,versao)` impede duas chaves arquivadas na mesma versão da empresa.
+- O serviço usa `insertOrIgnore` e compara o fingerprint existente; uma versão reutilizada com outra chave causa excepção.
+- O serviço verifica o fingerprint quando lê a chave histórica.
+- FT, NC/ND e recibos guardam `chave_versao`; submissão AGT e pré-validação SAF-T procuram a chave exacta da empresa/versão.
+- O comando `faturacao:verificar-chaves` verifica chaves RSA, partilha entre empresas, permissões, versões históricas em falta e divergência com a chave instalada.
+- Os testes localizados cobrem assinatura JWS, payload adulterado, chave errada, isolamento entre empresas, reutilização de versão, rotação e permissões POSIX. Não foram executados nesta auditoria.
+
+Lacunas:
+1. A migration cria `empresa_id` como unsignedBigInteger, mas não declara FK para `empresas`; também não foram encontradas migrations posteriores com FK ou triggers. A unicidade não impede arquivo órfão se uma empresa for eliminada fisicamente.
+2. A imutabilidade por versão é aplicada no serviço, não pela BD. A tabela não tem trigger de UPDATE/DELETE nem FK/RESTRICT documentada. Uma escrita directa, script administrativo ou credencial DB com permissões amplas pode alterar/remover PEM/fingerprint histórico.
+3. A verificação do fingerprint detecta PEM alterado quando é lido, mas não evita a alteração nem cria histórico da alteração. A defesa deve existir na BD e no modelo de permissões operacionais.
+4. A chave pública histórica não é segredo, mas é evidência necessária para validar documentos antigos. Backup/restauro da tabela tem de permanecer consistente com os documentos e versões; não basta guardar apenas as chaves privadas actuais.
+5. O âmbito jurídico da chave documental, provisionamento, comunicação e rotação continuam dependentes de confirmação normativa/HML (H10); esta auditoria não altera esse estado.
+
+#### Artefactos SAF-T e armazenamento
+
+- `GerarSafTJob` grava XML e JSON de metadados no disco `local`, cujo root é `storage/app/private`; não usa o disco público.
+- Os caminhos incluem `faturacao/saft/{empresa_id}`, com subpastas `historico`, `meta` e `rejeitados`.
+- Os metadados registam empresa, período, estado, SHA-256 do XML, tamanho, versão/nome/hash do XSD e erros. Versões publicadas anteriores são movidas para `historico/`; versões rejeitadas/sem validação ficam em `rejeitados/` e não são publicadas.
+- O job usa `ShouldBeUnique` por empresa/período e documenta a exigência de `retry_after` superior ao timeout.
+
+Lacunas operacionais observadas:
+1. O disco local está configurado com `throw=false`; o job não verifica explicitamente o retorno de `put()` nem de `move()`. Uma falha de storage pode deixar metadados/artefactos incompletos ou a versão anterior deslocada sem publicação nova. Não foi demonstrada falha real.
+2. A gravação de XML, metadados e movimentação da versão anterior não é uma transacção atómica. Falta um estado durável de publicação/reconciliação que permita recuperar de interrupção entre operações.
+3. Os metadados JSON são gravados ao lado do XML, mas não foi localizada uma tabela de catálogo que registe versões, proprietário, estado e hashes nem um reconciliador BD↔filesystem. O plano já acompanha este risco em OPS-04.
+4. O disco `local` é privado por configuração, mas em implantação com múltiplas instâncias precisa de volume partilhado/persistente ou storage compatível; o risco de divergência entre instâncias permanece registado em OPS-06.
+5. Nesta ronda não foi localizado um controlador específico de download SAF-T para verificar autorização e empresa. Não concluir que não existe qualquer rota de download sem revisão completa de rotas/controllers; marcar como verificação pendente.
+
+#### Acções recomendadas (DOC-08/DOC-09/OPS-04/OPS-06)
+
+1. Adicionar FK de `faturacao_chaves_publicas.empresa_id` com política de retenção explícita (preferencialmente RESTRICT, alinhada com documentos fiscais), com migração que detecte órfãos antes de aplicar e testes MySQL/SQLite.
+2. Tornar o arquivo append-only na BD: bloquear UPDATE/DELETE por triggers nos drivers suportados, ou estabelecer privilégios DB dedicados que impeçam alteração/apagamento; preservar mecanismo controlado de recuperação sem reescrever versões.
+3. Criar diagnóstico read-only para documentos finais sem chave histórica íntegra e registos do arquivo órfãos/inconsistentes; produzir relatório por empresa/versão e fingerprint.
+4. Definir backup cifrado, separado da base de dados, para chaves privadas e backup consistente da tabela de chaves públicas; testar restauro e validação de documentos de versões antigas.
+5. Alterar o job SAF-T para verificar retorno de `put/move`, usar staging + publicação atómica quando suportada e registar falhas duráveis; criar reconciliador de artefactos e metadados sem apagar automaticamente evidências.
+6. Concluir revisão das rotas de download e provar autorização por tenant, sem expor paths internos; verificar integridade/hash no momento de disponibilização.
+7. Não remover bloqueios XSD/AGT nem inferir homologação a partir do arquivo de chaves ou dos testes internos.
+
+**Estado:** TEN-REL-08 — diagnóstico estático documentado. Não foram consultados dados reais, executados testes, alteradas chaves, modificados artefactos SAF-T ou aplicadas migrations.
