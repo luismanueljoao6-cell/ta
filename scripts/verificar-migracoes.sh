@@ -140,6 +140,12 @@ if [ -n "${DUMP_SQL:-}" ]; then
     echo "O dump SQL não existe ou não pode ser lido; nenhuma base foi alterada."
     exit 1
   }
+  # Um dump com USE/CREATE DATABASE/DROP DATABASE pode escapar da base
+  # descartável mesmo quando o cliente mysql recebe um nome de base explícito.
+  if grep -Eiq '^[[:space:]]*(CREATE[[:space:]]+DATABASE|DROP[[:space:]]+DATABASE|USE[[:space:]])' "$DUMP_SQL"; then
+    echo "Dump recusado: contém instruções de seleção ou gestão de bases de dados."
+    exit 1
+  fi
   : "${SAAS1_MYSQL_USER:?Define o utilizador MySQL para importar o dump}"
   : "${SAAS1_MYSQL_PASSWORD:?Define a palavra-passe MySQL para importar o dump}"
   : "${SAAS1_MYSQL_PORT:?Define a porta MySQL para importar o dump}"
