@@ -592,7 +592,7 @@ Armazém apresenta a protecção de integridade referencial mais completa ao ní
 | FIN-04 | P1 | Pendente | Fechar modelo de facturação fiscal das compras a fornecedores: documento de origem, NIF, referência, anexos, estado de validação e eventual SAF-T; não confundir com fatura emitida pela empresa. |
 | FIN-05 | P1 | Pendente | Integrar pagamentos de subscrição com Faturação central do operador SaaS, relação pagamento↔documento fiscal única e reconciliação de falhas. |
 | FIN-06 | P1 | Pendente | Implementar poller ProxyPay v2 com `GET /payments` e `DELETE /payments/{id}` após processamento durável; correlacionar `reference_id`/`custom_fields.pagamento_id`, validar montante e persistir evento. A v2 consultada não documenta `GET /references`; não assumir endpoints da v1. Liquidação bancária, reembolso/estorno e documento fiscal continuam por reconciliar. |
-| FIN-07 | P2 | Pendente | Exigir idempotência em operações de stock com retry e testar perda de resposta/repetição para entradas, saídas e ajustes. |
+| FIN-07 | P2 | Pendente — Issue #302 | Persistir intenção idempotente nos movimentos manuais; a UUID é gerada em cada GET e muda após reload, permitindo duplicação após resposta perdida. Integrar intenção e movimento na mesma transacção. Issue #302. |
 | FIN-08 | P2 | Pendente | Criar relatório de integridade fiscal: recibos/NC/ND/abatimentos órfãos, associação ao cliente/fatura, saldos negativos e séries/cadeias. |
 | FIN-09 | P2 | Pendente | Testar concorrência MySQL real em recibos, abatimentos, pagamentos de compra e check-out de sessão Estúdio. |
 | FIN-10 | P2 | Pendente | Definir processo de devolução a fornecedor e estorno de pagamento após compra recebida, com movimento de stock inverso auditado. |
