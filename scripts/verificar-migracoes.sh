@@ -37,10 +37,14 @@ em_allowlist_csv() {
   local lista="$2"
   local item
   local -a itens
-  [[ "$lista" != *" "* && "$lista" != *
+  [[ "$lista" != *[[:space:]]* ]] || return 1
+  IFS=',' read -r -a itens <<< "$lista"
+  for item in "${itens[@]}"; do
+    [ -n "$item" ] || return 1
+    [ "$item" = "$procurado" ] && return 0
+  done
   return 1
 }
-
 em_allowlist_csv "$SAAS1_DISPOSABLE_DB_NAME" "$SAAS1_DISPOSABLE_DB_ALLOWLIST" || {
   echo "A base principal não consta da allowlist explícita."
   exit 1
