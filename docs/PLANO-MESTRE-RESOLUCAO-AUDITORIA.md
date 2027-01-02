@@ -937,3 +937,14 @@ A lacuna é de integridade estrutural, não prova de exploração nem de dados a
 ### Limites
 
 A revisão foi estática sobre migrations e modelos/serviço em `main`. Não se afirma que existam registos cross-tenant, nem que o risco tenha sido explorado. Não foram criadas migrations funcionais, executados testes ou alterados dados. O item continua **Pendente** e é acompanhado pela linha TEN-REL-02; não foi criada issue duplicada.
+
+
+### TEN-REL-05 — reavaliação da pivot de recibos e comparação com pivot de facturas (02/01/2027)
+
+A leitura integral de `Modules/EstudioMusica/database/migrations/2026_11_17_000001_proteger_vinculo_fatura_projeto_tenant.php` confirmou que a protecção de `projeto_musical_fatura` não é apenas MySQL: a migration cria triggers `BEFORE INSERT` e `BEFORE UPDATE` tanto para SQLite como para MySQL, depois de executar diagnóstico read-only que interrompe a migration se já existirem vínculos entre empresas diferentes. A anotação anterior que sugeria cobertura apenas MySQL deve ser considerada corrigida.
+
+Em contraste, `Modules/EstudioMusica/database/migrations/2026_04_01_000012_create_projeto_musical_recibo_table.php` cria `projeto_musical_recibo` com FKs simples para projecto e recibo e unicidade do par, sem `empresa_id` nem trigger equivalente. A pivot de recibos continua, portanto, sem a mesma defesa estrutural observada na pivot de facturas.
+
+A migration de protecção da pivot de facturas oferece um padrão de referência útil: validar dados existentes antes da instalação e proteger INSERT/UPDATE nos dois drivers. Não se deve copiar cegamente a implementação: para a pivot de recibos é necessário confirmar a coluna de tenant em `recibos`, o ciclo de vida e a política de eliminação, e testar que o trigger não bloqueia operações legítimas de arquivo/retificação.
+
+**Estado:** TEN-REL-05 continua Pendente. Não foram criadas migrations, não foram executados testes e não foi consultada uma base real. A lacuna é estrutural; não há prova de vínculo cruzado actualmente gravado.
