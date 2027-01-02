@@ -4,8 +4,10 @@
 #   2. triggers e FKs esperados    5. (opcional) atualização com dump de dados reais
 #   3. rollback das migrations novas e nova aplicação
 #
-# Usa a base configurada no .env — USA UMA BASE DESCARTÁVEL: faz migrate:fresh!
-# Variáveis: BASE_REF (default origin/main), DUMP_SQL (dump de uma instalação na main).
+# Exige duas bases MySQL descartáveis, isoladas e previamente criadas.
+# Variáveis: SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS=1, SAAS1_DISPOSABLE_DB_NAME,
+# SAAS1_WORKTREE_DB_NAME, SAAS1_DISPOSABLE_DB_HOST. BASE_REF é opcional.
+# Para DUMP_SQL: SAAS1_MYSQL_USER, SAAS1_MYSQL_PASSWORD e SAAS1_MYSQL_PORT.
 set -euo pipefail
 
 BASE_REF="${BASE_REF:-origin/main}"
@@ -49,7 +51,7 @@ validar_base_descartavel() {
         || ($c["driver"] ?? null) !== "mysql"
         || ($c["database"] ?? null) !== getenv("SAAS1_EXPECTED_DB")
         || ($c["host"] ?? null) !== getenv("SAAS1_EXPECTED_HOST")
-        || in_array(strtolower((string) ($c["environment"] ?? "")), ["production", "prod"], true)) {
+        || !in_array(strtolower((string) ($c["environment"] ?? "")), ["local", "testing"], true)) {
         fwrite(STDERR, "Ligação recusada: driver, base, host ou ambiente não corresponde à allowlist.\n");
         exit(1);
     }
@@ -96,17 +98,19 @@ echo "4/5 Atualização a partir da $BASE_REF (schema da main -> schema da branc
 TMP="$(mktemp -d)"; trap 'git worktree remove --force "$TMP" 2>/dev/null || true' EXIT
 git worktree add -q --detach "$TMP" "$BASE_REF"
 ln -s "$RAIZ/vendor" "$TMP/vendor"; cp "$RAIZ/.env" "$TMP/.env"
-( cd "$TMP" && php artisan migrate:fresh --force )
-php artisan migrate --force
+( cd "$TMP" && validar_base_descartavel "$SAAS1_WORKTREE_DB_NAME" && DB_DATABASE="$SAAS1_WORKTREE_DB_NAME" php artisan migrate:fresh --force )
+DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate --force
 verificar_triggers_e_fks
 
 if [ -n "${DUMP_SQL:-}" ]; then
   echo "5/5 Atualização com dados reais de teste ($DUMP_SQL)"
   DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan db:wipe --force
-  DB_NAME="$SAAS1_DISPOSABLE_DB_NAME"
-  mysql -h "${DB_HOST:-127.0.0.1}" -u "${DB_USERNAME:-root}" -p"${DB_PASSWORD:-}" "$DB_NAME" < "$DUMP_SQL"
+  : "${SAAS1_MYSQL_USER:?Define o utilizador MySQL para importar o dump}"
+  : "${SAAS1_MYSQL_PASSWORD:?Define a palavra-passe MySQL para importar o dump}"
+  : "${SAAS1_MYSQL_PORT:?Define a porta MySQL para importar o dump}"
+  mysql -h "$SAAS1_DISPOSABLE_DB_HOST" -P "$SAAS1_MYSQL_PORT" -u "$SAAS1_MYSQL_USER" -p"$SAAS1_MYSQL_PASSWORD" "$SAAS1_DISPOSABLE_DB_NAME" < "$DUMP_SQL"
   ANTES="$(consulta 'SELECT (SELECT COUNT(*) FROM faturas) f, (SELECT COUNT(*) FROM recibos) r, (SELECT COUNT(*) FROM fatura_linhas) l')"
-  php artisan migrate --force
+  DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate --force
   DEPOIS="$(consulta 'SELECT (SELECT COUNT(*) FROM faturas) f, (SELECT COUNT(*) FROM recibos) r, (SELECT COUNT(*) FROM fatura_linhas) l')"
   [ "$ANTES" = "$DEPOIS" ] || { echo "Contagens mudaram: $ANTES -> $DEPOIS"; exit 1; }
   verificar_triggers_e_fks
