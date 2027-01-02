@@ -1119,3 +1119,44 @@ A revisão das migrations posteriores identificou defesas já implementadas que 
 - A migration de Dezembro recria triggers de imutabilidade das notas e respectivas linhas para SQLite e MySQL. Qualquer nova migration de integridade deve preservar esses triggers e a imutabilidade pós-emissão.
 
 **Ajuste de prioridade:** abatimentos FA→FT passam a ser considerados protegidos por triggers de tenant e imutabilidade já existentes; prioridade de endurecimento estrutural fica concentrada nas relações documento↔série/cliente/origem e linha↔produto/linha original. Não foi identificada necessidade de criar outra protecção redundante para abatimentos.
+
+
+### TEN-REL-07 — submissões e evidências de comunicação com a AGT (02/01/2027)
+
+#### Estrutura e identidade da submissão
+
+A migration `2026_10_14_000013_create_agt_submissoes_table.php` cria `agt_submissoes` com `empresa_id`, identidade polimórfica `documento_type/documento_id`, número documental, estado, UUID, requestID, tentativas, erros e timestamps. A unicidade `(documento_type,documento_id)` impede criar duas submissões para a mesma identidade polimórfica; existe índice `(empresa_id,estado)` e índice de `request_id`.
+
+A tabela não tem FK directa para o documento porque a relação é polimórfica (Fatura, NotaCreditoDebito ou Recibo). Também não tem constraint/trigger que obrigue `agt_submissoes.empresa_id` a coincidir com a empresa do documento. A unicidade actual não fecha esta lacuna. Não foi demonstrado registo inconsistente em produção.
+
+A migration inicial declara FK `empresa_id → empresas` com CASCADE. A migration `2026_11_10_000025_integridade_abatimentos_e_fks_fiscais.php` altera essa FK para RESTRICT no ramo MySQL, em linha com retenção fiscal. No ramo SQLite, a migration não altera a FK de `agt_submissoes`; mantém-se a diferença entre drivers. O script de verificação MySQL já inclui `agt_submissoes` na lista de tabelas cuja FK deve ser RESTRICT. Se SQLite for apenas driver de teste, a diferença deve ficar explícita e a política de retenção deve ser provada em MySQL; se for driver suportado em produção, a paridade precisa de correcção específica.
+
+#### Protecções existentes no serviço
+
+- `AssinavelAgt` cria a submissão após a emissão do documento, usando a classe morph e o ID do documento; o job é despachado `afterCommit`.
+- `AgtSubmissaoService::carregarDocumento()` aceita apenas Fatura, NotaCreditoDebito e Recibo, procura o documento com `empresa_id` explícito e valida que `documento_no` coincide. Documento inexistente, de outra empresa ou com número divergente bloqueia o envio.
+- O envio agrupa por empresa, usa lock de cache por empresa, limita lotes e conserva UUID/timestamp/hash do payload em retries de transporte. A migration `2026_11_01_000017_add_payload_hash_to_agt_submissoes.php` acrescenta SHA-256 para impedir reutilização do UUID com conteúdo diferente.
+- O serviço agrupa consultas por empresa e requestID, valida que UUID/requestID/empresa são únicos no grupo e verifica novamente a identidade documental antes de aplicar o estado final.
+- Estados AGT são separados do documento fiscal imutável. Só `valido` representa confirmação fiscal; `enviado` significa apenas que o pedido foi recebido. Erros, rejeições, cancelamento AGT e divergências exigem tratamento próprio.
+- O reenvio manual preserva UUID em falha de transporte e só gera UUID novo para erro local/estrutura ou payload divergente; quando o payload diverge, exige confirmação humana de que o documento não consta no portal AGT.
+
+#### Lacunas e limites
+
+1. A relação polimórfica não permite FK convencional, mas falta defesa DB equivalente que confirme empresa e documento no INSERT/UPDATE. Uma submissão pode, por escrita directa, apontar para documento de outra empresa; o serviço bloqueia o envio quando o resolve, mas o registo inconsistente continua na tabela.
+2. O estado da submissão é mutável e contém evidência operacional de comunicação. Não foi localizada uma trilha append-only completa de cada transição/resposta HTTP; o campo `erros` é substituído ao longo do ciclo. Logs e estado actual não substituem necessariamente um histórico fiscal/operacional imutável.
+3. A FK RESTRICT tem paridade confirmada no MySQL pelo script, mas não na migration SQLite. A política de retenção deve ser explicitamente testada em ambos os drivers declarados como suportados.
+4. A consulta de estados preserva requestID e verifica identidade antes de aplicar resultados. É necessário garantir por testes concorrentes que uma resposta antiga nunca substitui estado final/decisão manual mais recente; a suite já tem testes de concorrência e actualizações condicionais em áreas do serviço, mas esta ronda não confirmou cobertura exaustiva para todas as transições.
+5. A relação por número documental/requestID é operacionalmente sensível: números iguais podem existir em empresas diferentes. O agrupamento actual inclui empresa e requestID; qualquer índice ou reconciliação deve manter essa partição por NIF/empresa.
+6. O comando de reenvio aceita ID de submissão em contexto CLI global. Não é endpoint HTTP; qualquer futura interface tenant deve validar empresa e permissão explicitamente, sem expor o modelo global directamente.
+
+#### Correcção recomendada
+
+1. Criar diagnóstico read-only de submissões cujo documento polimórfico não existe, cuja empresa diverge, cujo número diverge, ou cujo tipo morph não está na lista permitida.
+2. Criar protecção DB compatível com MySQL e SQLite para INSERT/UPDATE de `agt_submissoes`, validando `documento_type`, `documento_id` e `empresa_id` contra a tabela documental correspondente. Avaliar triggers separados por tipo ou estratégia equivalente; não criar FK polimórfica fictícia.
+3. Preservar unicidade por tipo/ID e avaliar constraint/índice adicional apenas se necessário; não mudar a chave de idempotência sem prova de impacto.
+4. Resolver a política SQLite: alinhar FK de empresa com RESTRICT numa migration segura ou declarar SQLite apenas como driver de teste e cobrir a retenção em MySQL. Não enfraquecer RESTRICT no MySQL.
+5. Avaliar tabela de histórico append-only para transições e respostas relevantes (estado anterior/novo, requestID, UUID, hash do payload, código/resultado, timestamp, origem job/comando e actor quando humano), sem copiar segredos, credenciais ou payloads sensíveis desnecessários.
+6. Acrescentar testes negativos DB de empresa/documento cruzados para Fatura, Nota e Recibo; testes de tipo morph desconhecido, documento inexistente e número divergente; testes de retenção; e concorrência de resposta final vs. timeout/reenvio.
+7. Preservar a regra de que apenas estado AGT `valido` confirma validação; nunca inferir validação a partir de HTTP 200 ou `enviado`.
+
+**Estado:** TEN-REL-07 — diagnóstico estático documentado; correcção estrutural e eventual histórico de transições pendentes. Não foi consultada base de dados real, não foram executados testes nem alterados documentos fiscais/submissões.
