@@ -26,6 +26,20 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - name: Validar bloqueio seguro do verificador de migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/verificar-migracoes.sh
+          if env -u SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS -u SAAS1_DISPOSABLE_DB_NAME -u SAAS1_DISPOSABLE_DB_HOST -u SAAS1_WORKTREE_DB_NAME bash scripts/verificar-migracoes.sh; then
+            echo "ERRO: o script aceitou execução sem autorização destrutiva."
+            exit 1
+          fi
+          if SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS=1 SAAS1_DISPOSABLE_DB_NAME=saas_test SAAS1_WORKTREE_DB_NAME=saas_test SAAS1_DISPOSABLE_DB_HOST=127.0.0.1 SAAS1_DISPOSABLE_DB_ALLOWLIST=saas_test SAAS1_DISPOSABLE_DB_HOST_ALLOWLIST=127.0.0.1 bash scripts/verificar-migracoes.sh; then
+            echo "ERRO: o script aceitou a mesma base para raiz e worktree."
+            exit 1
+          fi
+
       - run: npm ci
       - run: npm run build
 
