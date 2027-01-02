@@ -1214,3 +1214,14 @@ Lacunas operacionais observadas:
 7. Não remover bloqueios XSD/AGT nem inferir homologação a partir do arquivo de chaves ou dos testes internos.
 
 **Estado:** TEN-REL-08 — diagnóstico estático documentado. Não foram consultados dados reais, executados testes, alteradas chaves, modificados artefactos SAF-T ou aplicadas migrations.
+
+
+#### Revisão complementar — endpoint de download SAF-T
+
+A revisão posterior do controlador corrigiu a incerteza inicial sobre a existência de rota:
+- `Modules/Faturacao/routes/web.php` coloca as rotas SAF-T sob `auth`, `tenant`, subscrição activa, serviço Faturação e `permission:faturacao.fiscal.gerir`.
+- `SafTExportController::empresaId()` exige utilizador com `empresa_id`; a listagem e o download constroem o caminho exclusivamente com esse ID.
+- `descarregar()` restringe o nome a padrão SAF-T, exige XML e JSON de metadados, e só disponibiliza estado `validado_xsd` com `xsd_referencia_1_01_01_verificada=true`. Não aceita path arbitrário nem usa disco público.
+- Portanto, a fronteira tenant e a autorização estão presentes no caminho inspeccionado; não foi demonstrada exposição cross-tenant.
+
+**Lacuna adicional:** os metadados contêm `sha256` e `tamanho_bytes`, mas `SafTExportController::descarregar()` não compara esses valores com o ficheiro XML antes de o servir. A validação XSD foi feita na geração, não prova que o ficheiro em disco permaneceu intacto até ao download. A correção recomendada é validar tamanho e SHA-256 no download (ou num serviço central de artefactos), falhar fechado e registar a discrepância sem apagar o ficheiro. Não foi localizado teste dedicado que prove download com ficheiro adulterado ou tenant cruzado; não foram executados testes nesta auditoria.
