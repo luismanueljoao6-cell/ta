@@ -1225,3 +1225,24 @@ A revisão posterior do controlador corrigiu a incerteza inicial sobre a existê
 - Portanto, a fronteira tenant e a autorização estão presentes no caminho inspeccionado; não foi demonstrada exposição cross-tenant.
 
 **Lacuna adicional:** os metadados contêm `sha256` e `tamanho_bytes`, mas `SafTExportController::descarregar()` não compara esses valores com o ficheiro XML antes de o servir. A validação XSD foi feita na geração, não prova que o ficheiro em disco permaneceu intacto até ao download. A correção recomendada é validar tamanho e SHA-256 no download (ou num serviço central de artefactos), falhar fechado e registar a discrepância sem apagar o ficheiro. Não foi localizado teste dedicado que prove download com ficheiro adulterado ou tenant cruzado; não foram executados testes nesta auditoria.
+
+
+### TEN-REL-09 / OPS-AGT-01 — ciclo de consulta de estados das submissões AGT (02/01/2027)
+
+Revisão estática de `Modules/Faturacao/app/Services/AgtSubmissaoService.php`, `AgtSubmissao`, migrations de `agt_submissoes`, comandos e testes.
+
+**Controlos confirmados:**
+- A tabela separa o estado de comunicação AGT dos documentos fiscais imutáveis; a identidade polimórfica tem unicidade em `(documento_type, documento_id)`.
+- O UUID e timestamp originais são preservados em retry de transporte; o SHA-256 do payload impede reutilizar o UUID com conteúdo reconstruído diferente.
+- Um `request_id` existente impede reenvio como nova submissão; o comando de reenvio exige confirmação humana quando o payload diverge.
+- A consulta valida empresa, UUID, requestID e identidade documental antes de aplicar o resultado. Estados desconhecidos/inconsistentes ficam em intervenção, sem inferir validade.
+- Apenas `documentStatus=V` resulta em estado `valido`; os documentos fiscais originais não são alterados.
+
+**Lacuna operacional confirmada:**
+- `consultarEstados()` carrega todas as submissões elegíveis com `get()` e só depois agrupa em memória por empresa/requestID. Ao contrário de `enviarEmpresa()`, que limita cada lote com `agt.lote_maximo`, a consulta não tem limite, cursor nem processamento por grupos paginados. O risco é consumo crescente de memória e atraso do backlog quando o volume aumenta; não foi medido volume real nem demonstrada falha de produção.
+- Não foi identificado lock distribuído específico por empresa/requestID no ciclo de consulta. A consulta pode ser executada por mais de uma instância agendada em simultâneo; a necessidade/impacto deve ser validada e coberta por teste antes de introduzir lock.
+- As mudanças de estado são guardadas na linha corrente; não existe nesta tabela um histórico append-only de cada transição e resposta. Logs operacionais existem em alguns caminhos, mas não substituem um trilho estruturado completo para auditoria e reconciliação. Definir retenção e conteúdo mínimo sem duplicar dados sensíveis desnecessariamente.
+
+**Acompanhamento:** issue #308 — OPS-AGT-01, paginação por grupos de requestID, limite por execução, prevenção de starvation e concorrência entre instâncias.
+
+**Estado:** revisão estática documentada. Não foram executados testes, feitas chamadas reais à AGT, consultados dados de produção nem alterado código ou estados fiscais.
