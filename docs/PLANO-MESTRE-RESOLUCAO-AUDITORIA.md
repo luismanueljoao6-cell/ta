@@ -948,3 +948,47 @@ Em contraste, `Modules/EstudioMusica/database/migrations/2026_04_01_000012_creat
 A migration de protecção da pivot de facturas oferece um padrão de referência útil: validar dados existentes antes da instalação e proteger INSERT/UPDATE nos dois drivers. Não se deve copiar cegamente a implementação: para a pivot de recibos é necessário confirmar a coluna de tenant em `recibos`, o ciclo de vida e a política de eliminação, e testar que o trigger não bloqueia operações legítimas de arquivo/retificação.
 
 **Estado:** TEN-REL-05 continua Pendente. Não foram criadas migrations, não foram executados testes e não foi consultada uma base real. A lacuna é estrutural; não há prova de vínculo cruzado actualmente gravado.
+
+
+### TEN-REL-04 — sessões do Estúdio: validações HTTP e lacuna no serviço/BD (02/01/2027)
+
+#### Estrutura da base de dados
+
+A migration `Modules/EstudioMusica/database/migrations/2026_04_01_000005_create_sessoes_estudio_table.php` cria `sessoes_estudio` com `empresa_id` e FKs independentes para `sala_estudio_id`, `cliente_id`, `projeto_musical_id` (nullable) e `engenheiro_user_id` (nullable). Não cria FKs compostas nem triggers que imponham a mesma empresa entre a sessão e sala/cliente/projecto/engenheiro. O índice de agenda por sala e intervalo não é uma constraint de tenant.
+
+A migration de `projetos_musicais` também liga empresa, cliente, produtor e engenheiro através de FKs individuais. A migration inicial de salas foi identificada como próxima dependência a verificar antes de desenhar as constraints finais; não assumir ainda que todos os pais têm índices compostos adequados.
+
+#### Protecções confirmadas no fluxo HTTP
+
+- `GuardarSessaoEstudioRequest` limita sala a `empresa_id` do utilizador, activa e não apagada.
+- Limita cliente a `empresa_id` do utilizador e não apagado.
+- Limita projecto a mesma empresa e ao mesmo `cliente_id` da sessão, não apagado e não cancelado.
+- Limita engenheiro a utilizador da mesma empresa e activo.
+- O controller usa este FormRequest para `store()`; as listagens de equipa também filtram explicitamente por `empresa_id`.
+- O model `SessaoEstudio` usa `BelongsToTenant`; as consultas Eloquent normais ficam sujeitas ao tenant scope.
+
+#### Lacuna no serviço e risco residual
+
+`AgendamentoService::criarSessao(array $dados)` volta a carregar/bloquear a sala através de `SalaEstudio::query()`, verifica se está activa e valida conflito de agenda. Contudo, não volta a validar explicitamente cliente, projecto, correspondência projecto↔cliente ou engenheiro. A criação da sessão depende de o caller ter passado previamente por `GuardarSessaoEstudioRequest`. Um novo caller interno, job ou comando que invoque directamente o serviço pode contornar as regras de propriedade e a regra de que o projecto tem de pertencer ao cliente indicado.
+
+O tenant trait ajuda a fixar `empresa_id` na sessão e a filtrar consultas, mas não garante a correspondência das FKs. Assim, a protecção HTTP observada é boa para o caminho web normal, porém a defesa não está centralizada no serviço e não está imposta na BD. Não foi demonstrado um bypass HTTP nem uma relação cruzada existente.
+
+#### Cobertura de testes encontrada
+
+`Modules/EstudioMusica/tests/Feature/SessoesHttpTest.php` cobre:
+- criação de sessão associada a projecto e engenheiro;
+- rejeição de projecto de outro cliente, cancelado ou apagado;
+- fluxos de check-in/check-out, reagendamento e faturação.
+
+Na pesquisa estática realizada não foi localizada cobertura negativa dedicada para sala/cliente/projecto/engenheiro de outra empresa nem testes que tentem inserir/actualizar relações cruzadas directamente na BD. Isto descreve o que foi localizado, não prova ausência absoluta de testes noutras suites.
+
+#### Correcção recomendada
+
+1. Antes de alterar schema, diagnosticar relações cruzadas existentes para sessões e projectos (empresa da sessão vs sala/cliente/projecto/engenheiro; empresa do projecto vs cliente/produtor/engenheiro).
+2. Reforçar `AgendamentoService::criarSessao()` para validar todos os IDs no tenant do próprio registo e confirmar `projeto.empresa_id = sessao.empresa_id` e `projeto.cliente_id = sessao.cliente_id`; não confiar exclusivamente no FormRequest.
+3. Avaliar se as operações de reagendar/check-in/check-out/cancelar precisam de locks e re-leitura tenant explícita dentro do próprio serviço, para que a regra não dependa do controller que invoca.
+4. Adicionar índices únicos compostos nos pais e constraints compostas para sala, cliente e projecto. Para utilizadores, confirmar a estrutura real de pertença à empresa e se `users.empresa_id` é a chave autoritativa ou se existe associação/pivot multiempresa; não criar FK composta assumindo uma coluna sem validar.
+5. Tratar as FKs nullable de projecto/engenheiro sem alterar o comportamento de sessões avulsas.
+6. Acrescentar testes negativos no nível HTTP, serviço e base de dados para todos os pares, em SQLite e MySQL.
+
+**Estado:** TEN-REL-04 continua Pendente. A evidência foi obtida por leitura estática de migrations, FormRequest, controller, serviço, modelos e teste HTTP. Não foram executados testes nem consultada base de dados real.
