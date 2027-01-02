@@ -1047,3 +1047,14 @@ A pesquisa estática não localizou testes negativos dedicados para cada combina
 6. Acrescentar testes negativos HTTP, serviço e BD para todas as referências e drivers suportados, além de regressão de criação, edição, materiais, fotos e faturação.
 
 **Estado:** TEN-REL-03 continua Pendente. A revisão foi estática sobre migrations, models, FormRequest, controller e pesquisa de testes. Não foi consultada base de dados real, não foram criadas migrations funcionais e não foram executados testes.
+
+
+#### Extensão da revisão — fotos, provas e CRM do Atelier
+
+A leitura adicional das migrations confirmou três situações distintas:
+
+- `atelier_pedido_fotos` contém apenas `pedido_id` e não duplica `empresa_id`. Esta escolha é coerente com a regra de que a foto só existe através do pedido; a protecção de tenant deve ser garantida no pedido e no acesso ao ficheiro. Não é necessário adicionar tenant redundante à foto sem uma necessidade concreta.
+- `atelier_provas` contém `empresa_id` e `pedido_id`, mas as FKs são independentes. Aqui existe a mesma lacuna estrutural: uma prova pode, por escrita directa, ser criada com empresa A e pedido da empresa B, se ambos os IDs existirem. A futura constraint deve ligar `atelier_provas(empresa_id,pedido_id)` a `atelier_pedidos(empresa_id,id)`, após diagnóstico e índice composto no pai.
+- `atelier_clientes_crm` contém `empresa_id` e `cliente_id`, sendo `cliente_id` único global. A unicidade global impede duas linhas CRM para o mesmo cliente, mas não prova que `empresa_id` da linha corresponde à empresa proprietária do cliente. A FK composta continua relevante para consistência, embora a unicidade global já evite duplicação por tenant.
+
+As fotos não foram classificadas como defeito de FK cross-tenant autónomo porque não têm coluna de empresa e herdam o pedido. A rota/controlador de ficheiros continua a precisar de validar propriedade do pedido e caminho físico, matéria que permanece acompanhada separadamente em MIG-04/FLOW-07.
