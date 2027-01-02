@@ -1246,3 +1246,26 @@ Revisão estática de `Modules/Faturacao/app/Services/AgtSubmissaoService.php`, 
 **Acompanhamento:** issue #308 — OPS-AGT-01, paginação por grupos de requestID, limite por execução, prevenção de starvation e concorrência entre instâncias.
 
 **Estado:** revisão estática documentada. Não foram executados testes, feitas chamadas reais à AGT, consultados dados de produção nem alterado código ou estados fiscais.
+
+
+### OPS-AGT-02 — criação e extensão de séries AGT: intenção durável e reconciliação (02/01/2027)
+
+Revisão estática de `AgtSerieService`, `AgtClient`, `AgtSerieTest`, `SolicitarSerieAgtCommand`, `Serie`, migrations de séries e `NumeracaoService`.
+
+**Controlos confirmados:**
+- A resposta é validada quanto ao código e intervalo antes de gravar a série.
+- A série local é única por empresa/código AGT; o serviço rejeita reutilização do mesmo código com tipo, ano, estabelecimento ou contingência divergentes.
+- A extensão conserva `ultimo_numero` e usa o maior `ultimo_numero_autorizado` entre o limite já guardado e o devolvido.
+- `NumeracaoService` bloqueia a linha da série durante a emissão e impede ultrapassar o limite autorizado; triggers MySQL/SQLite impedem retrocesso do número e eliminação de série já utilizada.
+- Os testes existentes cobrem pedido assinado, intervalo autorizado, limite de numeração, extensão sem reinício e código AGT reutilizado com identidade divergente.
+
+**Lacuna P1:**
+- `AgtSerieService::solicitar()` gera novo `submissionUUID` em cada chamada, envia o pedido externo e só depois persiste a resposta em `series`. Não existe intenção persistente prévia com UUID/hash/estado nem recuperação do resultado remoto caso a resposta se perca ou a gravação local falhe. Repetir o comando pode emitir novo pedido externo.
+- A constraint única local `(empresa_id, agt_codigo)` não resolve a idempotência da chamada externa nem recupera uma autorização cujo resultado não ficou registado localmente.
+- Não foi encontrada protecção de concorrência antes da chamada HTTP para duas solicitações simultâneas da mesma identidade de série. O lock em `guardar()` protege a gravação local, não impede dois pedidos remotos.
+
+**Ponto que exige confirmação normativa/técnica:** o código grava `quantidade_autorizada` a partir de `authorizedQuantity` e actualiza o limite final com `max()`. Antes de alterar esta semântica, confirmar na documentação/homologação se a quantidade devolvida na extensão é total ou incremental. Não inferir o significado apenas pelo nome do campo.
+
+**Acompanhamento:** issue #309 — OPS-AGT-02, intenção persistente, retry/reconciliação, serialização por identidade e testes de falha entre AGT e BD local.
+
+**Estado:** revisão estática. Não foram feitas chamadas reais à AGT, executados testes, confirmadas duplicações em produção ou alterados números/séries fiscais.
