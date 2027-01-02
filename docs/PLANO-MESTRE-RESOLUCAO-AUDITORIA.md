@@ -855,6 +855,11 @@ Uma chamada externa lenta pode regressar depois de o pagamento local ter sido ex
 ### Limites
 Análise estática de `SubscricaoService::descartarPreparacaoAbandonada()`, `pedirReferenciaAoGateway()`, `criarPagamento()` e `ReconciliarPagamentosCommand`. Sem credenciais ProxyPay, sem cobrança real e sem prova de perda financeira.
 
+
+
+### Reavaliação de segurança do script — 02/01/2027
+A leitura integral de `scripts/verificar-migracoes.sh` confirmou um risco adicional à ausência de confirmação: na etapa 4 o script cria uma worktree, copia o mesmo `.env` da raiz e executa `migrate:fresh --force` dentro dela. Sem configuração de base isolada, a worktree pode atingir a mesma base MySQL da execução principal. A etapa opcional `DUMP_SQL` também executa `db:wipe --force` sem allowlist/guarda de ambiente. O facto de o driver ser MySQL não demonstra que a base é descartável. A correcção e os testes de bloqueio foram formalizados na issue #296. O script não foi executado.
+
 ## MIG-04 — segurança da migração de fotografias do Atelier (01/01/2027)
 
 Ficheiro: `Modules/Atelier/database/migrations/2026_10_14_000002_atelier_mover_fotos_para_disco_privado.php`.
