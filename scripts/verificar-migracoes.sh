@@ -12,10 +12,58 @@ BASE_REF="${BASE_REF:-origin/main}"
 RAIZ="$(git rev-parse --show-toplevel)"
 cd "$RAIZ"
 
-[ "$(php artisan tinker --execute='echo DB::getDriverName();' 2>/dev/null | tail -1)" = "mysql" ] \
-  || { echo "O .env tem de apontar para MySQL (esta verificação não faz sentido em SQLite)."; exit 1; }
+# Este script apaga e recria bases de dados. Falhar por omissão.
+: "${SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS:?Define SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS=1 apenas num ambiente descartável}"
+: "${SAAS1_DISPOSABLE_DB_NAME:?Indica o nome exacto da base descartável principal}"
+: "${SAAS1_DISPOSABLE_DB_HOST:?Indica o host exacto autorizado para as bases descartáveis}"
+: "${SAAS1_WORKTREE_DB_NAME:?Indica uma segunda base descartável, exclusiva da worktree}"
 
-consulta() { php artisan tinker --execute="echo json_encode(DB::select(\"$1\"));" 2>/dev/null | tail -1; }
+[ "$SAAS1_ALLOW_DESTRUCTIVE_MIGRATIONS" = "1" ] || {
+  echo "Operações destrutivas bloqueadas: autorização explícita ausente."
+  exit 1
+}
+[ "$SAAS1_DISPOSABLE_DB_NAME" != "$SAAS1_WORKTREE_DB_NAME" ] || {
+  echo "A base da worktree tem de ser diferente da base principal."
+  exit 1
+}
+[[ "$SAAS1_DISPOSABLE_DB_NAME" =~ ^[A-Za-z0-9_]+$ && "$SAAS1_WORKTREE_DB_NAME" =~ ^[A-Za-z0-9_]+$ ]] || {
+  echo "Os nomes das bases descartáveis contêm caracteres não permitidos."
+  exit 1
+}
+[[ ! "${SAAS1_DISPOSABLE_DB_NAME,,}" =~ (prod|production|live) && ! "${SAAS1_WORKTREE_DB_NAME,,}" =~ (prod|production|live) ]] || {
+  echo "Bases com nomes de produção não podem ser usadas neste script."
+  exit 1
+}
+
+validar_base_descartavel() {
+  local nome_esperado="$1"
+  local configuracao
+  configuracao="$(DB_DATABASE="$nome_esperado" php artisan tinker --execute='echo json_encode(["driver" => config("database.default"), "database" => DB::getDatabaseName(), "host" => config("database.connections.mysql.host"), "environment" => app()->environment()]);' 2>/dev/null | tail -1)" || {
+    echo "Não foi possível identificar a ligação à base $nome_esperado."
+    exit 1
+  }
+
+  SAAS1_EXPECTED_DB="$nome_esperado" SAAS1_EXPECTED_HOST="$SAAS1_DISPOSABLE_DB_HOST" SAAS1_CONFIG="$configuracao" php -r '
+    $c = json_decode(getenv("SAAS1_CONFIG"), true);
+    if (!is_array($c)
+        || ($c["driver"] ?? null) !== "mysql"
+        || ($c["database"] ?? null) !== getenv("SAAS1_EXPECTED_DB")
+        || ($c["host"] ?? null) !== getenv("SAAS1_EXPECTED_HOST")
+        || in_array(strtolower((string) ($c["environment"] ?? "")), ["production", "prod"], true)) {
+        fwrite(STDERR, "Ligação recusada: driver, base, host ou ambiente não corresponde à allowlist.\n");
+        exit(1);
+    }
+  ' || exit 1
+
+  echo "   Base validada: $nome_esperado @ $SAAS1_DISPOSABLE_DB_HOST"
+}
+
+validar_base_descartavel "$SAAS1_DISPOSABLE_DB_NAME"
+validar_base_descartavel "$SAAS1_WORKTREE_DB_NAME"
+
+consulta() {
+  DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan tinker --execute="echo json_encode(DB::select(\"$1\"));" 2>/dev/null | tail -1
+}
 
 verificar_triggers_e_fks() {
   local esperados=(adiantamento_abatimentos_sem_update adiantamento_abatimentos_sem_delete adiantamento_abatimentos_mesma_empresa \
@@ -30,18 +78,18 @@ verificar_triggers_e_fks() {
 }
 
 echo "1/5 Instalação limpa"
-php artisan migrate:fresh --force
+DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate:fresh --force
 verificar_triggers_e_fks
 
 echo "2/5 Estado final sem migrations pendentes"
-php artisan migrate:status | grep -q "Pending" && { echo "Há migrations pendentes."; exit 1; } || echo "   OK"
+DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate:status | grep -q "Pending" && { echo "Há migrations pendentes."; exit 1; } || echo "   OK"
 
 echo "3/5 Rollback das migrations novas e nova aplicação"
 git fetch -q origin "${BASE_REF#origin/}" || true
 NOVAS=$(git diff --name-only --diff-filter=A "$BASE_REF"...HEAD -- '*/database/migrations/*.php' | wc -l)
 echo "   $NOVAS migrations novas face a $BASE_REF"
-[ "$NOVAS" -gt 0 ] && php artisan migrate:rollback --step="$NOVAS" --force
-php artisan migrate --force
+[ "$NOVAS" -gt 0 ] && DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate:rollback --step="$NOVAS" --force
+DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan migrate --force
 verificar_triggers_e_fks
 
 echo "4/5 Atualização a partir da $BASE_REF (schema da main -> schema da branch)"
@@ -54,8 +102,8 @@ verificar_triggers_e_fks
 
 if [ -n "${DUMP_SQL:-}" ]; then
   echo "5/5 Atualização com dados reais de teste ($DUMP_SQL)"
-  php artisan db:wipe --force
-  DB_NAME="$(php artisan tinker --execute='echo DB::getDatabaseName();' 2>/dev/null | tail -1)"
+  DB_DATABASE="$SAAS1_DISPOSABLE_DB_NAME" php artisan db:wipe --force
+  DB_NAME="$SAAS1_DISPOSABLE_DB_NAME"
   mysql -h "${DB_HOST:-127.0.0.1}" -u "${DB_USERNAME:-root}" -p"${DB_PASSWORD:-}" "$DB_NAME" < "$DUMP_SQL"
   ANTES="$(consulta 'SELECT (SELECT COUNT(*) FROM faturas) f, (SELECT COUNT(*) FROM recibos) r, (SELECT COUNT(*) FROM fatura_linhas) l')"
   php artisan migrate --force
