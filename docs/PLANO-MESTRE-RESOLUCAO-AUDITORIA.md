@@ -1107,3 +1107,15 @@ Migrations consultadas:
 7. Preservar o bloqueio actual de RC com AGT activa, a numeração sem lacunas, assinatura/hash, snapshots fiscais e exportação SAF-T.
 
 **Estado:** TEN-REL-06 — diagnóstico estático documentado; correcção estrutural pendente. Nenhuma migration funcional ou alteração de dados foi realizada.
+
+
+#### Revisão adicional — abatimentos de adiantamentos e origem das linhas de NC
+
+A revisão das migrations posteriores identificou defesas já implementadas que devem ser preservadas e não duplicadas:
+
+- `adiantamento_abatimentos` tem `empresa_id`, FA, FT, valor em cêntimos e chave idempotente única por empresa. A migration `2026_11_10_000025_integridade_abatimentos_e_fks_fiscais.php` cria triggers INSERT em MySQL e SQLite que obrigam FA e FT a serem documentos diferentes e ambos pertencerem à empresa indicada. Também cria triggers de imutabilidade UPDATE/DELETE nos dois drivers. Esta relação já tem defesa DB específica; não deve ser classificada como uma lacuna equivalente às FKs simples de faturas/recibos.
+- `AbatimentoAdiantamentoService` volta a carregar FA e FT filtradas por empresa e bloqueia ambas por ordem de ID; valida tipos FA/FT, estado emitido, mesmo cliente, saldo recebido/disponível e idempotência. Com AGT activa, bloqueia a operação enquanto não estiver homologada. A migration de triggers protege a empresa indicada, mas não substitui os testes de negócio sobre disponibilidade e limites.
+- `notas_credito_debito_linhas.fatura_linha_id` foi acrescentado pela migration `2026_12_03_000001_endurecer_linhas_notas_credito.php` com FK simples e RESTRICT, mais unicidade `(nota_credito_debito_id,fatura_linha_id)`. A FK garante que a linha de origem existe, mas não garante sozinha que a linha pertence à fatura indicada na nota, nem que a fatura original pertence à mesma empresa/cliente da nota. O serviço verifica a pertença da linha à fatura original em `garantirLimitePorLinha()`; continua a faltar defesa DB equivalente para escrita directa.
+- A migration de Dezembro recria triggers de imutabilidade das notas e respectivas linhas para SQLite e MySQL. Qualquer nova migration de integridade deve preservar esses triggers e a imutabilidade pós-emissão.
+
+**Ajuste de prioridade:** abatimentos FA→FT passam a ser considerados protegidos por triggers de tenant e imutabilidade já existentes; prioridade de endurecimento estrutural fica concentrada nas relações documento↔série/cliente/origem e linha↔produto/linha original. Não foi identificada necessidade de criar outra protecção redundante para abatimentos.
